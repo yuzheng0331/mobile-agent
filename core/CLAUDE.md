@@ -5,6 +5,8 @@
 ## 子包
 
 - `pack/`：任务包格式和加载时校验（`Pack.kt`、`Validator.kt`）。
+- `site/`：账号后端（GoTrue 密码登录、token 刷新、任务列表）。全部走注入的 `Transport`，自己不联网；`app` 负责把 `Transport` 接到真实网络。
+- `media/`：任务图片的相册投递（`MediaLibrary` / `BinaryTransport` / `ImageInbox`）——下载、命名、存入、删除；`app` 的 `PictureLibrary` 用 `MediaStore` 实现。
 - `run/`：一轮感知（`Frame`）、设备接口（`Device`）、解释器（`Runner`）。
 - `route/`：一句话 → 任务包。
 - `ext/`：扩展点注册表（`Registry`）和 v1 内置实现（`Builtins`；微信截图的版面规则在 `ChatLayout`）。

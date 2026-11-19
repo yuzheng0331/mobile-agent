@@ -9,6 +9,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.io.ByteArrayOutputStream
+import java.util.UUID
 
 /** What a run sends an [HttpRequest] through: the app wires the real network, tests script it. */
 fun interface Transport {
@@ -41,7 +43,12 @@ private val JSON_HEADERS = mapOf("Content-Type" to "application/json", "Accept" 
  * app itself logs into. Every byte goes through [transport]; this class never talks to the
  * network directly (invariant 1: networking code stays in one place).
  */
-class Client(private val base: String, private val domain: String, private val transport: Transport) {
+class Client(
+    private val base: String,
+    private val domain: String,
+    private val transport: Transport,
+    private val anonKey: String = "",
+) {
 
     /** Maps [credentials] to a fixed e-mail under [domain] and asks for a password-grant token. */
     fun login(credentials: Credentials): Result<Session> {
@@ -81,6 +88,62 @@ class Client(private val base: String, private val domain: String, private val t
             Result.failure(SiteException("返回的结构不对", response.status))
         }
     }
+
+    /** Writes one `submissions` row; success returns the new row's id. A duplicate is the site's own refusal, not a special case here. */
+    fun submit(session: Session, taskId: String, imagePath: String, source: String = "manual"): Result<String> {
+        val headers = mapOf(
+            "Authorization" to "Bearer ${session.accessToken}",
+            "apikey" to anonKey,
+            "Content-Type" to "application/json",
+            "Prefer" to "return=representation",
+        )
+        val body = JsonObject(mapOf(
+            "task_id" to JsonPrimitive(taskId),
+            "user_id" to JsonPrimitive(session.userId),
+            "image_path" to JsonPrimitive(imagePath),
+            "source" to JsonPrimitive(source),
+        )).toString()
+        val response = transport.send(HttpRequest("POST", "$base/rest/v1/submissions", headers, body))
+        if (response.status !in 200..299) return Result.failure(uploadError(response))
+        return try {
+            val id = (Json.parseToJsonElement(response.body) as JsonArray).firstOrNull()?.jsonObject?.get("id")?.jsonPrimitive?.contentOrNull
+            id?.let { Result.success(it) } ?: Result.failure(SiteException("站点没有返回记录", response.status))
+        } catch (e: Exception) {
+            Result.failure(SiteException("返回的结构不对", response.status))
+        }
+    }
+
+    /** Multipart-uploads [bytes] under [dir]; [field] names the form part holding the bytes. Returns the site's `url`. */
+    fun upload(session: Session, bytes: ByteArray, dir: String, field: String = "file", function: String = "tos-upload"): Result<String> {
+        val boundary = UUID.randomUUID().toString()
+        val headers = mapOf(
+            "Authorization" to "Bearer ${session.accessToken}",
+            "apikey" to anonKey,
+            "Content-Type" to "multipart/form-data; boundary=$boundary",
+        )
+        val request = HttpRequest("POST", "$base/functions/v1/$function", headers, null, multipartBody(boundary, bytes, dir, field))
+        val response = transport.send(request)
+        if (response.status !in 200..299) return Result.failure(uploadError(response))
+        val url = runCatching { Json.parseToJsonElement(response.body).jsonObject["url"]?.jsonPrimitive?.contentOrNull }.getOrNull()
+        return url?.let { Result.success(it) } ?: Result.failure(uploadError(response))
+    }
+
+    private fun multipartBody(boundary: String, bytes: ByteArray, dir: String, field: String): ByteArray {
+        val out = ByteArrayOutputStream()
+        fun write(text: String) = out.write(text.toByteArray(Charsets.UTF_8))
+        write("--$boundary\r\n")
+        write("Content-Disposition: form-data; name=\"$field\"; filename=\"upload.jpg\"\r\n")
+        write("Content-Type: image/jpeg\r\n\r\n")
+        out.write(bytes)
+        write("\r\n--$boundary\r\n")
+        write("Content-Disposition: form-data; name=\"dir\"\r\n\r\n")
+        write(dir)
+        write("\r\n--$boundary--\r\n")
+        return out.toByteArray()
+    }
+
+    /** The site's own text (truncated): any non-2xx answer, or (for [upload]) a 2xx one missing `url`. */
+    private fun uploadError(response: HttpResponse) = SiteException(response.body.take(300), response.status)
 
     private fun parseSession(response: HttpResponse): Result<Session> {
         if (response.status !in 200..299) return Result.failure(siteError(response))

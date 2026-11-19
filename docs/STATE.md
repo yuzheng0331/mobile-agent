@@ -32,6 +32,17 @@
 - **T-003B 已落地（2026-11-19）**：`Frame` 加 `width`/`height`/`density`（带默认值），`Builtins` 注册找法 `at`——按距屏幕边缘的 dp 偏移给出坐标点，换机型不漂（百分比会漂）。`AtFinderTest` 7 条；`:core:test` 67 条 0 失败，`:app:compileDebugKotlin` 通过。Neo5 实测基准：相册图标 `right 38, bottom 140`；相册第二格 `left 132, top 122`。
 - **T-003C 已落地（2026-11-19）**：新增预期 `ocrAnyText`（OCR 判断文字出现，任务包 `needs` 必须含 `ocr`），`at` 支持 `fallback` 候选偏移（同边、dp，越界跳过）。`:core:test` 76 条 0 失败。限制：`ocrAnyText` 暂不支持 `region`/`near`/`exact`，要用时照 `ocrText` 的写法补。
 - **T-004 已落地（2026-11-19）**：`ocrAnyText` 除裸字符串/数组外也接受 `{"text","region","near","exact"}`，参数解析与 `ocrText` 共用 `ocrHits`/`match`。`:core:test` 79 条 0 失败。踩到的坑：把 `ocrText` 的 `screenshot ?: return null` 提前到 `area()` 之前，会让 dry run 跳过 `region` 格式校验，`CoreTest` 的 `badRegion` 用例才抓出来——只跑单个测试类会漏，必须跑全量。
+- **T-005 已落地（2026-11-19）**：`core/quota/` 的 `parseQuota`——从任务名解析各动作目标数（`各N`、`N动作`、`共N→shared`、全角数字、别名），`QuotaTest` 6 条；`:core:test` 85 条 0 失败。已知边界：`各/共` 与单动作数字在同一分句混用（如 `50赞藏各100`）时，实现是“先吃整段各/共、再找单动作”，顺序决定覆盖关系，**没有用例背书**；遇到真实名字先脱敏再加用例。
+- **T-006 已落地（2026-11-20）**：`Client.upload` 走 multipart（`file` + `dir`，`Authorization` + `apikey`），返回站点给的 `url`；`HttpRequest` 加 `bodyBytes`。`:core:test` 89 条 0 失败。**纠错**：任务卡没写端点，实现先按 `functions/v1/upload` 猜，与摸底记录里的 `functions/v1/tos-upload` 不符——已改为默认 `tos-upload` 并可传 `function` 覆盖。**未接线**：`Client` 新增的 `anonKey` 默认空串，`app` 侧还没有来源，真实调用前必须显式传入，否则上传会被站点拒绝。
+- **T-007 已落地（2026-11-20）**：`Client.submit` 写 `submissions`（`task_id` / `user_id` / `image_path` / `source`，`Prefer: return=representation`），返回记录 id；空数组与非 2xx 都算失败。`:core:test` 93 条 0 失败。**core 侧的“一条龙”到此齐了**：登录 → 任务列表 → 上传 → 提交，全部有测试、都走注入的 `Transport`。
+- **豆包已 probe（2026-11-20，Neo5 / 当前版本，四份树留在 `tools/probe/out/20261120-doubao/`）**：
+  - 界面树**可读**（77–105 节点，按钮都带 desc：`创建新对话` `对话列表` `深度思考，已关闭`），不需要 OCR。
+  - 输入框是 `EditText`（空时 `text="发消息或按住说话"`，bounds 随键盘在 `[155,2228][803,2351]` 与 `[33,1382][925,1505]` 之间变）→ `ACTION_SET_TEXT` 可用。
+  - 发送按钮 `ImageView text="发送"`，**位置随键盘变**，必须用找法不能用 `at`。
+  - 发送成功的干净判据：输入框从用户文字变回占位符 `发消息或按住说话`。
+  - 回复结构随内容分化：**纯文本 → 单个 `TextView`**（实测 275 字一个节点）；带代码块/分点 → 拆成多段并出现 `查看完整内容` 折叠项。所以提示词要约束“只输出一句评论”。
+  - 结束时机会自静默，`awaitSettle` 适用（与微信那些不停动画的页面相反）。
+- **评论路线已定（2026-11-20，未实现）**：豆包生成文本、App 只负责输入与读回，模板兜底。不变量已加一条数据流向约束（口令可输入到声明过的 AI App；不含界面树/截图/OCR 文字；结果只在内存）。跑之前按包名检测豆包，**没装就提示并直接退回模板**，不中断整轮。缺两个原语：`type` 动作（`ACTION_SET_TEXT`，T-008）与读回复（`longestText` 找法 + 把 `save` 扩到屏幕步骤，T-009）。
 - **文档重组**：`DECISIONS.md`、`STATE.md`、`INDEX.md`、`CONDUCTOR.md`、`specs/CARD.md` 已建；`PROJECT_STATE.md` 已删；去重完成（不变量 4→1 处、结构树 2→1、OCR 数字 2→1、后台模式理由 2→1）。
 
 ## 下一步

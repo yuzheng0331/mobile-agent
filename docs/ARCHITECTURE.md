@@ -42,8 +42,9 @@ core/    纯 Kotlin（JVM 单测，秒级）
   route/       一句话 → 任务（别名匹配）：Router.kt。保留不接界面：固定任务包用按钮、快捷方式一键启动（决定记录）
   ext/         扩展点注册表和 v1 内置实现：Registry.kt、Builtins.kt、ChatLayout.kt（微信截图的版面规则）
   ocr/         PP-OCR：PpOcr.kt（检测框提取、CTC 解码；推理经 OcrModels 接口，onnxruntime 实现是 OrtModels）、OcrScore.kt（判分）
-  site/        账号后端：GoTrue 登录、token 刷新、任务列表（Client.kt），走注入的 Transport，自己不联网
+  site/        账号后端：GoTrue 登录、token 刷新、任务列表、multipart 上传、提交记录（Client.kt），走注入的 Transport，自己不联网
   media/       任务图片投递：MediaLibrary / BinaryTransport / ImageInbox（下载、命名、存相册、删除）
+  quota/       任务名数量解析：parseQuota（"赞藏各300,评论100" → 各动作目标数）
 
 app/     Android
   AgentService （AccessibilityService，实现 core 的 Device 接口；读树、截图、手势都按 displayId）
@@ -107,7 +108,7 @@ tools/   probe/：抓树和截图（probe.py）、OCR 标注与模型转换（oc
 每一步：
 
 1. **找目标**：按 `find` 顺序找，代价从低到高：界面树 → 区域 OCR（位置已知时只识别）→ 整屏 OCR。整屏 OCR 时检测输入最长边限制为 2240（原图 2400，准确率不降，见决定记录），不再往下缩：长边越小小字召回越差（OneDragon 用 960 没问题，是因为它送进去的几乎都是裁好的小区域）。找不到就等界面事件后重找，直到 `timeoutMs`（默认 5 s）。
-2. **动作**：优先 `performAction`（CLICK / LONG_CLICK）；目标不可点时退回手势（按控件中心点）。
+2. **动作**：优先 `performAction`（CLICK / LONG_CLICK）；目标不可点时退回手势（按控件中心点）。**输入与读回（待做，见 T-008/T-009）**：输入文字走 `ACTION_SET_TEXT` 直接写目标节点，不弹输入法、不经过用户输入法；目标必须是界面上找到的控件，`at` 坐标点出来的空目标写不进去。读回屏幕上的文字（例如 AI 的回复）用 `ocrText` 找法配步骤的 `save`，只留在内存。
 3. **等稳定**：动作后等到出现界面变化事件，并且 300 ms 内没有新事件（`Device.awaitSettle`，来自探针里的 `waitForSettle`），上限是该步的 `timeoutMs`。不写固定 sleep。
    现状：`AgentService.awaitSettle` 从调用时刻起算 300 ms 静默，**动作没有触发任何事件时也会在 300 ms 后返回**，靠后面的“查预期”兜底。是否改成“必须先出现事件再算静默”，待真机定（看每步“等”的耗时和失败原因）。
 4. **查预期**：读树（或截图 OCR）检查 `expect`。每一轮的结果分四种：成功；**等待**（界面还在变、还在加载，不计重试次数，只受时间上限约束）；**重试**（点了没反应，计次数，最多 `maxRetry` 次）；失败。重做动作前先重新感知一次，确认确实还停在原处才重做，避免长按菜单这类操作被触发两次。
@@ -160,6 +161,7 @@ OCR 会话：只在任务包 `needs` 含 `ocr` 时创建；启动目标 App 的�
    - 平时什么都不用做：角色重启后还在；开发者选项、无线调试都可以关着，App 要用时自己打开无线调试、用完关回，配对也不会因此失效（2026-10-30 实测）。
    - 角色会丢的时候：App 改了权限的更新、开关开发者选项（实测）。系统收回角色时会杀掉 Phone Agent，无障碍服务随之断开；打开一次 Phone Agent，无障碍服务自动恢复，连着 Wi-Fi 时顺带拿回角色。
    - 拿回角色要连着 Wi-Fi（不需要能上网）。每个 Wi-Fi 第一次会弹系统的“允许在此网络上使用无线调试”，这个框 App 点不了，要用户同意；勾上“始终允许”，这个 Wi-Fi 以后就不再问。
+9. 可选，AI 生成评论：装豆包并登录一次。任务包声明 `com.larus.nova` 后，App 只负责把口令输进去、把回复读出来、再贴进评论框。跑之前先按包名检测是否安装：**没装就提示一句并直接退回本地模板**，不中断整轮。评论是单账号路线，放在所有账号的截图都提交之后跑。
 
 ## 8. 测试
 

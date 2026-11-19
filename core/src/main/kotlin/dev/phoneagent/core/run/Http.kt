@@ -18,7 +18,13 @@ import java.net.URLEncoder
 /** Longer answers are refused: a site gone wrong must not fill the phone's memory. */
 const val MAX_RESPONSE_CHARS = 1_000_000
 
-data class HttpRequest(val method: String, val url: String, val headers: Map<String, String>, val body: String?)
+data class HttpRequest(
+    val method: String,
+    val url: String,
+    val headers: Map<String, String>,
+    val body: String?,
+    val bodyBytes: ByteArray? = null,
+)
 
 /** [status] 0: no answer (could not connect, or timed out after sending). */
 data class HttpResponse(val status: Int, val body: String)

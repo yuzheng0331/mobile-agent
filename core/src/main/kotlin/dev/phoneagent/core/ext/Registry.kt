@@ -18,6 +18,9 @@ fun interface Finder {
 /** Checks an expectation such as `{"anyText": ["复制"]}` against one frame. */
 fun interface Expectation {
     fun holds(frame: Frame, arg: JsonElement): Boolean
+
+    /** Capabilities a pack must declare in `needs` to use this expectation (e.g. "ocr"). */
+    val needs: Set<String> get() = emptySet()
 }
 
 /** Actions are added in app code only, after a safety review; packs can only name them. */

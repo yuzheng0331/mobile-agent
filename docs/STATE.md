@@ -28,7 +28,10 @@
 - **P0 已落地（2026-11-19）**：`core/site/` 的 `Client`——GoTrue 密码登录、token 刷新、任务列表，全部走注入的 `Transport`；`LoginTest` 7 条用例。`:core:test` 共 56 条 0 失败。**已对真实站点核实**：`expires_at` 是绝对 epoch 秒（与 JWT `exp` 一致，`exp-iat=3600`）；`tasks` 的 `id/name/platform/points/status/link_type/link_url/deadline` 全部返回，类型与 `Task` 一致。
 - **P1 前置已摸清（2026-11-19，真实账号只读）**：40 条任务，4 条 `active`；平台 小红书 19 / 微信 11 / 抖音 10；跳转形式 `copy` 30 / `hyperlink` 8 / `image` 2。任务量写在名字里（至少三种写法），需客户端解析；`forward`（转发）暂不做；只处理 `status=active`。`image` 类是微信小程序码，实测 OCR 读不出、也没有可打开 URL，改为提示用户手动。
 - **T-003A 已落地（2026-11-19）**：`core/media/` 的 `MediaLibrary` / `BinaryTransport` / `ImageInbox`（下载、命名、存入、删除，纯 Kotlin，`now` 由调用方传入），`ImageInboxTest` 4 条；`app` 的 `PictureLibrary` 用 `MediaStore`（`Pictures/PhoneAgent` + `IS_PENDING`，API 29+ 不申请存储权限）。`:core:test` 60 条 0 失败，`:app:compileDebugKotlin` 通过。不做“启动时清理相册残留”（用户判断没必要）。
-- **T-003 B/C 待真机**：先抓一次微信扫一扫页的界面树再决定找法——**相机预览区**大概率读不到（SurfaceView），**相册入口等按钮**可能可读；在抓树之前不写坐标。手机接上 adb 即可做。
+- **T-003 B/C 已 probe（2026-11-19，Neo5 / 当前微信版本）**：`扫一扫` 页 `uiautomator dump` 报 **could not get idle state**（相机预览一直动，永远不静默）→ 这一步不能靠 `awaitSettle`；点相册后进的是 **`com.tencent.mm/.plugin.gallery.ui.AlbumPreviewUI`（微信自己的相册，不是系统 Photo Picker）**，其无障碍树为**单个空节点（bounds [0,0][0,0]）**，读不到任何文字/描述。相册第一格是「拍摄照片」按钮，第二格才是最新一张。结论：**B/C 两段只能坐标驱动 + 截图/OCR 校验**，失败即提示用户；坐标型补丁绑定屏幕尺寸与微信版本，正好由学习模式的补教机制接管。
+- **T-003B 已落地（2026-11-19）**：`Frame` 加 `width`/`height`/`density`（带默认值），`Builtins` 注册找法 `at`——按距屏幕边缘的 dp 偏移给出坐标点，换机型不漂（百分比会漂）。`AtFinderTest` 7 条；`:core:test` 67 条 0 失败，`:app:compileDebugKotlin` 通过。Neo5 实测基准：相册图标 `right 38, bottom 140`；相册第二格 `left 132, top 122`。
+- **T-003C 已落地（2026-11-19）**：新增预期 `ocrAnyText`（OCR 判断文字出现，任务包 `needs` 必须含 `ocr`），`at` 支持 `fallback` 候选偏移（同边、dp，越界跳过）。`:core:test` 76 条 0 失败。限制：`ocrAnyText` 暂不支持 `region`/`near`/`exact`，要用时照 `ocrText` 的写法补。
+- **T-004 已落地（2026-11-19）**：`ocrAnyText` 除裸字符串/数组外也接受 `{"text","region","near","exact"}`，参数解析与 `ocrText` 共用 `ocrHits`/`match`。`:core:test` 79 条 0 失败。踩到的坑：把 `ocrText` 的 `screenshot ?: return null` 提前到 `area()` 之前，会让 dry run 跳过 `region` 格式校验，`CoreTest` 的 `badRegion` 用例才抓出来——只跑单个测试类会漏，必须跑全量。
 - **文档重组**：`DECISIONS.md`、`STATE.md`、`INDEX.md`、`CONDUCTOR.md`、`specs/CARD.md` 已建；`PROJECT_STATE.md` 已删；去重完成（不变量 4→1 处、结构树 2→1、OCR 数字 2→1、后台模式理由 2→1）。
 
 ## 下一步

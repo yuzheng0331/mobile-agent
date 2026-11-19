@@ -196,7 +196,14 @@ class AgentService : AccessibilityService(), Device {
             while (toasts.isNotEmpty() && toasts.first().first < since) toasts.removeFirst()
             toasts.map { it.second }
         }
-        return Frame(foreground(displayId), tree, recent, displayId, recognizer, shooter = { screenshot(displayId) })
+        // displayMetrics is the main display's, which is also the coordinate space `bounds` are
+        // reported in (shift() already moves the virtual display's into it): `at` anchors to this.
+        val metrics = resources.displayMetrics
+        return Frame(
+            foreground(displayId), tree, recent, displayId, recognizer,
+            shooter = { screenshot(displayId) },
+            width = metrics.widthPixels, height = metrics.heightPixels, density = metrics.density,
+        )
     }
 
     /** The app in front on a display: the active window's on the main one, the topmost app window's elsewhere. */

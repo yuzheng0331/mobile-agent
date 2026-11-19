@@ -134,6 +134,8 @@ private class Checker(val pack: Pack, val registry: Registry, val problems: Muta
             if (expectation == null) {
                 problems += "$at: unknown expectation $name"
             } else {
+                // Without the capability the run has no recognizer and the expectation could never hold.
+                (expectation.needs - pack.needs.toSet()).forEach { problems += "$at: $name needs \"$it\" in the pack's needs" }
                 // A dry run on an empty frame surfaces a malformed argument now, not mid-task.
                 runCatching { expectation.holds(EMPTY_FRAME, arg) }
                     .onFailure { problems += "$at: bad argument for $name: ${it.message}" }

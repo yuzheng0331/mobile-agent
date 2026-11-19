@@ -62,6 +62,10 @@ class Frame(
     val displayId: Int = 0,
     private val recognizer: TextRecognizer? = null,
     shooter: (() -> Pixels?)? = null,
+    /** Screen size and density, in the same (main-display) coordinates as [UiNode.bounds]: for `at` (dp-from-edge). */
+    val width: Int = 1080,
+    val height: Int = 2400,
+    val density: Float = 3f,
 ) {
     /** What the run last acted on (set by the runner), for OCR areas placed around it. */
     var focus: Box? = null

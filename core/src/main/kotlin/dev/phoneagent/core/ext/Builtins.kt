@@ -4,7 +4,9 @@ import dev.phoneagent.core.pack.Step
 import dev.phoneagent.core.run.Box
 import dev.phoneagent.core.run.Frame
 import dev.phoneagent.core.run.Target
+import dev.phoneagent.core.run.TextHit
 import dev.phoneagent.core.run.UiNode
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
@@ -22,6 +24,7 @@ object Builtins {
             "desc" to byField { it.desc },
             "id" to byField { it.id },
             "listItem" to Finder(::listItem),
+            "at" to Finder(::at),
             "lastMessage" to Finder(::lastMessage),
             // The same for an empty tree, from the screenshot's layout (WeChat).
             "lastBubble" to object : Finder {
@@ -44,6 +47,10 @@ object Builtins {
             "toast" to Expectation { frame, arg ->
                 val want = arg.jsonPrimitive.content
                 frame.toasts.any { want in it }
+            },
+            "ocrAnyText" to object : Expectation {
+                override val needs = setOf("ocr")
+                override fun holds(frame: Frame, arg: JsonElement) = ocrAnyText(frame, arg)
             },
         ),
         actions = mapOf(
@@ -79,12 +86,17 @@ object Builtins {
     private fun ocrText(frame: Frame, spec: JsonObject): Target? {
         val want = spec.getValue("ocrText").jsonPrimitive.content.filterNot(Char::isWhitespace)
         val exact = spec["exact"]?.jsonPrimitive?.boolean == true
-        val box = area(frame, spec)
+        val box = area(frame, spec) // validates region/near even when there is no screenshot yet (the dry run)
         frame.screenshot ?: return null
-        val hits = frame.ocr(box).map { it to it.text.filterNot(Char::isWhitespace) }
-        val hit = hits.firstOrNull { it.second == want } ?: if (exact) null else hits.firstOrNull { want in it.second }
-        return hit?.let { Target(it.first.bounds) }
+        return match(ocrHits(frame, box), want, exact)?.let { Target(it.bounds) }
     }
+
+    /** OCR hits in `box` (null: whole screen), each paired with its text, whitespace stripped (OCR spaces vary). */
+    private fun ocrHits(frame: Frame, box: Box?): List<Pair<TextHit, String>> = frame.ocr(box).map { it to it.text.filterNot(Char::isWhitespace) }
+
+    /** The first hit equal to `want`, or (unless `exact`) the first containing it; both sides already whitespace-stripped. */
+    private fun match(hits: List<Pair<TextHit, String>>, want: String, exact: Boolean): TextHit? =
+        (hits.firstOrNull { it.second == want } ?: if (exact) null else hits.firstOrNull { want in it.second })?.first
 
     /** Exact match first, then the first node containing the text. */
     // `"exact": true` turns off the contains fallback, for short labels like "消息" that longer ones ("精华消息") contain.
@@ -95,6 +107,42 @@ object Builtins {
         val hit = nodes.firstOrNull { field(it)!!.trim() == want }
             ?: if (exact) null else nodes.firstOrNull { want in field(it)!! }
         hit?.let { Target(it.bounds, it) }
+    }
+
+    /**
+     * A point given as a dp offset from one horizontal edge and one vertical edge of the screen
+     * (for trees with no usable bounds at all, e.g. WeChat's scan page and its own album preview:
+     * a single node with bounds [0,0][0,0]). `px = round(dp * density)`, then anchored to
+     * [Frame.width]/[Frame.height] so a `right`/`bottom` offset tracks the real edge rather than
+     * a baked-in pixel. No node: the target is the point alone, as a 1×1 box.
+     *
+     * `fallback`: `[dx, dy]` dp offsets (same edges as the main point), tried in order after it.
+     * The first candidate that lands on screen wins; this is what makes a coordinate patch
+     * survive a screen size it was not tuned for (E2), rather than failing outright.
+     */
+    private fun at(frame: Frame, spec: JsonObject, registry: Registry): Target {
+        val at = spec.getValue("at").jsonObject
+        val left = at["left"]?.jsonPrimitive?.int
+        val right = at["right"]?.jsonPrimitive?.int
+        val top = at["top"]?.jsonPrimitive?.int
+        val bottom = at["bottom"]?.jsonPrimitive?.int
+        require((left == null) != (right == null)) { "at needs exactly one of left, right" }
+        require((top == null) != (bottom == null)) { "at needs exactly one of top, bottom" }
+        val fallback = spec["fallback"]?.jsonArray?.map { pair ->
+            pair.jsonArray.map { it.jsonPrimitive.int }.also { require(it.size == 2) { "fallback entries are [dx, dy]" } }
+        }
+        require(fallback == null || fallback.isNotEmpty()) { "fallback must not be empty" }
+        fun px(dp: Int): Int {
+            require(dp >= 0) { "at values must be non-negative" }
+            return Math.round(dp * frame.density)
+        }
+        val offsets = listOf(0 to 0) + fallback.orEmpty().map { it[0] to it[1] }
+        val box = offsets.firstNotNullOfOrNull { (dx, dy) ->
+            val x = left?.let { px(it + dx) } ?: (frame.width - px(right!! + dx))
+            val y = top?.let { px(it + dy) } ?: (frame.height - px(bottom!! + dy))
+            Box(x, y, x + 1, y + 1).takeIf { x in 0..frame.width && y in 0..frame.height }
+        } ?: error("at: every candidate is out of bounds")
+        return Target(box)
     }
 
     /**
@@ -172,4 +220,20 @@ object Builtins {
     private fun onScreen(frame: Frame, text: String, where: JsonObject? = null): Boolean =
         frame.nodes().any { node -> listOfNotNull(node.text, node.desc).any { text in it } } ||
             frame.ocr(where?.let { area(frame, it) }).any { text in it.text }
+
+    /**
+     * Whether OCR (not the tree) shows any of the words, for apps whose tree has no text
+     * (WeChat). `arg` is one word or a list, or `{"text": …, "region": …, "near": …, "exact": …}`
+     * like `anyText`'s object form, judged by OCR: `region`/`near` limit where OCR runs (see
+     * [area]), `exact` turns off the contains fallback (see [match]). Matching ignores
+     * whitespace, like `text`/`ocrText`.
+     */
+    private fun ocrAnyText(frame: Frame, arg: JsonElement): Boolean {
+        val (words, where) = if (arg is JsonObject) wordsOf(arg.getValue("text")) to arg else wordsOf(arg) to null
+        val exact = where?.get("exact")?.jsonPrimitive?.boolean == true
+        val hits = ocrHits(frame, where?.let { area(frame, it) })
+        return words.any { match(hits, it.filterNot(Char::isWhitespace), exact) != null }
+    }
+
+    private fun wordsOf(arg: JsonElement): List<String> = if (arg is JsonArray) strings(arg) else listOf(arg.jsonPrimitive.content)
 }

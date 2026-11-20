@@ -18,7 +18,7 @@ const val MAX_STEPS = 10_000L
 private val NAME = Regex("[A-Za-z_][A-Za-z0-9_]*")
 private val FUNCTION = Regex("[A-Za-z0-9_-]+")
 private val ORDER = Regex("[A-Za-z_][A-Za-z0-9_]*\\.(asc|desc)")
-private val PARAM = Regex("""\{(\w+)}""")
+private val PARAM = Regex("""\{(\w+)\}""")
 
 /** `me`, the logged-in user, in packs with a site. */
 private val ME = Type.Obj(mapOf("id" to STRING))

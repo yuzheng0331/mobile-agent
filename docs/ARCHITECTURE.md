@@ -8,6 +8,8 @@
 **多账号**：点赞 / 收藏 / 关注每个号各做一次（当前规模 18 号 × 3 条视频/天）；评论固定用一个号跑满 N 条（N = 账号数），放在所有点击类动作之后。
 **账号数的来源**：读应用切号界面里的账号条目数；有应用分身时把各分身的账号相加（分身是独立包名，要写进 `requires`）。
 **动作组合**：一条任务要做哪些动作，由**任务名里出现了哪些动作**决定（出现即做），不看数量；任务包里不写动作开关。
+**职责边界（2026-11-20）**：`app` 是状态机——拉任务列表、逐条调度、进度落盘、限流退避、汇总；`pack` 是无状态流程——一条任务里的界面操作（枚举账号、切号、做动作、交卷）。循环任务在 app，循环账号在 pack（切号是界面操作，pack 才做得到）。
+**账号集合按平台算**：抖音的账号与小红书的账号互不相通，各数各的；进度按「平台 + 账号」记，不能跨平台相加。
 
 默认在前台跑；可选后台运行（虚拟屏，用户照常用手机）。
 
@@ -44,7 +46,7 @@ core/    纯 Kotlin（JVM 单测，秒级）
   route/       一句话 → 任务（别名匹配）：Router.kt。保留不接界面：固定任务包用按钮、快捷方式一键启动（决定记录）
   ext/         扩展点注册表和 v1 内置实现：Registry.kt、Builtins.kt、ChatLayout.kt（微信截图的版面规则）
   ocr/         PP-OCR：PpOcr.kt（检测框提取、CTC 解码；推理经 OcrModels 接口，onnxruntime 实现是 OrtModels）、OcrScore.kt（判分）
-  site/        账号后端：GoTrue 登录、token 刷新、任务列表、multipart 上传、提交记录（Client.kt），走注入的 Transport，自己不联网
+  site/        账号后端：GoTrue 登录、token 刷新、任务列表、multipart 上传、提交记录（Client.kt），以及把会话接到 pack 上的适配器（SiteHttp.kt：带 Bearer、401 刷新一次并重试、写回 SessionStore），走注入的 Transport，自己不联网
   media/       任务图片投递：MediaLibrary / BinaryTransport / ImageInbox（下载、命名、存相册、删除）
   quota/       任务名数量解析：parseQuota（"赞藏各300,评论100" → 各动作目标数）
 
@@ -54,6 +56,7 @@ app/     Android
   LiteRtModels 识别用 LiteRT（GPU，退路是 LiteRT 的 CPU），检测用 onnxruntime CPU
   AgentIme     无键盘输入法：OCR 任务运行时临时选中，让进程用上全部核
   Background、shell/  后台模式：角色模式下自己建虚拟屏，否则用 shell 服务（ShellServer、ShellProvider、Shell）
+  site/        账号接线：PrefsSessionStore（SharedPreferences 存会话）、UrlConnectionTransport（HttpURLConnection，不跟随重定向、响应截断）、SiteConfig + SiteConfigStore（base/domain/anonKey 由用户填，不进仓库）
   ui/          运行清单（每步状态 + 补教/跳过/停止）、安装引导——M4
 
 packs/   官方任务包 JSON：QQ → 抖音、夸克书签、微信 → 小红书

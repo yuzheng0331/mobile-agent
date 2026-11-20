@@ -7,24 +7,35 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.InputType
 import android.util.Log
 import android.provider.Settings
 import android.view.WindowInsets
 import android.widget.Button
 import android.widget.CheckBox
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import dev.phoneagent.app.shell.AdbLauncher
 import dev.phoneagent.app.shell.Pairing
 import dev.phoneagent.app.shell.Shell
+import dev.phoneagent.app.site.PrefsSessionStore
+import dev.phoneagent.app.site.SiteBootstrap
+import dev.phoneagent.app.site.SiteConfig
+import dev.phoneagent.app.site.SiteConfigStore
+import dev.phoneagent.app.site.UrlConnectionTransport
 import dev.phoneagent.core.pack.Pack
 import dev.phoneagent.core.pack.Packs
 import dev.phoneagent.core.pack.validate
+import dev.phoneagent.core.run.Http
 import dev.phoneagent.core.run.Outcome
 import dev.phoneagent.core.run.RunObserver
 import dev.phoneagent.core.run.Runner
 import dev.phoneagent.core.run.StepTrace
+import dev.phoneagent.core.site.Client
+import dev.phoneagent.core.site.Credentials
+import dev.phoneagent.core.site.SiteHttp
 import java.util.concurrent.Executors
 
 /** Bundled packs with a run button each, plus a link to the accessibility settings. */
@@ -33,11 +44,18 @@ class MainActivity : Activity() {
     private lateinit var service: TextView
     private lateinit var status: TextView
     private lateinit var inBackground: CheckBox
+    private lateinit var loginStatus: TextView
+
+    /** The logged-in user's site, once there is a session; null runs the pack without `site` steps. */
+    private var siteHttp: Http? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         service = TextView(this).apply { textSize = 16f }
         status = TextView(this).apply { textSize = 16f }
+        loginStatus = TextView(this).apply { textSize = 16f; text = "未登录" }
+        val accountInput = EditText(this).apply { hint = "账号" }
+        val passwordInput = EditText(this).apply { hint = "密码"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
         // Runs on a virtual display while the user goes on using the phone (Background: role or shell mode).
         inBackground = CheckBox(this).apply {
             textSize = 16f
@@ -47,6 +65,13 @@ class MainActivity : Activity() {
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(48, 96, 48, 48)
+            addView(accountInput)
+            addView(passwordInput)
+            addView(Button(context).apply {
+                text = "登录"
+                setOnClickListener { login(accountInput.text.toString(), passwordInput.text.toString()) }
+            })
+            addView(loginStatus)
             addView(service)
             addView(inBackground)
             addView(status)
@@ -80,6 +105,45 @@ class MainActivity : Activity() {
             if (problems.isNotEmpty()) column.addView(TextView(this).apply { text = "$name 无法加载：\n${problems.joinToString("\n")}" })
         }
         setContentView(ScrollView(this).apply { addView(column) })
+        restoreSession()
+    }
+
+    /** A session saved by an earlier login, restored so a restart doesn't require logging in again. */
+    private fun restoreSession() {
+        val config = SiteConfigStore(this).load() ?: return
+        val session = PrefsSessionStore(this).load() ?: return
+        val client = Client(config.base, config.domain, UrlConnectionTransport(), config.anonKey)
+        siteHttp = SiteHttp(client, session, PrefsSessionStore(this), UrlConnectionTransport())
+        loginStatus.text = "已登录：${session.userId}"
+    }
+
+    private fun login(account: String, password: String) {
+        val siteUrl = BuildConfig.SITE_URL
+        if (siteUrl.isBlank()) {
+            loginStatus.text = "未配置站点（local.properties 里加 SITE_URL）"
+            return
+        }
+        loginStatus.text = "登录中…"
+        worker.execute {
+            val transport = UrlConnectionTransport()
+            val result = SiteBootstrap(transport).discover(siteUrl).fold(
+                onSuccess = { endpoints ->
+                    val client = Client(endpoints.base, endpoints.domain, transport, endpoints.anonKey)
+                    client.login(Credentials(account, password)).map { session -> Triple(endpoints, client, session) }
+                },
+                onFailure = { Result.failure(it) },
+            )
+            runOnUiThread {
+                result.onSuccess { (endpoints, client, session) ->
+                    SiteConfigStore(this).save(SiteConfig(endpoints.base, endpoints.domain, endpoints.anonKey))
+                    PrefsSessionStore(this).save(session)
+                    siteHttp = SiteHttp(client, session, PrefsSessionStore(this), UrlConnectionTransport())
+                    loginStatus.text = "已登录：${session.userId}"
+                }.onFailure { e ->
+                    loginStatus.text = "登录失败：${e.message}"
+                }
+            }
+        }
     }
 
     override fun onResume() {
@@ -128,7 +192,7 @@ class MainActivity : Activity() {
             device.display = display
             device.displayTop = statusBar
             val result = try {
-                Runner(device, observer = object : RunObserver {
+                Runner(device, http = siteHttp, observer = object : RunObserver {
                     override fun onStep(trace: StepTrace) {
                         device.hideHint()
                         val line = timing(trace)

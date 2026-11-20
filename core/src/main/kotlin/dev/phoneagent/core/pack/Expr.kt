@@ -175,7 +175,7 @@ private fun same(a: JsonElement, b: JsonElement): Boolean = when {
     } ?: (a.jsonPrimitive.content == b.jsonPrimitive.content)
 }
 
-private val TEMPLATE = Regex("""\{([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)}""")
+private val TEMPLATE = Regex("""\{([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\}""")
 
 /** Paths named by `{...}` in a string argument. */
 fun templates(text: String): List<Expr.Path> = TEMPLATE.findAll(text).map { Expr.Path(it.groupValues[1].split(".")) }.toList()

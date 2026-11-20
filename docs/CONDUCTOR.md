@@ -88,7 +88,24 @@ report 里出现“符合预期”“大致”“应该没问题”就是 FAIL�
 1. **每轮结束输出落点检查表**，三行以内：本轮决定几条、已落哪些文件、未落哪些文件。未落必须当轮补完，或明确写“留到哪一轮”，不许默默略过。
 2. **`DECISIONS` 的「落点」列用反引号写文件路径**（如 `` `docs/STATE.md` ``）。`pre-commit` 会检查这些文件是否都在本次提交里——声明了没改、或改了没声明，都会拦。
 
-`scripts/docs_sync.py` 是这套的执行体；紧急提交可用 `DOCS_SYNC_SKIP=1 git commit` 跳过。
+`scripts/docs_sync.py` 是这套的执行体。八条检查：
+
+| 编号 | 查什么 | 拦不拦 |
+|---|---|---|
+| F0 | `docs/*.md` 都在 `INDEX.md` 登记 | 拦 |
+| F1 | 新增决定声明的落点文件都在本次提交里 | 拦 |
+| F2 | `Outcome` 成员都在 `ARCHITECTURE` 出现 | 拦 |
+| F3 | `Pack`/`Step` 字段都在 `ARCHITECTURE §4` 出现 | 拦 |
+| F4 | 文档里引用的 `.kt` 真实存在 | 拦 |
+| F5 | `core` 子包都在 `core/CLAUDE.md` 列出 | 拦 |
+| **F6** | `Builtins` 里注册的每个找法/预期/动作名都在 `ARCHITECTURE` 出现 | 拦 |
+| **F7** | 改了 `core` 源码但 `docs/STATE.md` 没动 | **只警告** |
+| **F8** | `scripts/orphans.py`：生产代码里没人引用的顶层 `class`/`object` | **只警告** |
+| **F9** | `DECISIONS.md` 有删除行就拦；`STATE.md` 删多于加只警告 | 前者拦 / 后者警告 |
+
+它们**查不出来的**：`STATE` 写得准不准、某个改动该不该有 `DECISIONS` 行、任务卡与回执是否配对。这三件靠下面的落点矩阵自觉，不靠钩子。
+
+紧急提交可用 `DOCS_SYNC_SKIP=1 git commit` 跳过。
 
 ## 7. 越界红线
 

@@ -28,6 +28,7 @@
 | 2026-11-20 | 任务的动作组合由任务名解析出的数量决定（>0 才做），任务包里不写 `actions` 开关；评论由单个号发 N 条（N = 账号数），放在所有号的点击类动作之后 | 两处事实源会互相打架；评论“用完再刷”与点击号的截图提交互不阻塞 | 用户 | 是 | `docs/ARCHITECTURE.md` `docs/STATE.md` `docs/research/next-phase-design-review.md` |
 | 2026-11-20 | ~~动作组合由数量决定~~ **改为：由任务名里出现的动作种类决定，不看数量** | 用户明确：数量只是客户要求，不参与执行决策；按种类判断更简单，也不会因为“300 平摊到 18 个号”这类内部约定而变形 | 用户 | 是 | `docs/ARCHITECTURE.md` `docs/STATE.md` `docs/research/next-phase-design-review.md` |
 | 2026-11-20 | 账号数取自应用切号界面里的账号条目数；有应用分身时把各分身的账号相加；评论仍由单个账号发完 | 切号界面是唯一真实的账号来源；分身是独立包名与独立登录态，必须真建出来才能验包名与登录态 | 用户 | 是 | `docs/ARCHITECTURE.md` `docs/STATE.md` `docs/research/next-phase-design-review.md` |
+| 2026-11-20 | 分层：`app` 是状态机（任务列表、调度、进度、限流），`pack` 是无状态流程（一条任务里的账号枚举、切号、动作、交卷）；循环任务在 app，循环账号在 pack | pack 要短、可测、可签名；把“跑到哪了/限流了怎么办”塞进 pack 会同时毁掉两边 | 用户 | 是 | `docs/ARCHITECTURE.md` `docs/STATE.md` `docs/research/next-phase-design-review.md` |
 
 ## 10-24 → 11-02 期间（自 ARCHITECTURE 原表迁入，未重写）
 

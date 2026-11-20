@@ -33,6 +33,7 @@ INDEX = DOCS / "INDEX.md"
 DECISIONS = DOCS / "DECISIONS.md"
 
 problems: list[str] = []
+warnings: list[str] = []
 
 
 def read(p: Path) -> str:
@@ -115,6 +116,41 @@ def check_core_packages() -> None:
             problems.append(f"[F5] core 子包 {d}/ 未在 core/CLAUDE.md 列出")
 
 
+def check_registry_names() -> None:
+    """F6: every registered finder/expectation/action name appears in ARCHITECTURE."""
+    arch = read(ARCH)
+    builtins = read(ROOT / "core/src/main/kotlin/dev/phoneagent/core/ext/Builtins.kt")
+    names = set(re.findall(r'^\s*"([a-zA-Z]+)" to ', builtins, re.M))
+    for name in sorted(names):
+        if name not in arch:
+            problems.append(f"[F6] 注册名 {name} 未在 docs/ARCHITECTURE.md 出现")
+
+
+def check_state_touched() -> None:
+    """F7: code under core/ changed but STATE.md did not (warning only)."""
+    staged = git("diff", "--cached", "--name-only").split()
+    if not staged:
+        return
+    code = [p for p in staged if p.startswith("core/") and p.endswith(".kt")]
+    if code and "docs/STATE.md" not in staged:
+        warnings.append(f"[F7] 改了 {len(code)} 个 core 源码文件，但 docs/STATE.md 没动")
+
+
+def check_doc_shrink() -> None:
+    """F9: DECISIONS only grows; STATE shrinking more than it grows is suspicious."""
+    for line in git("diff", "--cached", "--numstat").splitlines():
+        parts = line.split("\t")
+        if len(parts) != 3:
+            continue
+        added, deleted, path = parts
+        if not added.isdigit() or not deleted.isdigit():
+            continue
+        if path == "docs/DECISIONS.md" and int(deleted) > 0:
+            problems.append(f"[F9] docs/DECISIONS.md 删了 {deleted} 行；它只追加，改动请新增一行")
+        if path == "docs/STATE.md" and int(deleted) > int(added):
+            warnings.append(f"[F9] docs/STATE.md 删 {deleted} 行、加 {added} 行，确认不是误删历史")
+
+
 def main() -> int:
     if os.environ.get("DOCS_SYNC_SKIP"):
         print("[docs-sync] 跳过（DOCS_SYNC_SKIP 已设置）")
@@ -125,6 +161,13 @@ def main() -> int:
     check_pack_fields()
     check_kt_refs()
     check_core_packages()
+    check_registry_names()
+    check_state_touched()
+    check_doc_shrink()
+    if warnings:
+        print(f"[docs-sync] {len(warnings)} 条警告：")
+        for w in warnings:
+            print("  " + w)
     if not problems:
         print("[docs-sync] 通过")
         return 0

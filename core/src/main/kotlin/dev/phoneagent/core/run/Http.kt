@@ -51,7 +51,7 @@ fun request(site: Site, op: SiteOp, args: Map<String, JsonElement>): HttpRequest
     val select = "select=" + op.returns.keys.joinToString(",")
     op.select?.let { table ->
         val filters = op.where.map { (column, value) ->
-            val v = Regex("""\{(\w+)}""").matchEntire(value)?.let { args.getValue(it.groupValues[1]) } ?: JsonPrimitive(value)
+            val v = Regex("""\{(\w+)\}""").matchEntire(value)?.let { args.getValue(it.groupValues[1]) } ?: JsonPrimitive(value)
             // Values are encoded and always behind eq.: no data can add another filter or operator.
             column + "=" + if (v is JsonNull) "is.null" else "eq." + encode(v.jsonPrimitive.content)
         }

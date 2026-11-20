@@ -50,17 +50,20 @@ class Client(
     private val anonKey: String = "",
 ) {
 
+    /** GoTrue rejects requests without the site's anon key; add it when we know it. */
+    private fun authHeaders() = if (anonKey.isEmpty()) JSON_HEADERS else JSON_HEADERS + ("apikey" to anonKey)
+
     /** Maps [credentials] to a fixed e-mail under [domain] and asks for a password-grant token. */
     fun login(credentials: Credentials): Result<Session> {
         val email = "acc-" + credentials.account.lowercase().filter { it.isLetterOrDigit() } + "@" + domain
         val body = JsonObject(mapOf("email" to JsonPrimitive(email), "password" to JsonPrimitive(credentials.password))).toString()
-        return parseSession(transport.send(HttpRequest("POST", "$base/auth/v1/token?grant_type=password", JSON_HEADERS, body)))
+        return parseSession(transport.send(HttpRequest("POST", "$base/auth/v1/token?grant_type=password", authHeaders(), body)))
     }
 
     /** Exchanges [session]'s refresh token for a new one; call this once after a 401 and retry. */
     fun refresh(session: Session): Result<Session> {
         val body = JsonObject(mapOf("refresh_token" to JsonPrimitive(session.refreshToken))).toString()
-        return parseSession(transport.send(HttpRequest("POST", "$base/auth/v1/token?grant_type=refresh_token", JSON_HEADERS, body)))
+        return parseSession(transport.send(HttpRequest("POST", "$base/auth/v1/token?grant_type=refresh_token", authHeaders(), body)))
     }
 
     /** The account's task list, in the order the site returns it. */

@@ -42,6 +42,16 @@ class LoginTest {
     }
 
     @Test
+    fun `login and refresh send the site's anon key`() {
+        val transport = FakeTransport { loginOk() }
+        val client = Client(BASE, DOMAIN, transport, anonKey = "anon-1")
+        client.login(Credentials("tester1", "pw"))
+        client.refresh(session())
+        // GoTrue answers 401 without the apikey header; both calls must carry it.
+        assertTrue(transport.sent.all { it.headers["apikey"] == "anon-1" }, transport.sent.map { it.headers }.toString())
+    }
+
+    @Test
     fun `a 401 login fails with the site's own msg`() {
         val transport = FakeTransport { HttpResponse(401, """{"msg":"账号或密码不对"}""") }
         val result = Client(BASE, DOMAIN, transport).login(Credentials("tester1", "wrong"))

@@ -1,10 +1,17 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.net.URI
 import java.security.MessageDigest
+import java.util.Properties
 
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+}
+
+// Not in git (T-015): the real site address lives only on the developer's machine.
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.isFile) file.inputStream().use(::load)
 }
 
 android {
@@ -19,13 +26,15 @@ android {
         versionName = "0.1.0"
         // Neo5 and current phones are arm64; other ABIs would only add native OCR libraries.
         ndk { abiFilters += "arm64-v8a" }
+        buildConfigField("String", "SITE_URL", "\"${localProperties.getProperty("SITE_URL", "")}\"")
     }
 
     // Official task packs ship as assets straight from the repo's packs/ folder.
     sourceSets["main"].assets.srcDir("../packs")
 
-    // IShell: the background mode's shell server (ShellServer) and the app talk over it.
-    buildFeatures { aidl = true }
+    // IShell: the background mode's shell server (ShellServer) and the app talk over it; buildConfig
+    // carries SITE_URL in from local.properties (T-015, never committed).
+    buildFeatures { aidl = true; buildConfig = true }
 
     // BouncyCastle's jars (Kadb) each carry these manifests.
     packaging { resources.excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF" }

@@ -75,6 +75,20 @@
 - 对：「当前 provider 实例默认 `dontAsk`，写入被拒 `[已证实]`；包内有 `permissionMode` 开关，改值可用，未实测 `[观测一次]`」
 - 代价：主控据此换了分工，白跑一轮，用户追问才复查
 
+**#2 测试通过不等于平台通过**（2026-11-20）
+
+- 证据：安装后启动即崩，`logcat` 报 `PatternSyntaxException: Syntax error near index 8`，指向 `Validator.kt:21` 的 `\{(\w+)}`
+- 错：以为 119 条单测全绿就“能跑”——`}` 在桌面 JVM 的正则里是合法字面量，Android 的 ICU 要求 `\}`
+- 对：正则里的 `{`、`}` 一律转义；`Expr.kt:178`、`Http.kt:54` 同类问题一起修
+- 代价：装两次才起来；这条差异**任何单元测试都发现不了**，它发生在类初始化且只在真机
+
+**#3 假 transport 不替你检查请求头**（2026-11-20）
+
+- 证据：真机登录 401，原因是 `Client.login` / `refresh` 没发 `apikey` 头（上传、提交发了）
+- 错：`LoginTest` 7 条全绿就以为登录可用——它们只断言“给什么响应解析出什么”，没一条检查请求里带了什么
+- 对：假 transport 至少断言关键请求头存在；真实服务的必需头（`apikey`、`Authorization`）写进验收
+- 代价：多装一次包、多一轮真机试错
+
 ## 文档
 
 - 地图 `docs/INDEX.md`，现状 `docs/STATE.md`，理由 `docs/DECISIONS.md`；主控规程 `docs/CONDUCTOR.md`（子智能体读不到，正常）。

@@ -86,6 +86,14 @@ class Runner(
     /** The last frame the runner perceived; a missing target is judged against the screen it saw. */
     private var lastSeen: Frame? = null
 
+    /**
+     * What the hit target gives the step's `save`, set by [runStep] the moment it finds a target
+     * and read right back out by [screenStep] (I3: never through [StepTrace]). A plain action
+     * saves the node's text as a [JsonPrimitive]; `collect` saves a [kotlinx.serialization.json.JsonArray]
+     * of row labels. Cleared once read.
+     */
+    private var savedValue: JsonElement? = null
+
     private val traces = mutableListOf<StepTrace>()
     private val skipped = mutableListOf<String>()
 
@@ -116,7 +124,11 @@ class Runner(
                     if (value != null && step.save != null) vars = vars + (step.save to value)
                     failure
                 }
-                else -> screenStep(pack, index, step, vars, where)
+                else -> {
+                    val (value, failure) = screenStep(pack, index, step, vars, where)
+                    if (value != null && step.save != null) vars = vars + (step.save to value)
+                    failure
+                }
             }
             if (failure != null && !skip(step, failure)) return failure
         }
@@ -153,8 +165,11 @@ class Runner(
         return null to reason(where, step, answer.outcome, answer.detail).also(observer::onStuck)
     }
 
-    /** A step on the phone's screen; `{path}` in its finders and expectation is filled from [vars] first. */
-    private fun screenStep(pack: Pack, index: Int, step: Step, vars: Map<String, JsonElement>, where: String): String? {
+    /**
+     * A step on the phone's screen; `{path}` in its finders and expectation is filled from
+     * [vars] first. Returns what the step's `save` should bind (null if it has none), or why it failed.
+     */
+    private fun screenStep(pack: Pack, index: Int, step: Step, vars: Map<String, JsonElement>, where: String): Pair<JsonElement?, String?> {
         val filled = step.copy(
             target = step.target?.let { it.copy(find = it.find.map { spec -> fill(spec, vars).jsonObject }) },
             expect = step.expect?.let { fill(it, vars).jsonObject },
@@ -173,17 +188,27 @@ class Runner(
             observer.onStuck(reason(where, filled, trace.outcome, null))
             val blocked = capture().freeze()
             if (waitFor(USER_WAIT_MS) { frame -> frame.takeIf { !it.sameScreen(blocked) } } == null) {
-                return reason(where, filled, trace.outcome, null)
+                return null to reason(where, filled, trace.outcome, null)
             }
             device.awaitSettle(filled.timeoutMs)
             trace = runStep(index, filled, pack.requires, screen)
+        }
+        // What runStep found passes through a private field, never through StepTrace (I3): read it
+        // once, right here, and clear it. A coordinate target (no node) has nothing to save
+        // (`collect` always finds a node, so its empty list, unlike null, never trips this).
+        var value: JsonElement? = null
+        var noValue = false
+        if (trace.outcome == Outcome.SUCCESS && filled.save != null) {
+            val found = savedValue
+            savedValue = null
+            if (found == null) { trace = trace.copy(outcome = Outcome.ACTION_FAILED); noValue = true } else value = found
         }
         traces += trace
         observer.onStep(trace)
         // A failed step confirmed nothing, so the next one does not start from its expectation.
         screen = filled.expect.takeIf { trace.outcome == Outcome.SUCCESS }
-        if (trace.outcome == Outcome.SUCCESS) return null
-        return reason(where, filled, trace.outcome, null)
+        if (trace.outcome == Outcome.SUCCESS) return value to null
+        return null to reason(where, filled, trace.outcome, if (noValue) "坐标没有文字可读" else null)
     }
 
     private fun runStep(index: Int, step: Step, requires: List<String>, screen: JsonObject?): StepTrace {
@@ -215,6 +240,11 @@ class Runner(
                 if (hit == null) {
                     return trace(if (capture().packageName in requires) Outcome.MISSING else Outcome.WRONG_APP)
                 }
+                // Mailbox for the step's `save` (I3: text never rides in StepTrace); a coordinate
+                // target (no node) leaves it null, which screenStep reads as nothing to save
+                // (`collect`'s container always has a node, so it never hits that case).
+                if (step.save != null) savedValue = if (step.action == "collect") Builtins.collect(hit.value.node, step.with)
+                    else hit.value.node?.let { it.text ?: it.desc }?.let(::JsonPrimitive)
             }
 
             attempts++
@@ -319,7 +349,8 @@ class Runner(
             Outcome.MISSING -> step.ifMissing ?: "找不到目标"
             Outcome.WRONG_APP -> "前台不是任务包允许操作的 App，已停止"
             Outcome.NO_EFFECT -> "操作后没有出现预期的界面"
-            Outcome.ACTION_FAILED -> "操作没有执行成功"
+            // The only way `type` reports failure: `at` gives a point with no node to write into.
+            Outcome.ACTION_FAILED -> if (step.action == "type") "坐标目标不能输入" else "操作没有执行成功"
             Outcome.SITE_AUTH -> "网站登录已过期，请重新登录"
             Outcome.SITE_DENIED -> "网站说没有权限"
             Outcome.SITE_BUSY -> "网站说请求太频繁，稍后再试"

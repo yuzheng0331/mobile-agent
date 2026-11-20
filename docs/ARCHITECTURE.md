@@ -5,7 +5,9 @@
 ## 1. 现在做什么
 
 **一条龙**：登录网站 → 拉任务 → 跳到目标 App 完成互动 → 截图 → 上传 → 回网站确认。
-**多账号**：点击类动作每个号各做一遍（当前规模 18 号 × 3 条视频/天）；评论固定用一个号跑满。
+**多账号**：点赞 / 收藏 / 关注每个号各做一次（当前规模 18 号 × 3 条视频/天）；评论固定用一个号跑满 N 条（N = 账号数），放在所有点击类动作之后。
+**账号数的来源**：读应用切号界面里的账号条目数；有应用分身时把各分身的账号相加（分身是独立包名，要写进 `requires`）。
+**动作组合**：一条任务要做哪些动作，由**任务名里出现了哪些动作**决定（出现即做），不看数量；任务包里不写动作开关。
 
 默认在前台跑；可选后台运行（虚拟屏，用户照常用手机）。
 
@@ -71,9 +73,9 @@ tools/   probe/：抓树和截图（probe.py）、OCR 标注与模型转换（oc
 | 扩展点 | 形态 | v1 内置 | 状态 |
 |---|---|---|---|
 | `Perception` | `capture(): Frame`。`Frame` 带 `id`、前台包名、可选界面树、可选截图，以及按需计算的 `ocr(region)`，同一帧同一区域只识别一次 | OCR 背后再隔一层 `TextRecognizer`，方便换模型或推理后端（现在识别用 LiteRT 的 GPU） | 已有（M3）：`Perception` 接口（`Device` 继承它）、`Frame.id`、`Frame.screenshot`（第一次用到时才截图，只在内存里）、按区域缓存的 `ocr(region)` 和单行的 `ocrLine`、`TextRecognizer`（`PpOcr` 实现，`AgentService` 接上）。`AgentService` 一个类同时读树和截图，不拆成 `TreePerception` / `ScreenshotOcrPerception` 两个类 |
-| `Finder` 注册表 | 名字 → 实现；每个 Finder 声明自己需要的能力（`ocrText` 需要 `ocr`），任务包 `needs` 里没写就拒收；截图在找法第一次用到时才截 | 已有：`text` `desc`（可 `exact`）`id` `listItem`（`in` 指定容器，不写就用最大的可滚动节点；负数从末尾数）`lastMessage`（聊天区最下面一条消息气泡，跳过整行宽的系统提示）`ocrText`（可带 `region`）`lastBubble`（界面树为空时按截图版面找最下面一条消息）`chatRow`（截图里的会话列表，跳过 `skip` 里的名字）`at`（dp 贴边坐标，给无文字锚点的页面） | 锚点叫 `in` 还是 `under` 待定；其他找法是否也支持 `region` 待定；预留 `template` |
+| `Finder` 注册表 | 名字 → 实现；每个 Finder 声明自己需要的能力（`ocrText` 需要 `ocr`），任务包 `needs` 里没写就拒收；截图在找法第一次用到时才截 | 已有：`text` `desc`（可 `exact`）`id` `listItem`（`in` 指定容器，不写就用最大的可滚动节点；负数从末尾数）`lastMessage`（聊天区最下面一条消息气泡，跳过整行宽的系统提示）`ocrText`（可带 `region`）`lastBubble`（界面树为空时按截图版面找最下面一条消息）`chatRow`（截图里的会话列表，跳过 `skip` 里的名字）`at`（dp 贴边坐标，给无文字锚点的页面）`class`（按控件类名后缀找，多个命中取面积最大的；用来找输入框这类占位符会变的控件）`longestText`（取最长的一段文字，跳过 `EditText`，给读 AI 回复用） | 锚点叫 `in` 还是 `under` 待定；其他找法是否也支持 `region` 待定；预留 `template` |
 | `Expectation` 注册表 | 同上 | `anyText` `gone` `toast` | 已有；`screen` 在加 `ScreenDef` 时一起加 |
-| `Action` 注册表 | 名字 → 实现，和 Finder 一样可扩展（滚动、滑动、输入等）；新增动作在 `Builtins` 注册并加测试，任务包只能引用已注册的动作。内部先试 `performAction`，不行再退回手势 | `launch` `tap` `long` `back` | 已有 |
+| `Action` 注册表 | 名字 → 实现，和 Finder 一样可扩展（滚动、滑动、输入等）；新增动作在 `Builtins` 注册并加测试，任务包只能引用已注册的动作。内部先试 `performAction`，不行再退回手势 | `launch` `tap` `long` `back` `type` `collect` | 已有 |
 | `ScreenDef`（可选） | `id`、`app`、`marks`（若干 Finder，全部命中才算这个画面），只在前台包名匹配的画面里判定；预留 `goto` 字段，不做路由。判定时先查上一步 `expect` 指向的画面，不中再查同一 App 的其他画面（OneDragon 从上一个已知画面出发查，`screen_utils.py:342-440`）。停下时报出认出的画面，例如“当前在聊天页，不是会话列表”；一个都认不出就报“未知画面”，这通常说明 App 改版了 | — | M3 前 |
 | `PackSource` | 内置包（assets）、签名下载包、本地补教补丁（v1 只改坐标；下一阶段改成认元素、按节点 id 存补丁，见 `docs/research/next-phase-design-review.md` 4.1、4.3）。官方包 id 唯一，冲突时先注册者胜并告警 | 内置 + 补丁；签名下载在做更新渠道时加 | M4（和补教一起做）。现在 `MainActivity` 直接读 assets；内置包 id 不重复由 `shipped packs validate` 检查 |
 | `Trace` | 每步记录 找 / 动 / 等 / 查 四段耗时和结果码，不含界面内容 | `StepTrace`（另含命中的找法序号、目标边界、尝试次数） | 已有 |
@@ -108,7 +110,7 @@ tools/   probe/：抓树和截图（probe.py）、OCR 标注与模型转换（oc
 每一步：
 
 1. **找目标**：按 `find` 顺序找，代价从低到高：界面树 → 区域 OCR（位置已知时只识别）→ 整屏 OCR。整屏 OCR 时检测输入最长边限制为 2240（原图 2400，准确率不降，见决定记录），不再往下缩：长边越小小字召回越差（OneDragon 用 960 没问题，是因为它送进去的几乎都是裁好的小区域）。找不到就等界面事件后重找，直到 `timeoutMs`（默认 5 s）。
-2. **动作**：优先 `performAction`（CLICK / LONG_CLICK）；目标不可点时退回手势（按控件中心点）。**输入与读回（待做，见 T-008/T-009）**：输入文字走 `ACTION_SET_TEXT` 直接写目标节点，不弹输入法、不经过用户输入法；目标必须是界面上找到的控件，`at` 坐标点出来的空目标写不进去。读回屏幕上的文字（例如 AI 的回复）用 `ocrText` 找法配步骤的 `save`，只留在内存。
+2. **动作**：优先 `performAction`（CLICK / LONG_CLICK）；目标不可点时退回手势（按控件中心点）。**输入**：`type` 动作走 `ACTION_SET_TEXT` 直接写目标节点，不弹输入法、不经过用户输入法；文字取自 `with.text` 并先做变量替换，目标必须是界面上找到的控件，`at` 坐标点出来的空目标返回 `ACTION_FAILED`。**读回**：`longestText` 找法取整棵树里最长的一段文字（跳过 `EditText` 子树，少于 8 字算没找到），配步骤的 `save` 存进变量；文字经一个私有字段中转，绝不进 `StepTrace`，用完即清（I3）。
 3. **等稳定**：动作后等到出现界面变化事件，并且 300 ms 内没有新事件（`Device.awaitSettle`，来自探针里的 `waitForSettle`），上限是该步的 `timeoutMs`。不写固定 sleep。
    现状：`AgentService.awaitSettle` 从调用时刻起算 300 ms 静默，**动作没有触发任何事件时也会在 300 ms 后返回**，靠后面的“查预期”兜底。是否改成“必须先出现事件再算静默”，待真机定（看每步“等”的耗时和失败原因）。
 4. **查预期**：读树（或截图 OCR）检查 `expect`。每一轮的结果分四种：成功；**等待**（界面还在变、还在加载，不计重试次数，只受时间上限约束）；**重试**（点了没反应，计次数，最多 `maxRetry` 次）；失败。重做动作前先重新感知一次，确认确实还停在原处才重做，避免长按菜单这类操作被触发两次。

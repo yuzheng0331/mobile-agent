@@ -9,6 +9,7 @@ import dev.phoneagent.core.run.UiNode
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.int
@@ -23,9 +24,11 @@ object Builtins {
             "text" to byField { it.text },
             "desc" to byField { it.desc },
             "id" to byField { it.id },
+            "class" to Finder(::byClass),
             "listItem" to Finder(::listItem),
             "at" to Finder(::at),
             "lastMessage" to Finder(::lastMessage),
+            "longestText" to Finder(::longestText),
             // The same for an empty tree, from the screenshot's layout (WeChat).
             "lastBubble" to object : Finder {
                 // Reads the screenshot, which runs only take when the pack needs OCR.
@@ -54,10 +57,13 @@ object Builtins {
             },
         ),
         actions = mapOf(
-            "launch" to Action(needsTarget = false) { device, step, _ -> device.launch(step.app!!) },
+            "launch" to Action(needsTarget = false) { device, step, _ -> device.launch(step.app!!, step.with["url"]?.jsonPrimitive?.content) },
             "tap" to Action(needsTarget = true) { device, _, target -> device.press(target!!, long = false) },
             "long" to Action(needsTarget = true) { device, _, target -> device.press(target!!, long = true) },
+            "type" to Action(needsTarget = true) { device, step, target -> device.type(target!!, step.with.getValue("text").jsonPrimitive.content) },
             "back" to Action(needsTarget = false) { device, _, _ -> device.back() },
+            // Reads rows, taps nothing; Runner.runStep calls collect(...) below to build the saved array.
+            "collect" to Action(needsTarget = true) { _, _, _ -> true },
         ),
         // http: site calls (`do: "http"`), run by the Runner through its Http; see the security review in next-phase-design-review 2.3.
         capabilities = setOf("ocr", "http"),
@@ -107,6 +113,19 @@ object Builtins {
         val hit = nodes.firstOrNull { field(it)!!.trim() == want }
             ?: if (exact) null else nodes.firstOrNull { want in field(it)!! }
         hit?.let { Target(it.bounds, it) }
+    }
+
+    /**
+     * Node whose `className` ends with the wanted value: a bare name like `EditText` matches any
+     * package (`android.widget.EditText`), and a fully qualified name matches itself too, since a
+     * string trivially ends with itself. Multiple hits: the largest by area (the input box is
+     * usually the biggest editable area), first found on a tie.
+     */
+    private fun byClass(frame: Frame, spec: JsonObject, registry: Registry): Target? {
+        val want = spec.getValue("class").jsonPrimitive.content
+        return frame.nodes().filter { it.className?.endsWith(want) == true }
+            .maxByOrNull { it.bounds.area }
+            ?.let { Target(it.bounds, it) }
     }
 
     /**
@@ -183,6 +202,36 @@ object Builtins {
             return Target(bubble.bounds, bubble)
         }
         return null
+    }
+
+    /** Below this many characters, a hit doesn't count as a found reply (T-009). */
+    private const val MIN_REPLY_LEN = 8
+
+    /**
+     * The node anywhere in the tree whose text (or, missing that, desc) is longest: a chat
+     * app's reply, meant to be read once into a variable by the step's `save`. Skips `EditText`
+     * and everything under it, so an input box's placeholder is never mistaken for the reply.
+     * Below [MIN_REPLY_LEN] characters doesn't count as found.
+     */
+    private fun longestText(frame: Frame, spec: JsonObject, registry: Registry): Target? {
+        fun candidates(node: UiNode): Sequence<UiNode> =
+            if (node.className?.endsWith("EditText") == true) emptySequence()
+            else sequenceOf(node) + node.children.asSequence().flatMap(::candidates)
+        val best = (frame.tree?.let(::candidates) ?: emptySequence())
+            .mapNotNull { node -> (node.text?.takeIf(String::isNotBlank) ?: node.desc?.takeIf(String::isNotBlank))?.let { node to it } }
+            .maxByOrNull { it.second.length }
+        return best?.takeIf { it.second.length >= MIN_REPLY_LEN }?.let { (node, _) -> Target(node.bounds, node) }
+    }
+
+    /**
+     * The rows of a `collect` step (T-012): the container's direct children, each reduced to
+     * [UiNode.label] (own text/desc, or the first one found below it); a null label, or one
+     * matching any of `with.exclude`, is skipped. Never recurses into a row looking for more rows.
+     */
+    fun collect(container: UiNode?, with: Map<String, JsonElement>): JsonArray {
+        val exclude = with["exclude"]?.let(::strings).orEmpty()
+        val rows = container?.children.orEmpty().mapNotNull { it.label }.filter { label -> exclude.none { it in label } }
+        return JsonArray(rows.map(::JsonPrimitive))
     }
 
     private fun actionable(node: UiNode) = node.clickable || node.longClickable

@@ -24,6 +24,10 @@
 | 2026-11-19 | `image` 类任务改做自动化：下载 → 写相册 → 微信扫一扫 → 相册选取 → 识别；分 A/B/C 三段，A 先落 | 以后能挂学习模式，微信改版导致扫描页找法失效时可由补教修；不破不变量——系统选图器属 I4 允许的中间态，落盘的是任务原图不是界面内容 | 用户 | 是 | `specs/T-003-miniprogram-via-scan.md` `core/CLAUDE.md` `docs/ARCHITECTURE.md` `docs/STATE.md` |
 | 2026-11-20 | 跑评论前按包名检测豆包；没装就提示一句并直接退回本地模板，不中断整轮 | 用户手机上未必装了豆包；卡在启动失败会废掉整轮评论 | 用户 | 是 | `docs/ARCHITECTURE.md` `docs/STATE.md` `CLAUDE.md` |
 | 2026-11-20 | 在「其余约束」加数据流向条款：口令可输入到声明过的第三方 AI App 生成评论，输入不含界面树/截图/OCR 文字，结果只在内存 | I1 管的是我们自己发网络请求，把字打进已声明的 App 不属任何一层；不写清楚会被误读为违规 | 用户 | 是 | `CLAUDE.md` `docs/STATE.md` |
+| 2026-11-20 | 切号只能按账号名识别并对照进度表跳过已做的号，不许用坐标 | 每换一个号，切号界面的内容都会变；坐标必然点错，重复做还会把点赞 toggle 翻转 | 用户 | 是 | `docs/STATE.md` `docs/research/next-phase-design-review.md` |
+| 2026-11-20 | 任务的动作组合由任务名解析出的数量决定（>0 才做），任务包里不写 `actions` 开关；评论由单个号发 N 条（N = 账号数），放在所有号的点击类动作之后 | 两处事实源会互相打架；评论“用完再刷”与点击号的截图提交互不阻塞 | 用户 | 是 | `docs/ARCHITECTURE.md` `docs/STATE.md` `docs/research/next-phase-design-review.md` |
+| 2026-11-20 | ~~动作组合由数量决定~~ **改为：由任务名里出现的动作种类决定，不看数量** | 用户明确：数量只是客户要求，不参与执行决策；按种类判断更简单，也不会因为“300 平摊到 18 个号”这类内部约定而变形 | 用户 | 是 | `docs/ARCHITECTURE.md` `docs/STATE.md` `docs/research/next-phase-design-review.md` |
+| 2026-11-20 | 账号数取自应用切号界面里的账号条目数；有应用分身时把各分身的账号相加；评论仍由单个账号发完 | 切号界面是唯一真实的账号来源；分身是独立包名与独立登录态，必须真建出来才能验包名与登录态 | 用户 | 是 | `docs/ARCHITECTURE.md` `docs/STATE.md` `docs/research/next-phase-design-review.md` |
 
 ## 10-24 → 11-02 期间（自 ARCHITECTURE 原表迁入，未重写）
 

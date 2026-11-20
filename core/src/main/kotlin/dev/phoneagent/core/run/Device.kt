@@ -16,9 +16,13 @@ interface Device : Perception {
 
     fun capture(): Frame = capture(0)
 
-    fun launch(packageName: String): Boolean
+    /** [url] (if given): `Intent(ACTION_VIEW, Uri.parse(url))` scoped to [packageName], instead of its launch intent. */
+    fun launch(packageName: String, url: String? = null): Boolean
 
     fun press(target: Target, long: Boolean): Boolean
+
+    /** Writes [text] into [target]'s control (`ACTION_SET_TEXT`); false if the target has no editable node. */
+    fun type(target: Target, text: String): Boolean
 
     fun back(): Boolean
 

@@ -73,7 +73,7 @@ private class Checker(val pack: Pack, val registry: Registry, val problems: Muta
             }
             step.forEach != null -> scope.also { forEach(step, scope, at) }
             step.action == "http" -> http(step, scope, at)
-            else -> scope.also { action(step, scope, at) }
+            else -> action(step, scope, at)
         }
     }
 
@@ -115,12 +115,36 @@ private class Checker(val pack: Pack, val registry: Registry, val problems: Muta
         return step.save?.let { bind(scope, it, if (op.select != null) Type.ListOf(row) else row, at) } ?: scope
     }
 
-    private fun action(step: Step, scope: Map<String, Type>, at: String) {
+    /** Checks a screen step; the node it hits may feed `save` (T-009), bound as a plain string. */
+    private fun action(step: Step, scope: Map<String, Type>, at: String): Map<String, Type> {
         val action = registry.actions[step.action]
         if (action == null) problems += "$at: unknown action ${step.action}"
         if (action?.needsTarget == true && step.target == null) problems += "$at: ${step.action} needs a target"
         if (step.action == "launch" && step.app !in pack.requires) {
             problems += "$at: launches ${step.app}, which is not in requires"
+        }
+        if (step.action == "type") {
+            val text = step.with["text"]
+            if (text !is JsonPrimitive || !text.isString) problems += "$at: type needs with.text as a string"
+            else check(at) { templateType(text.content, scope) }
+        }
+        if (step.action == "launch") {
+            (step.with.keys - "url").forEach { problems += "$at: launch's with only takes url" }
+            step.with["url"]?.let { url -> if (url !is JsonPrimitive || !url.isString) problems += "$at: launch needs with.url as a string" }
+        }
+        if (step.action == "collect") {
+            if (step.save == null) problems += "$at: collect needs save"
+            (step.with.keys - setOf("exclude", "name")).forEach { problems += "$at: collect's with has no param $it" }
+            step.with["exclude"]?.let { exclude ->
+                if (exclude !is JsonArray || exclude.any { it !is JsonPrimitive || !it.isString }) {
+                    problems += "$at: collect's exclude must be a string array"
+                }
+            }
+            step.with["name"]?.let { name ->
+                if (name !is JsonPrimitive || !name.isString || name.content != "firstText") {
+                    problems += "$at: collect's name only supports firstText"
+                }
+            }
         }
         // Values from the site may fill a finder's or expectation's text: `{t.name}`.
         (step.target?.find.orEmpty() + listOfNotNull(step.expect)).flatMap(::strings)
@@ -141,6 +165,7 @@ private class Checker(val pack: Pack, val registry: Registry, val problems: Muta
                     .onFailure { problems += "$at: bad argument for $name: ${it.message}" }
             }
         }
+        return step.save?.let { bind(scope, it, if (step.action == "collect") Type.ListOf(STRING) else STRING, at) } ?: scope
     }
 
     /** Variables are assigned once: a name already in scope is refused. */
@@ -176,8 +201,12 @@ private fun misplaced(step: Step): List<String> = buildList {
             .filter { it.second != null }.forEach { add(it.first) }
     }
     if (step.action != "http") {
-        listOf("call" to step.call, "with" to step.with.ifEmpty { null }, "save" to step.save).filter { it.second != null }.forEach { add(it.first) }
+        listOf("call" to step.call).filter { it.second != null }.forEach { add(it.first) }
     }
+    // `save` also reads a screen step's hit node now (T-009): misplaced only outside any `do` step.
+    if (step.action == null && step.save != null) add("save")
+    // `type` is the one other action with a `with`: its text (`{"text": "..."}`).
+    if (step.action != "http" && step.action != "type" && step.action != "launch" && step.action != "collect" && step.with.isNotEmpty()) add("with")
     if (step.cond == null && step.then != null) add("then")
     if (step.forEach == null) {
         listOf("as" to step.item, "key" to step.key, "max" to step.max, "body" to step.body).filter { it.second != null }.forEach { add(it.first) }

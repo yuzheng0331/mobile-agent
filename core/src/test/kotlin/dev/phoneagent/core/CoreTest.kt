@@ -35,11 +35,17 @@ class FakeDevice(vararg frames: Frame, private val actionsChangeScreen: Boolean 
 
     var captures = 0
     override fun capture(displayId: Int) = frames[current].also { captures++ }
-    override fun launch(packageName: String) = act("launch $packageName")
+    override fun launch(packageName: String, url: String?) = act(if (url != null) "launch $packageName $url" else "launch $packageName")
     var pressFailures = 0
     override fun press(target: Target, long: Boolean): Boolean {
         if (pressFailures > 0) { pressFailures--; actions += "missed"; return false }
         return act(if (long) "long" else "tap")
+    }
+    val typed = mutableListOf<String>()
+    override fun type(target: Target, text: String): Boolean {
+        if (target.node == null) return false // "at" gives a point with no node, like the real device.
+        typed += text
+        return act("type")
     }
     override fun back() = act("back")
     override fun nowMs() = now
@@ -469,8 +475,9 @@ class CoreTest {
         val device = object : Device {
             var now = 0L
             override fun capture(displayId: Int) = menu()
-            override fun launch(packageName: String) = true
+            override fun launch(packageName: String, url: String?) = true
             override fun press(target: Target, long: Boolean) = true
+            override fun type(target: Target, text: String) = true
             override fun back() = true
             override fun nowMs() = now
             override fun awaitSettle(timeoutMs: Long) = true.also { now += minOf(300, timeoutMs) }
@@ -494,8 +501,9 @@ class CoreTest {
         val device = object : Device {
             var now = 0L
             override fun capture(displayId: Int) = chat
-            override fun launch(packageName: String) = true
+            override fun launch(packageName: String, url: String?) = true
             override fun press(target: Target, long: Boolean) = true
+            override fun type(target: Target, text: String) = true
             override fun back() = true
             override fun nowMs() = now
             override fun awaitSettle(timeoutMs: Long) = true.also { now += minOf(300, timeoutMs) }

@@ -15,7 +15,9 @@ import android.graphics.Color
 import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -263,8 +265,9 @@ class AgentService : AccessibilityService(), Device {
         return slot.getAndSet(null) to tooSoon.get()
     }
 
-    override fun launch(packageName: String): Boolean {
-        val intent = packageManager.getLaunchIntentForPackage(packageName) ?: return false
+    override fun launch(packageName: String, url: String?): Boolean {
+        val intent = if (url != null) Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(packageName)
+            else packageManager.getLaunchIntentForPackage(packageName) ?: return false
         val display = display
         // An app is on one display at a time: starting it here would pull it from under the user (MainActivity says why).
         if (display != 0 && foreground(0) == packageName) return false
@@ -276,7 +279,9 @@ class AgentService : AccessibilityService(), Device {
             startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), ActivityOptions.makeBasic().setLaunchDisplayId(display).toBundle())
         } else {
             // An app may not start another app on a display it doesn't own; the shell user may.
-            val started = runCatching { Shell.server?.start(intent.component!!.flattenToString(), display) == true }.getOrDefault(false)
+            // intent.component is unset for a url launch (setPackage only), so resolve it (T-011).
+            val component = intent.component ?: intent.resolveActivity(packageManager) ?: return false
+            val started = runCatching { Shell.server?.start(component.flattenToString(), display) == true }.getOrDefault(false)
             if (!started) return false
         }
         // Only report success once the app is really in front: vivo may hold it behind a jump-confirm dialog.
@@ -349,6 +354,12 @@ class AgentService : AccessibilityService(), Device {
         val node = info?.let { actionable(it, long) }
         if (node?.performAction(action) == true) return true
         return gesture(bounds.exactCenterX(), bounds.exactCenterY(), lastDisplayId, if (long) LONG_PRESS_MS else TAP_MS)
+    }
+
+    override fun type(target: Target, text: String): Boolean {
+        val info = target.node?.let { lastNodes[it] } ?: return false
+        val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
+        return runCatching { info.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args) }.getOrDefault(false)
     }
 
     /** A press at a point of a display, in that display's own coordinates; returns once it is over. */

@@ -14,7 +14,7 @@ import kotlinx.serialization.json.jsonPrimitive
  * The pack's expressions: a fixed subset in the spirit of CEL, not Turing-complete, so evaluation
  * time is linear in the expression's length. Literals (`'text'`, `12`, `true`, `null`), paths
  * (`t.points`), `== != < <= > >=`, `in` (substring, or member of a list), `&& || !`, `+` (numbers or
- * strings), `-`, `size(x)`, `string(x)`, parentheses. Types are checked when the pack loads ([type]),
+ * strings), `-`, `size(x)`, `string(x)`, `lines(x)`, parentheses. Types are checked when the pack loads ([type]),
  * so evaluation ([eval]) trusts them.
  */
 sealed interface Expr {
@@ -71,7 +71,7 @@ private class Parser(private val text: String) {
         "(" -> or().also { expect(")") }
         "true", "false" -> Expr.Lit(JsonPrimitive(token == "true"))
         "null" -> Expr.Lit(JsonNull)
-        "size", "string" -> { expect("("); Expr.Fn(token as String, or()).also { expect(")") } }
+        "size", "string", "lines" -> { expect("("); Expr.Fn(token as String, or()).also { expect(")") } }
         is String -> if (token.first().isLetter() || token.first() == '_') {
             val parts = mutableListOf(token)
             while (peek() == ".") { take(); parts += take() as? String ?: throw IllegalArgumentException("expected a field name in $text") }
@@ -95,6 +95,7 @@ fun Expr.type(scope: Map<String, Type>): Type = when (this) {
     is Expr.Not -> BOOL.also { need(arg, scope, "bool") }
     is Expr.Fn -> when (name) {
         "size" -> NUMBER.also { require(arg.type(scope).let { it is Type.ListOf || it.isScalar("string") }) { "size takes a string or a list" } }
+        "lines" -> Type.ListOf(STRING).also { require(arg.type(scope).isScalar("string")) { "lines takes a string that is never null" } }
         else -> STRING.also { require(arg.type(scope) is Type.Scalar && !arg.type(scope).nullable()) { "string takes a value that is never null" } }
     }
     is Expr.Op -> {
@@ -140,9 +141,14 @@ fun Expr.eval(vars: Map<String, JsonElement>): JsonElement = when (this) {
     is Expr.Lit -> value
     is Expr.Path -> parts.drop(1).fold(vars.getValue(parts[0])) { value, field -> value.jsonObject.getValue(field) }
     is Expr.Not -> JsonPrimitive(!arg.eval(vars).jsonPrimitive.boolean)
-    is Expr.Fn -> when (val v = arg.eval(vars)) {
-        is JsonArray -> JsonPrimitive(v.size)
-        else -> if (name == "size") JsonPrimitive(v.jsonPrimitive.content.length) else JsonPrimitive(v.jsonPrimitive.content)
+    is Expr.Fn -> when (name) {
+        // Split on \n only (CEL-style escapes are out of scope); trim each line, drop blanks (also merges
+        // runs of empty lines), cap at 200 so a runaway reply can't blow up a forEach's step budget.
+        "lines" -> JsonArray(arg.eval(vars).jsonPrimitive.content.split("\n").map(String::trim).filter(String::isNotEmpty).take(200).map(::JsonPrimitive))
+        else -> when (val v = arg.eval(vars)) {
+            is JsonArray -> JsonPrimitive(v.size)
+            else -> if (name == "size") JsonPrimitive(v.jsonPrimitive.content.length) else JsonPrimitive(v.jsonPrimitive.content)
+        }
     }
     is Expr.Op -> when (op) {
         "&&" -> JsonPrimitive(left.eval(vars).jsonPrimitive.boolean && right.eval(vars).jsonPrimitive.boolean)

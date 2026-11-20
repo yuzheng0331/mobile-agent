@@ -29,6 +29,7 @@ object Builtins {
             "at" to Finder(::at),
             "lastMessage" to Finder(::lastMessage),
             "longestText" to Finder(::longestText),
+            "allText" to Finder(::allText),
             // The same for an empty tree, from the screenshot's layout (WeChat).
             "lastBubble" to object : Finder {
                 // Reads the screenshot, which runs only take when the pack needs OCR.
@@ -223,6 +224,29 @@ object Builtins {
             .mapNotNull { node -> (node.text?.takeIf(String::isNotBlank) ?: node.desc?.takeIf(String::isNotBlank))?.let { node to it } }
             .maxByOrNull { it.second.length }
         return best?.takeIf { it.second.length >= MIN_REPLY_LEN }?.let { (node, _) -> Target(node.bounds, node) }
+    }
+
+    /**
+     * Every text node in the tree, top to bottom (same top: left to right), newline-joined: a
+     * provider's whole reply assembled from many text nodes (Doubao), for one `save` (T-023).
+     * `{"allText": {"region": [left, top, right, bottom]}}` limits which nodes count to a
+     * screen-fraction rectangle (omitted: the whole screen) — a caller should always give one,
+     * or a title bar or toolbar's own text gets mixed in. Single characters (trimmed length < 2,
+     * e.g. a counter badge) are skipped as noise. Reads the tree only: no screenshot, no OCR.
+     * The target's node carries the joined text as its `text`, the way [longestText] does.
+     */
+    private fun allText(frame: Frame, spec: JsonObject, registry: Registry): Target? {
+        val box = (spec["allText"] as? JsonObject)?.get("region")?.let(::region)?.let { r ->
+            Box((r[0] * frame.width).toInt(), (r[1] * frame.height).toInt(), (r[2] * frame.width).toInt(), (r[3] * frame.height).toInt())
+        }
+        val lines = frame.nodes()
+            .mapNotNull { node -> node.text?.trim()?.takeIf { it.length >= 2 }?.let { node.bounds to it } }
+            .filter { (bounds, _) -> box == null || (bounds.centerX in box.left..box.right && bounds.centerY in box.top..box.bottom) }
+            .sortedWith(compareBy({ it.first.top }, { it.first.left }))
+        val joined = lines.joinToString("\n") { it.second }
+        if (joined.isEmpty()) return null
+        val bounds = box ?: Box(0, 0, frame.width, frame.height)
+        return Target(bounds, UiNode(text = joined, bounds = bounds))
     }
 
     /**

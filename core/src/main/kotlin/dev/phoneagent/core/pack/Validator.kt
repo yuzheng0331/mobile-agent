@@ -23,6 +23,12 @@ private val PARAM = Regex("""\{(\w+)\}""")
 /** `me`, the logged-in user, in packs with a site. */
 private val ME = Type.Obj(mapOf("id" to STRING))
 
+/** `task`, what `site.taskVariables` hands a run as `initial` (T-018): always in scope, whether a pack reads it or not. */
+private val TASK = Type.Obj(mapOf(
+    "id" to STRING, "name" to STRING, "platform" to STRING, "linkUrl" to STRING, "url" to STRING,
+    "actions" to Type.Obj(mapOf("like" to BOOL, "favorite" to BOOL, "follow" to BOOL, "comment" to BOOL)),
+))
+
 /**
  * Checks a pack against what this build can run, before it runs: unknown names,
  * malformed arguments, launches outside `requires`, the site's operations, and every
@@ -38,7 +44,8 @@ fun validate(pack: Pack, registry: Registry = Builtins.registry): List<String> {
     pack.site?.let { checkSite(it, problems) }
     all(pack.steps).mapNotNull { it.id }.groupBy { it }.filterValues { it.size > 1 }.keys
         .forEach { problems += "step id $it is used more than once" }
-    Checker(pack, registry, problems).block(pack.steps, if (pack.site != null) mapOf("me" to ME) else emptyMap(), "step ")
+    val scope = mapOf("task" to TASK) + (if (pack.site != null) mapOf("me" to ME) else emptyMap())
+    Checker(pack, registry, problems).block(pack.steps, scope, "step ")
     val bound = bound(pack.steps)
     if (bound > MAX_STEPS) problems += "a run may take more than $MAX_STEPS steps: lower a forEach max"
     return problems
@@ -60,7 +67,7 @@ private class Checker(val pack: Pack, val registry: Registry, val problems: Muta
             return scope
         }
         misplaced(step).forEach { problems += "$at: $it does not belong in a ${kinds.single()} step" }
-        if (step.onStuck !in setOf("stop", "skip")) problems += "$at: onStuck is stop or skip"
+        if (step.onStuck !in setOf("stop", "skip", "ignore")) problems += "$at: onStuck is stop, skip or ignore"
         if (step.timeoutMs <= 0 || step.maxRetry < 0) problems += "$at: timeoutMs and maxRetry must be positive"
         return when {
             step.let != null -> step.let.entries.fold(scope) { inner, (name, text) ->
@@ -131,6 +138,11 @@ private class Checker(val pack: Pack, val registry: Registry, val problems: Muta
         if (step.action == "launch") {
             (step.with.keys - "url").forEach { problems += "$at: launch's with only takes url" }
             step.with["url"]?.let { url -> if (url !is JsonPrimitive || !url.isString) problems += "$at: launch needs with.url as a string" }
+        }
+        if (step.action == "submitProof") {
+            (step.with.keys - "taskId").forEach { problems += "$at: submitProof's with has no param $it" }
+            val taskId = step.with["taskId"]
+            if (taskId !is JsonPrimitive || !taskId.isString) problems += "$at: submitProof needs with.taskId as a string"
         }
         if (step.action == "collect") {
             if (step.save == null) problems += "$at: collect needs save"
@@ -206,7 +218,7 @@ private fun misplaced(step: Step): List<String> = buildList {
     // `save` also reads a screen step's hit node now (T-009): misplaced only outside any `do` step.
     if (step.action == null && step.save != null) add("save")
     // `type` is the one other action with a `with`: its text (`{"text": "..."}`).
-    if (step.action != "http" && step.action != "type" && step.action != "launch" && step.action != "collect" && step.with.isNotEmpty()) add("with")
+    if (step.action != "http" && step.action != "type" && step.action != "launch" && step.action != "collect" && step.action != "submitProof" && step.with.isNotEmpty()) add("with")
     if (step.cond == null && step.then != null) add("then")
     if (step.forEach == null) {
         listOf("as" to step.item, "key" to step.key, "max" to step.max, "body" to step.body).filter { it.second != null }.forEach { add(it.first) }

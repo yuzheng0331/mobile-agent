@@ -64,6 +64,8 @@ object Builtins {
             "back" to Action(needsTarget = false) { device, _, _ -> device.back() },
             // Reads rows, taps nothing; Runner.runStep calls collect(...) below to build the saved array.
             "collect" to Action(needsTarget = true) { _, _, _ -> true },
+            // Registered so validate() accepts the name; Runner.submitProof calls the pack's Proof directly, never through perform.
+            "submitProof" to Action(needsTarget = false) { _, _, _ -> true },
         ),
         // http: site calls (`do: "http"`), run by the Runner through its Http; see the security review in next-phase-design-review 2.3.
         capabilities = setOf("ocr", "http"),

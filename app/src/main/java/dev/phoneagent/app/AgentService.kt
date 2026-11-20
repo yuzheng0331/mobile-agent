@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.view.inputmethod.InputMethodManager
 import android.provider.Settings
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
@@ -183,6 +184,14 @@ class AgentService : AccessibilityService(), Device {
 
     override fun nowMs(): Long = SystemClock.uptimeMillis()
 
+    /** Debug only: what a finder would see right now (counts and labels, no screenshots). */
+    fun debugFrameSummary(): String {
+        val frame = capture(0)
+        val nodes = frame.nodes().toList()
+        val labels = nodes.mapNotNull { it.text ?: it.desc }.take(30)
+        return "pkg=${frame.packageName} nodes=${nodes.size} labels=$labels"
+    }
+
     override fun capture(): Frame = capture(display)
 
     override fun capture(displayId: Int): Frame {
@@ -265,6 +274,16 @@ class AgentService : AccessibilityService(), Device {
         return slot.getAndSet(null) to tooSoon.get()
     }
 
+    /** 没有 App 能处理这个意图（或 url 为空）时返回 false，别让一次坏输入崩掉整轮。 */
+    private fun startSafely(intent: Intent, options: Bundle?): Boolean = try {
+        if (options == null) startActivity(intent) else startActivity(intent, options)
+        true
+    } catch (e: ActivityNotFoundException) {
+        false
+    } catch (e: SecurityException) {
+        false
+    }
+
     override fun launch(packageName: String, url: String?): Boolean {
         val intent = if (url != null) Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(packageName)
             else packageManager.getLaunchIntentForPackage(packageName) ?: return false
@@ -272,11 +291,11 @@ class AgentService : AccessibilityService(), Device {
         // An app is on one display at a time: starting it here would pull it from under the user (MainActivity says why).
         if (display != 0 && foreground(0) == packageName) return false
         if (display == 0) {
-            startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            if (!startSafely(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), null)) return false
         } else if (Background.owns(display)) {
             // Role mode: our display is trusted and public, so we may start other apps on it. The display is new
             // each run (Background.release), so the app starts at its start screen without a back key.
-            startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), ActivityOptions.makeBasic().setLaunchDisplayId(display).toBundle())
+            if (!startSafely(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), ActivityOptions.makeBasic().setLaunchDisplayId(display).toBundle())) return false
         } else {
             // An app may not start another app on a display it doesn't own; the shell user may.
             // intent.component is unset for a url launch (setPackage only), so resolve it (T-011).
@@ -325,8 +344,11 @@ class AgentService : AccessibilityService(), Device {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
             PixelFormat.TRANSLUCENT,
         ).apply { gravity = Gravity.TOP }
-        getSystemService(WindowManager::class.java).addView(view, params)
-        hint = view
+        // The window token dies with a service reconnect (e.g. after a long sleep): never let a
+        // failed hint take the whole run down.
+        runCatching { getSystemService(WindowManager::class.java).addView(view, params) }
+            .onSuccess { hint = view }
+            .onFailure { hint = null }
     }
 
     fun hideHint() = mainHandler.post {

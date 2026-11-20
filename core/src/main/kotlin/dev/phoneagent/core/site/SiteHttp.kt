@@ -23,6 +23,17 @@ class SiteHttp(
     override val userId: String
         get() = session.userId
 
+    /** The session in hand, after any refresh: other callers must not hold a stale copy. */
+    fun current(): Session = session
+
+    /** Refreshes on demand (before a call that would otherwise 401). False when the refresh fails. */
+    fun refreshNow(): Boolean {
+        val refreshed = client.refresh(session).getOrNull() ?: return false
+        session = refreshed
+        store.save(refreshed)
+        return true
+    }
+
     override fun send(request: HttpRequest): HttpResponse {
         val response = transport.send(withAuth(request))
         if (response.status != 401) return response

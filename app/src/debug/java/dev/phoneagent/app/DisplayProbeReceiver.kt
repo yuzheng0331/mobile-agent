@@ -121,6 +121,7 @@ class DisplayProbeReceiver : BroadcastReceiver() {
                     Log.i(TAG, "start on own display $id: sent")
                 }
             }
+            "frame" -> Log.i(TAG, service.debugFrameSummary())
             else -> Log.i(TAG, "unknown probe: $what")
         }
     }

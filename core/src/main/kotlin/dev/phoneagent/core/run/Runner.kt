@@ -22,6 +22,9 @@ private const val MAX_BACKS = 10
 private const val LAUNCH_CHECK_MS = 1_500L
 private const val USER_WAIT_MS = 20_000L
 
+/** Action steps a [Cadence] waits before (T-021); `launch` and non-action steps are excluded. */
+private val ACTIONS_WITH_CADENCE = setOf("tap", "long", "type", "submitProof")
+
 /** How a step ended. The `SITE_` ones are `http` steps: see [answer]. */
 enum class Outcome {
     SUCCESS, MISSING, WRONG_APP, NO_EFFECT, ACTION_FAILED,
@@ -50,6 +53,12 @@ data class RunResult(val packId: String, val steps: List<StepTrace>, val reason:
     val ok: Boolean get() = reason == null
 }
 
+/** 交卷：截图 → 上传 → 写提交记录。由 app 实现（它有 Device 与 Client）。 */
+interface Proof {
+    /** 成功返回提交记录的 id（或上传后的 url），失败返回站点/设备给的原因。 */
+    fun submit(taskId: String): Result<String>
+}
+
 /** Hears about a run while it goes, so the UI can draw progress. Teach / skip / stop for debug runs joins in M4. */
 fun interface RunObserver {
     fun onStep(trace: StepTrace)
@@ -70,12 +79,19 @@ class Runner(
     private val registry: Registry = Builtins.registry,
     private val observer: RunObserver = RunObserver {},
     private val http: Http? = null,
+    private val proof: Proof? = null,
+    /** Vars the caller injects (e.g. `task.id`); merged under the built-in ones, which always win on a shared key. */
+    private val initial: Map<String, JsonElement> = emptyMap(),
+    /** Waits before an action step (T-021), so the run doesn't tap at machine speed. Null: no wait, current behaviour. */
+    private val cadence: Cadence? = null,
 ) {
     /**
      * The frame the last expectation held on. Nothing has acted since, so the next step's first
      * find looks at it instead of capturing again: with OCR that saves a whole recognition (~3 s).
      */
     private var settled: Frame? = null
+    /** 相位是否已经等过（每次 [run] 重置）。 */
+    private var phased = false
 
     /** Where the last action landed: frames carry it as [Frame.focus]. */
     private var acted: Box? = null
@@ -98,13 +114,14 @@ class Runner(
     private val skipped = mutableListOf<String>()
 
     fun run(pack: Pack): RunResult {
+        phased = false
         traces.clear()
         skipped.clear()
         screen = null
-        var vars = emptyMap<String, JsonElement>()
+        var vars = initial
         if (pack.site != null) {
             val http = http ?: return RunResult(pack.id, emptyList(), "这个任务包要连网站，但还没有登录网站")
-            vars = mapOf("me" to buildJsonObject { put("id", http.userId) })
+            vars = vars + mapOf("me" to buildJsonObject { put("id", http.userId) })
         }
         val reason = block(pack, pack.steps, vars, "")
         return RunResult(pack.id, traces.toList(), reason, skipped.toList())
@@ -115,12 +132,24 @@ class Runner(
         var vars = outer
         for ((index, step) in steps.withIndex()) {
             val where = "${at}第 ${index + 1} 步"
+            // T-021: a human pause before tap/long/type/submitProof, not before launch or a non-action step.
+            // 相位只在本次运行的首个动作前等一次；`launch` 不算动作，所以第一下通常落在暂停/点赞上。
+            if (step.action in ACTIONS_WITH_CADENCE) {
+                if (cadence != null) {
+                    if (!phased) { phased = true; cadence.waitPhase() } else cadence.waitAction()
+                }
+            }
             val failure = when {
                 step.let != null -> null.also { step.let.forEach { (name, text) -> vars = vars + (name to Expr.parse(text).eval(vars)) } }
                 step.cond != null -> if (Expr.parse(step.cond).eval(vars).jsonPrimitive.boolean) block(pack, step.then!!, vars, "$where › ") else null
                 step.forEach != null -> forEach(pack, step, vars, where)
                 step.action == "http" -> {
                     val (value, failure) = call(pack.site!!, index, step, vars, where)
+                    if (value != null && step.save != null) vars = vars + (step.save to value)
+                    failure
+                }
+                step.action == "submitProof" -> {
+                    val (value, failure) = submitProof(index, step, vars, where)
                     if (value != null && step.save != null) vars = vars + (step.save to value)
                     failure
                 }
@@ -136,7 +165,15 @@ class Runner(
     }
 
     /** A failure the pack says to skip is reported at the end instead of stopping the run. */
-    private fun skip(step: Step, failure: String) = (step.onStuck == "skip").also { if (it) skipped += failure }
+    /**
+     * A failure the pack says it can live with. `ignore` is for "already done" (a toggle that must
+     * not be re-run): nothing is reported. `skip` is for a real miss the user should hear about.
+     */
+    private fun skip(step: Step, failure: String) = when (step.onStuck) {
+        "ignore" -> true
+        "skip" -> true.also { skipped += failure }
+        else -> false
+    }
 
     /** One round per item; `key` drops repeated items, and a failed round is skipped if the `forEach` says so. */
     private fun forEach(pack: Pack, step: Step, vars: Map<String, JsonElement>, where: String): String? {
@@ -165,6 +202,25 @@ class Runner(
         return null to reason(where, step, answer.outcome, answer.detail).also(observer::onStuck)
     }
 
+    /** Runs a submitProof step through [proof] (I3: never through [StepTrace], only the result code and timing). */
+    private fun submitProof(index: Int, step: Step, vars: Map<String, JsonElement>, where: String): Pair<JsonElement?, String?> {
+        if (proof == null) {
+            val trace = StepTrace(index, step.action!!, null, null, 0, 0, 0, 0, 0, Outcome.ACTION_FAILED)
+            traces += trace
+            observer.onStep(trace)
+            return null to reason(where, step, Outcome.ACTION_FAILED, "没有交卷能力").also(observer::onStuck)
+        }
+        val taskId = fill(step.with.getValue("taskId"), vars).jsonPrimitive.content
+        val start = device.nowMs()
+        val result = proof.submit(taskId)
+        val outcome = if (result.isSuccess) Outcome.SUCCESS else Outcome.ACTION_FAILED
+        val trace = StepTrace(index, step.action!!, null, null, 0, device.nowMs() - start, 0, 0, 1, outcome)
+        traces += trace
+        observer.onStep(trace)
+        if (result.isSuccess) return JsonPrimitive(result.getOrThrow()) to null
+        return null to reason(where, step, Outcome.ACTION_FAILED, result.exceptionOrNull()?.message).also(observer::onStuck)
+    }
+
     /**
      * A step on the phone's screen; `{path}` in its finders and expectation is filled from
      * [vars] first. Returns what the step's `save` should bind (null if it has none), or why it failed.
@@ -177,6 +233,9 @@ class Runner(
             with = step.with.mapValues { fill(it.value, vars) },
         )
         var trace = runStep(index, filled, pack.requires, screen)
+        // `ignore` is for "already done" (a toggle that must not run twice): not a failure, no trace
+        // line, no question to the user — the run just moves on.
+        if (trace.outcome != Outcome.SUCCESS && filled.onStuck == "ignore") return null to null
         // Usually an app dialog (update, ad) is in the way: ask the user to close it, wait for the
         // screen to change, then try the step once more. Nothing is tapped meanwhile.
         // Missing on the screen the previous step confirmed: nothing is in the way, the target
@@ -203,8 +262,13 @@ class Runner(
             savedValue = null
             if (found == null) { trace = trace.copy(outcome = Outcome.ACTION_FAILED); noValue = true } else value = found
         }
-        traces += trace
-        observer.onStep(trace)
+        // `ignore` means "already done, nothing to say": such a step leaves no trace line at all,
+        // so the list the user reads stays a list of things that actually happened.
+        val quiet = trace.outcome != Outcome.SUCCESS && filled.onStuck == "ignore"
+        if (!quiet) {
+            traces += trace
+            observer.onStep(trace)
+        }
         // A failed step confirmed nothing, so the next one does not start from its expectation.
         screen = filled.expect.takeIf { trace.outcome == Outcome.SUCCESS }
         if (trace.outcome == Outcome.SUCCESS) return value to null

@@ -68,7 +68,10 @@ class Client(
 
     /** The account's task list, in the order the site returns it. */
     fun tasks(session: Session): Result<List<Task>> {
-        val headers = mapOf("Accept" to "application/json", "Authorization" to "Bearer ${session.accessToken}")
+        val headers = mapOf(
+            "Accept" to "application/json",
+            "Authorization" to "Bearer ${session.accessToken}",
+        ) + if (anonKey.isEmpty()) emptyMap() else mapOf("apikey" to anonKey)
         val url = "$base/rest/v1/tasks?select=id,name,platform,points,status,link_type,link_url,deadline"
         val response = transport.send(HttpRequest("GET", url, headers, null))
         if (response.status !in 200..299) return Result.failure(siteError(response))

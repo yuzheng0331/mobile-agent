@@ -49,6 +49,7 @@ core/    纯 Kotlin（JVM 单测，秒级）
   site/        账号后端：GoTrue 登录、token 刷新、任务列表、multipart 上传、提交记录（Client.kt），以及把会话接到 pack 上的适配器（SiteHttp.kt：带 Bearer、401 刷新一次并重试、写回 SessionStore），走注入的 Transport，自己不联网
   media/       任务图片投递：MediaLibrary / BinaryTransport / ImageInbox（下载、命名、存相册、删除）
   quota/       任务名数量解析：parseQuota（"赞藏各300,评论100" → 各动作目标数）
+  text/        评论文本后处理：Humanizer（人味噪声）、bandOf/mixByLength（长度分档）
 
 app/     Android
   AgentService （AccessibilityService，实现 core 的 Device 接口；读树、截图、手势都按 displayId）
@@ -78,7 +79,7 @@ tools/   probe/：抓树和截图（probe.py）、OCR 标注与模型转换（oc
 | `Perception` | `capture(): Frame`。`Frame` 带 `id`、前台包名、可选界面树、可选截图，以及按需计算的 `ocr(region)`，同一帧同一区域只识别一次 | OCR 背后再隔一层 `TextRecognizer`，方便换模型或推理后端（现在识别用 LiteRT 的 GPU） | 已有（M3）：`Perception` 接口（`Device` 继承它）、`Frame.id`、`Frame.screenshot`（第一次用到时才截图，只在内存里）、按区域缓存的 `ocr(region)` 和单行的 `ocrLine`、`TextRecognizer`（`PpOcr` 实现，`AgentService` 接上）。`AgentService` 一个类同时读树和截图，不拆成 `TreePerception` / `ScreenshotOcrPerception` 两个类 |
 | `Finder` 注册表 | 名字 → 实现；每个 Finder 声明自己需要的能力（`ocrText` 需要 `ocr`），任务包 `needs` 里没写就拒收；截图在找法第一次用到时才截 | 已有：`text` `desc`（可 `exact`）`id` `listItem`（`in` 指定容器，不写就用最大的可滚动节点；负数从末尾数）`lastMessage`（聊天区最下面一条消息气泡，跳过整行宽的系统提示）`ocrText`（可带 `region`）`lastBubble`（界面树为空时按截图版面找最下面一条消息）`chatRow`（截图里的会话列表，跳过 `skip` 里的名字）`at`（dp 贴边坐标，给无文字锚点的页面）`class`（按控件类名后缀找，多个命中取面积最大的；用来找输入框这类占位符会变的控件）`longestText`（取最长的一段文字，跳过 `EditText`，给读 AI 回复用） | 锚点叫 `in` 还是 `under` 待定；其他找法是否也支持 `region` 待定；预留 `template` |
 | `Expectation` 注册表 | 同上 | `anyText` `gone` `toast` | 已有；`screen` 在加 `ScreenDef` 时一起加 |
-| `Action` 注册表 | 名字 → 实现，和 Finder 一样可扩展（滚动、滑动、输入等）；新增动作在 `Builtins` 注册并加测试，任务包只能引用已注册的动作。内部先试 `performAction`，不行再退回手势 | `launch` `tap` `long` `back` `type` `collect` | 已有 |
+| `Action` 注册表 | 名字 → 实现，和 Finder 一样可扩展（滚动、滑动、输入等）；新增动作在 `Builtins` 注册并加测试，任务包只能引用已注册的动作。内部先试 `performAction`，不行再退回手势 | `launch` `tap` `long` `back` `type` `collect` `submitProof` | 已有 |
 | `ScreenDef`（可选） | `id`、`app`、`marks`（若干 Finder，全部命中才算这个画面），只在前台包名匹配的画面里判定；预留 `goto` 字段，不做路由。判定时先查上一步 `expect` 指向的画面，不中再查同一 App 的其他画面（OneDragon 从上一个已知画面出发查，`screen_utils.py:342-440`）。停下时报出认出的画面，例如“当前在聊天页，不是会话列表”；一个都认不出就报“未知画面”，这通常说明 App 改版了 | — | M3 前 |
 | `PackSource` | 内置包（assets）、签名下载包、本地补教补丁（v1 只改坐标；下一阶段改成认元素、按节点 id 存补丁，见 `docs/research/next-phase-design-review.md` 4.1、4.3）。官方包 id 唯一，冲突时先注册者胜并告警 | 内置 + 补丁；签名下载在做更新渠道时加 | M4（和补教一起做）。现在 `MainActivity` 直接读 assets；内置包 id 不重复由 `shipped packs validate` 检查 |
 | `Trace` | 每步记录 找 / 动 / 等 / 查 四段耗时和结果码，不含界面内容 | `StepTrace`（另含命中的找法序号、目标边界、尝试次数） | 已有 |
@@ -94,7 +95,7 @@ tools/   probe/：抓树和截图（probe.py）、OCR 标注与模型转换（oc
 - **画面变没变**：返回到首屏、等用户关弹窗时要判断画面是否变了。界面树为空的 App（微信）树永远一样，所以有 OCR 的运行在树相同时再比截图（粗网格上超过 1% 的点明显变化就算变了）。截图被系统以“间隔太短”拒绝时重试，最多 1 s。
 - **`ifMissing`**：找不到目标时给用户看的人话原因，而不是笼统的“失败”。
 - **包头字段**：`schemaVersion`（必填，现在是 1）、`version`、`author`、`needs`（如 `["ocr"]`）、`testedWith`（如 `{"com.tencent.mm": "8.0.x"}`）。App 不认识的 `schemaVersion` 或缺少 `needs` 里的能力时，加载就拒收，不会跑到一半才失败。解析是严格的：不认识的字段直接报错。补教补丁记下当时的目标 App 版本，版本一变就提示“补丁可能失效”。
-- **每步可选**：`timeoutMs`（默认 5000）、`maxRetry`（默认 1）。`ocrText` 可带 `region`：屏幕比例矩形 `[left, top, right, bottom]`，取值 0–1，和 `Box` 同序，只检测、识别这一块。区域位置已知、只有一行字时跳过检测、只跑识别（`Frame.ocrLine`），任务包里怎么写待定（M3）。
+- **每步可选**：`timeoutMs`（默认 5000）、`maxRetry`（默认 1）、`onStuck`（`stop` 默认停整轮 / `skip` 跳过并在结束时汇总 / `ignore` 完全静默，适合“已经做过”的 toggle 步骤）。`ocrText` 可带 `region`：屏幕比例矩形 `[left, top, right, bottom]`，取值 0–1，和 `Box` 同序，只检测、识别这一块。区域位置已知、只有一行字时跳过检测、只跑识别（`Frame.ocrLine`），任务包里怎么写待定（M3）。
 - `listItem` 的具体规则（容器怎么认、哪些行算条目、怎么跳过时间分隔条和系统提示）在实现 QQ 任务时按实际界面树定，微信版本按截图版面定。现在的实现只取容器的直接子节点里可点或可长按的那些，按上边缘排序。（建议，待真机定）
 
 不做：画面路由图、多版本变体。参数与表达式见下一阶段（`next-phase-design-review.md` 3.2），合并时“两边都改就两版都留”见决定记录。
@@ -144,6 +145,8 @@ OCR 会话：只在任务包 `needs` 含 `ocr` 时创建；启动目标 App 的�
 ### 节奏与相位（2026-11-19）
 
 - **抖动算法在代码里，不在任务包里。** 等待间隔用对数正态/长尾，不用均匀分布；输入按 IME 形态分批；相位（会话开始后的首个动作延迟）也在这里。
+- **三档节奏（2026-11-20，`core/run/Cadence.kt`）**：① 同一任务内的动作之间，对数正态，均值按安装 UUID 派生 `∈ [800,6000]ms`；② 评论之间，手机端快，`1000ms ± 30%`，不设长停；③ 任务之间，对数正态，均值 `∈ [60,120]s`、sigma `∈ [0.7,1.2]`。
+- **评论节奏与动作节奏分开**：评论靠数量，动作靠间隔；用同一套参数会让评论慢到不可用、或让动作快得像机器。
 - **分布参数按安装时生成的本地 UUID 派生**，不写死常量：`mean ∈ [60,120]s`、`sigma ∈ [0.7,1.2]`、相位 `∈ [0,1800]s`、每日条数上限 `∈ [20,40]`。派生源**不得**用 OAID / Android ID / 机型这类平台自己也能读到的标识。
 - **目标不进统一分发的包**：打哪条帖子、点哪个号由服务端下发或本机选；包只带步骤与文法。
 - 理由：平台算的是跨设备的统计量（间隔 p50/p90、活跃时段、日条数、首动作相位）。算法统一、参数分化，才不会让同一次分发在不同设备上形成聚类。

@@ -240,7 +240,7 @@ class SiteTest {
             """[{"do":"back","then":[$back]}]""" to "then does not belong in a do step",
             """[{"do":"back","let":{"a":"1"}}]""" to "exactly one of do, let, when, forEach",
             """[{"id":"a","do":"back"},{"id":"a","do":"back"}]""" to "step id a is used more than once",
-            """[{"do":"back","onStuck":"retry"}]""" to "onStuck is stop or skip",
+            """[{"do":"back","onStuck":"retry"}]""" to "onStuck is stop, skip or ignore",
         )
         cases.forEach { (steps, want) ->
             val problems = validate(sitePack(steps))

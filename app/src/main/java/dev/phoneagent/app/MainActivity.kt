@@ -20,14 +20,21 @@ import android.widget.TextView
 import dev.phoneagent.app.shell.AdbLauncher
 import dev.phoneagent.app.shell.Pairing
 import dev.phoneagent.app.shell.Shell
+import dev.phoneagent.app.site.DryProof
+import dev.phoneagent.app.site.PrefsProgressStore
 import dev.phoneagent.app.site.PrefsSessionStore
 import dev.phoneagent.app.site.SiteBootstrap
 import dev.phoneagent.app.site.SiteConfig
 import dev.phoneagent.app.site.SiteConfigStore
+import dev.phoneagent.app.site.SiteProof
 import dev.phoneagent.app.site.UrlConnectionTransport
 import dev.phoneagent.core.pack.Pack
 import dev.phoneagent.core.pack.Packs
 import dev.phoneagent.core.pack.validate
+import dev.phoneagent.core.progress.Progress
+import dev.phoneagent.core.quota.parseQuota
+import dev.phoneagent.core.run.Cadence
+import dev.phoneagent.core.run.CadenceParams
 import dev.phoneagent.core.run.Http
 import dev.phoneagent.core.run.Outcome
 import dev.phoneagent.core.run.RunObserver
@@ -36,6 +43,8 @@ import dev.phoneagent.core.run.StepTrace
 import dev.phoneagent.core.site.Client
 import dev.phoneagent.core.site.Credentials
 import dev.phoneagent.core.site.SiteHttp
+import dev.phoneagent.core.site.taskVariables
+import kotlinx.serialization.json.JsonElement
 import java.util.concurrent.Executors
 
 /** Bundled packs with a run button each, plus a link to the accessibility settings. */
@@ -47,7 +56,9 @@ class MainActivity : Activity() {
     private lateinit var loginStatus: TextView
 
     /** The logged-in user's site, once there is a session; null runs the pack without `site` steps. */
-    private var siteHttp: Http? = null
+    private var siteHttp: SiteHttp? = null
+    /** 测试模式：一切照跑，但不向网站写任何东西（不上传、不提交）。 */
+    private var dryRun: CheckBox? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -72,8 +83,17 @@ class MainActivity : Activity() {
                 setOnClickListener { login(accountInput.text.toString(), passwordInput.text.toString()) }
             })
             addView(loginStatus)
+            addView(Button(context).apply {
+                text = "跑一条网站任务"
+                setOnClickListener { runSiteTask() }
+            })
             addView(service)
             addView(inBackground)
+        addView(CheckBox(context).apply {
+            text = "测试模式（不写网站：不上传、不提交）"
+            isChecked = true
+            dryRun = this
+        })
             addView(status)
             addView(Button(context).apply {
                 text = "打开无障碍设置"
@@ -168,8 +188,39 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun run(pack: Pack) {
+    /** 从网站取第一条 active 任务，按任务卡拼变量，跑 `douyin-task` 包(T-018)。 */
+    private fun runSiteTask() {
+        val site = siteHttp ?: return run { status.text = "未登录，没法跑网站任务" }
+        val config = SiteConfigStore(this).load() ?: return run { status.text = "未配置站点" }
+        status.text = "取任务中…"
+        worker.execute {
+            val client = Client(config.base, config.domain, UrlConnectionTransport(), config.anonKey)
+            // A token from yesterday would 401; refresh first when it has expired, and once more if the call fails.
+            if (site.current().expiresAtMs <= System.currentTimeMillis()) site.refreshNow()
+            var fetched = client.tasks(site.current())
+            if (fetched.isFailure && site.refreshNow()) fetched = client.tasks(site.current())
+            // Only tasks this pack can actually run: 抖音 + 有可用链接。微信 image 类没有 url，硬跑会崩。
+            val task = fetched.getOrNull()?.firstOrNull {
+                it.status == "active" && it.platform == "抖音" && !it.linkUrl.isNullOrBlank()
+            }
+            val pack = task?.let {
+                runCatching { Packs.parse(assets.open("douyin-task.json").bufferedReader().readText()) }.getOrNull()
+            }
+            runOnUiThread {
+                when {
+                    fetched.isFailure -> status.text = "取任务失败：" + (fetched.exceptionOrNull()?.message ?: "未知")
+                    task == null -> status.text = "没有可跑的网站任务"
+                    pack == null -> status.text = "douyin-task 包加载失败"
+                    else -> run(pack, taskVariables(task, parseQuota(task.name)), platform = task.platform)
+                }
+            }
+        }
+    }
+
+    private fun run(pack: Pack, initial: Map<String, JsonElement> = emptyMap(), platform: String = pack.id) {
         val device = AgentService.instance ?: return run { status.text = "请先开启无障碍服务" }
+        val startedAt = android.os.SystemClock.uptimeMillis()
+        Log.i(TAG, "RUN start ${pack.id} platform=$platform")
         // The virtual display gets no status bar: make it that much shorter, so apps lay out as on the main display.
         val metrics = windowManager.maximumWindowMetrics
         val statusBar = metrics.windowInsets.getInsets(WindowInsets.Type.statusBars()).top
@@ -191,12 +242,33 @@ class MainActivity : Activity() {
             if (ocr && !fast) lines += if (display != 0) "后台运行：OCR 只能用部分 CPU 核" else "未启用加速：OCR 只能用部分 CPU 核，会慢约 30%"
             device.display = display
             device.displayTop = statusBar
+            // 与 Runner 共用同一个 SiteHttp：它刷新后的会话才是最新的，SiteProof 必须读那一份。
+            val proof = if (dryRun?.isChecked == true) {
+                DryProof
+            } else {
+                siteHttp?.let { site ->
+                    SiteConfigStore(app).load()?.let { config ->
+                        SiteProof(
+                            device,
+                            Client(config.base, config.domain, UrlConnectionTransport(), config.anonKey),
+                            site,
+                            Progress(PrefsProgressStore(app)),
+                            platform,
+                            site.current().userId,
+                        )
+                    }
+                }
+            }
+            // T-020/T-021: no persisted per-install id exists yet in app (grepped for ANDROID_ID/UUID, none
+            // found), so this falls back to System.nanoTime() per run — varies the rhythm, just not stably per device.
+            val cadence = Cadence(CadenceParams(System.nanoTime().toString()), seed = System.nanoTime(), sleep = Thread::sleep)
+            Log.i(TAG, "RUN begin ${pack.id} at ${startedAt}")
             val result = try {
-                Runner(device, http = siteHttp, observer = object : RunObserver {
+                Runner(device, http = siteHttp, proof = proof, initial = initial, cadence = cadence, observer = object : RunObserver {
                     override fun onStep(trace: StepTrace) {
                         device.hideHint()
                         val line = timing(trace)
-                        Log.i(TAG, "${pack.id} $line")
+                        Log.i(TAG, "RUN step ${trace.index} ${trace.outcome} ${trace.findMs + trace.actMs + trace.settleMs + trace.checkMs}ms | $line")
                         runOnUiThread { lines += line; status.text = "运行中：${pack.id}\n" + lines.joinToString("\n") }
                     }
 
@@ -227,7 +299,8 @@ class MainActivity : Activity() {
                     else -> it
                 }
             }
-            Log.i(TAG, "${pack.id} 结果：${reason ?: "完成"}")
+            val tookMs = android.os.SystemClock.uptimeMillis() - startedAt
+            Log.i(TAG, "RUN end ${pack.id} ${reason ?: "完成"} total=${tookMs}ms")
             device.hideHint()
             // The target app hides this screen, so say why it stopped over it, on the service's overlay
             // strip: vivo drops toasts from a background app. It goes away by itself.

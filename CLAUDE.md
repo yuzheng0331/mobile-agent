@@ -89,6 +89,20 @@
 - 对：假 transport 至少断言关键请求头存在；真实服务的必需头（`apikey`、`Authorization`）写进验收
 - 代价：多装一次包、多一轮真机试错
 
+**#4 把「有链接」当成「就是链接」**（2026-11-20）
+
+- 证据：真机跑第一条任务包，崩在 `ActivityNotFoundException`，意图的 `dat` 是整段口令：`"7.99 复制打开抖音，看看【…】… https://v.douyin.com/…"`
+- 错：`task.linkUrl` 名字里带 Url，就当它是 URL——实际是完整的分享口令，短链只是其中一段
+- 对：`taskVariables` 抽出第一个 `https?://` 作为 `task.url`，包里用 `{task.url}`；同时 `Device.launch` 捕获 `ActivityNotFoundException` 返回 false，别让一次坏输入崩掉整轮
+- 代价：装第三、四次包才跑通
+
+**#5 把「后台运行」当成无害开关**（2026-11-20）
+
+- 证据：勾着后台运行时所有找法 `MISSING`、还出现 `WRONG_APP`；截图显示主屏一直是我们自己的界面
+- 错：以为后台模式只是“用户能继续用手机”，忘了目标 App 被搬到虚拟屏——主屏的树里当然没有它
+- 对：前台调任务包时先确认“后台运行”没勾；后台模式下所有抓取都要按虚拟屏的 `displayId` 走，不能混用
+- 代价：连续几轮把 `WRONG_APP` 当成 finder 写错，白查了两小时
+
 ## 文档
 
 - 地图 `docs/INDEX.md`，现状 `docs/STATE.md`，理由 `docs/DECISIONS.md`；主控规程 `docs/CONDUCTOR.md`（子智能体读不到，正常）。

@@ -87,6 +87,10 @@ class MainActivity : Activity() {
                 text = "跑一条网站任务"
                 setOnClickListener { runSiteTask() }
             })
+            addView(Button(context).apply {
+                text = "跑一条评论任务"
+                setOnClickListener { runSiteTask("douyin-comment") }
+            })
             addView(service)
             addView(inBackground)
         addView(CheckBox(context).apply {
@@ -189,7 +193,7 @@ class MainActivity : Activity() {
     }
 
     /** 从网站取第一条 active 任务，按任务卡拼变量，跑 `douyin-task` 包(T-018)。 */
-    private fun runSiteTask() {
+    private fun runSiteTask(packId: String = "douyin-task") {
         val site = siteHttp ?: return run { status.text = "未登录，没法跑网站任务" }
         val config = SiteConfigStore(this).load() ?: return run { status.text = "未配置站点" }
         status.text = "取任务中…"
@@ -204,13 +208,13 @@ class MainActivity : Activity() {
                 it.status == "active" && it.platform == "抖音" && !it.linkUrl.isNullOrBlank()
             }
             val pack = task?.let {
-                runCatching { Packs.parse(assets.open("douyin-task.json").bufferedReader().readText()) }.getOrNull()
+                runCatching { Packs.parse(assets.open("$packId.json").bufferedReader().readText()) }.getOrNull()
             }
             runOnUiThread {
                 when {
                     fetched.isFailure -> status.text = "取任务失败：" + (fetched.exceptionOrNull()?.message ?: "未知")
                     task == null -> status.text = "没有可跑的网站任务"
-                    pack == null -> status.text = "douyin-task 包加载失败"
+                    pack == null -> status.text = "$packId 包加载失败"
                     else -> run(pack, taskVariables(task, parseQuota(task.name)), platform = task.platform)
                 }
             }

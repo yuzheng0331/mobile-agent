@@ -120,7 +120,7 @@
         ]
       },
       "save": "raw",
-      "timeoutMs": 120000,
+      "timeoutMs": 20000,
       "maxRetry": 2,
       "ifMissing": "豆包没有给出可读的文字回复"
     },

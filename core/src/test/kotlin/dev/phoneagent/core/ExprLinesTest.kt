@@ -8,6 +8,8 @@ import dev.phoneagent.core.pack.eval
 import dev.phoneagent.core.pack.type
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -35,5 +37,12 @@ class ExprLinesTest {
         assertEquals(Type.ListOf(STRING), Expr.parse("lines(x)").type(scope))
         assertEquals(NUMBER, Expr.parse("size(lines(x))").type(scope))
         assertTrue(runCatching { Expr.parse("lines(5)").type(scope) }.isFailure)
+    }
+
+    @Test
+    fun `lines drops the preamble and keeps real comments`() {
+        val raw = "以下是根据你的要求生成的几条评论：\n1. 真好看啊\n2. 想去看\n好的，希望你喜欢："
+        val out = Expr.parse("lines(x)").eval(mapOf("x" to JsonPrimitive(raw))).jsonArray
+        assertEquals(listOf("真好看啊", "想去看"), out.map { it.jsonPrimitive.content })
     }
 }

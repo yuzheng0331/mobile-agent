@@ -180,7 +180,10 @@ fun Expr.eval(vars: Map<String, JsonElement>): JsonElement = when (this) {
         }
         "lines" -> JsonArray(arg.eval(vars).jsonPrimitive.content.split("\n")
                 .map { it.trim().replace(Regex("^\\s*(\\d+[.、)）]|[-•*·])\\s*"), "").trim() }
-                .filter(String::isNotEmpty).take(200).map(::JsonPrimitive))
+                // 豆包常先来一句“以下是根据…：”，那不是评论：以冒号结尾的、以及“以下/下面/好的/这是”开头的行丢掉。
+                .filter { it.isNotEmpty() && !it.endsWith("：") && !it.endsWith(":") }
+                .filterNot { it.startsWith("以下") || it.startsWith("下面") || it.startsWith("好的") || it.startsWith("这是") }
+                .take(200).map(::JsonPrimitive))
         else -> when (val v = arg.eval(vars)) {
             is JsonArray -> JsonPrimitive(v.size)
             else -> if (name == "size") JsonPrimitive(v.jsonPrimitive.content.length) else JsonPrimitive(v.jsonPrimitive.content)

@@ -257,7 +257,10 @@ object Builtins {
         if (words("before") != null && beforeHits.isNullOrEmpty()) return null
         val afterBottom = afterHits?.maxOfOrNull { it.bounds.bottom }
         val beforeTop = beforeHits?.minOfOrNull { it.bounds.top }
+        // 豆包会在回复区里插检索提示条（"搜索 N 个关键词…"），用 skip 词表把它挡掉。
+        val skip = words("skip").orEmpty()
         val lines = frame.nodes()
+            .filter { node -> skip.none { w -> node.text?.contains(w) == true } }
             .mapNotNull { node -> node.text?.trim()?.takeIf { it.length >= 2 }?.let { node.bounds to it } }
             .filter { (bounds, _) -> box == null || (bounds.centerX in box.left..box.right && bounds.centerY in box.top..box.bottom) }
             .filter { (bounds, _) -> afterBottom == null || bounds.top >= afterBottom!! }

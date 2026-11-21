@@ -72,6 +72,15 @@ private class Parser(private val text: String) {
         "true", "false" -> Expr.Lit(JsonPrimitive(token == "true"))
         "null" -> Expr.Lit(JsonNull)
         "size", "string", "lines" -> { expect("("); Expr.Fn(token as String, or()).also { expect(")") } }
+        "within" -> {
+            expect("(")
+            val list = or()
+            val args = mutableListOf(list)
+            while (peek() == ",") { take(); args += or() }
+            expect(")")
+            require(args.size == 3) { "within takes a list, a low and a high bound" }
+            Expr.Fn("within", list, args)
+        }
         "take" -> {
             expect("(")
             val list = or(); expect(",")
@@ -110,6 +119,11 @@ fun Expr.type(scope: Map<String, Type>): Type = when (this) {
     is Expr.Fn -> when (name) {
         "size" -> NUMBER.also { require(arg.type(scope).let { it is Type.ListOf || it.isScalar("string") }) { "size takes a string or a list" } }
         "lines" -> Type.ListOf(STRING).also { require(arg.type(scope).isScalar("string")) { "lines takes a string that is never null" } }
+        "within" -> Type.ListOf(STRING).also {
+            require(arg.type(scope) is Type.ListOf) { "within takes a list" }
+            need(args[1], scope, "number")
+            need(args[2], scope, "number")
+        }
         "take" -> Type.ListOf(STRING).also {
             require(arg.type(scope) is Type.ListOf) { "take takes a list" }
             need(args[1], scope, "number")
@@ -168,6 +182,11 @@ fun Expr.eval(vars: Map<String, JsonElement>): JsonElement = when (this) {
     is Expr.Fn -> when (name) {
         // Split on \n only (CEL-style escapes are out of scope); trim each line, drop blanks (also merges
         // runs of empty lines), cap at 200 so a runaway reply can't blow up a forEach's step budget.
+        "within" -> {
+            val lo = args[1].eval(vars).jsonPrimitive.content.toDouble().toInt()
+            val hi = args[2].eval(vars).jsonPrimitive.content.toDouble().toInt()
+            JsonArray(arg.eval(vars).jsonArray.filter { it.jsonPrimitive.content.length in lo..hi })
+        }
         "take" -> {
             val n = args[1].eval(vars).jsonPrimitive.content.toDouble().toInt()
             JsonArray(arg.eval(vars).jsonArray.take(n.coerceAtLeast(0)))

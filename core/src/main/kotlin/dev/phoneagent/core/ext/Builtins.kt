@@ -65,6 +65,7 @@ object Builtins {
             "back" to Action(needsTarget = false) { device, _, _ -> device.back() },
         "wait" to Action(needsTarget = false) { _, _, _ -> true },
         "assert" to Action(needsTarget = false) { _, _, _ -> true },
+        "verifyText" to Action(needsTarget = false) { _, _, _ -> true },
             // Reads rows, taps nothing; Runner.runStep calls collect(...) below to build the saved array.
             "collect" to Action(needsTarget = true) { _, _, _ -> true },
             // Registered so validate() accepts the name; Runner.submitProof calls the pack's Proof directly, never through perform.

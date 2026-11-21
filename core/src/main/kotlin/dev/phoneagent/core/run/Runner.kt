@@ -158,6 +158,19 @@ class Runner(
                 observer.onStep(trace)
                 null
             }
+            step.action == "verifyText" -> {
+                // tap 成功只说明点到了按钮：这里等界面真的出现这段文字，才认“发出去了”。
+                val startedAt = device.nowMs()
+                val want = fill(step.with.getValue("text"), vars).jsonPrimitive.content
+                val seen = waitFor(step.timeoutMs) { frame ->
+                    frame.takeIf { f -> f.nodes().any { n -> n.text?.contains(want) == true || n.desc?.contains(want) == true } }
+                } != null
+                val trace = StepTrace(index, "verifyText", null, null, 0, device.nowMs() - startedAt, 0, 0, 1,
+                    if (seen) Outcome.SUCCESS else Outcome.MISSING)
+                traces += trace
+                observer.onStep(trace)
+                if (seen) null else (step.with["message"]?.jsonPrimitive?.content ?: "界面上没有出现这段文字")
+            }
             step.action == "assert" -> {
                 val expr = Expr.parse(step.with.getValue("expr").jsonPrimitive.content)
                 val ok = expr.eval(vars).jsonPrimitive.content.toBoolean()

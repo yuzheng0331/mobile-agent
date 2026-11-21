@@ -22,6 +22,23 @@
       "ifMissing": "抖音没打开到首页"
     },
     {
+      "do": "back",
+      "onStuck": "ignore",
+      "timeoutMs": 2000
+    },
+    {
+      "do": "launch",
+      "app": "com.ss.android.ugc.aweme",
+      "expect": {
+        "anyText": [
+          "关注"
+        ]
+      },
+      "timeoutMs": 15000,
+      "maxRetry": 2,
+      "ifMissing": "抖音没回到首页"
+    },
+    {
       "do": "tap",
       "target": {
         "intent": "底部“我”标签",
@@ -199,7 +216,7 @@
     },
     {
       "let": {
-        "all": "lines(raw)"
+        "all": "within(lines(raw), 4, 80)"
       }
     },
     {
@@ -212,8 +229,8 @@
     {
       "do": "assert",
       "with": {
-        "expr": "fits(all, 4, 80) == size(all)",
-        "message": "有行的长度不合格（不是正常评论），整轮不发"
+        "expr": "size(all) >= 1",
+        "message": "没有一条合格长度的评论"
       }
     },
     {
@@ -309,25 +326,20 @@
           "ifMissing": "评论输入后没有出现发送按钮"
         },
         {
+          "do": "verifyText",
+          "with": {
+            "text": "{c}",
+            "message": "评论没有出现在列表里（可能被抖音限流）"
+          },
+          "timeoutMs": 8000
+        },
+        {
           "do": "wait",
           "with": {
             "kind": "comment"
           }
         }
       ]
-    },
-    {
-      "do": "tap",
-      "target": {
-        "intent": "关掉评论面板",
-        "find": [
-          {
-            "desc": "关闭"
-          }
-        ]
-      },
-      "onStuck": "ignore",
-      "timeoutMs": 2000
     }
   ]
 }

@@ -9,6 +9,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
@@ -46,5 +47,12 @@ class ExprFitsTest {
         val only = UiNode(text = "随便什么", bounds = Box(0, 10, 200, 40))
         val frame = Frame("p", UiNode(children = listOf(only)))
         assertNull(find(frame, """{"allText":{"after":"这是提问"}}"""))
+    }
+
+    @Test
+    fun `within keeps only lines whose length fits`() {
+        val vars = mapOf("all" to JsonArray(listOf("短", "刚好五个字", "太长了太长了太长了太长了").map(::JsonPrimitive)))
+        val out = Expr.parse("within(all, 2, 6)").eval(vars).jsonArray.map { it.jsonPrimitive.content }
+        assertEquals(listOf("刚好五个字"), out)
     }
 }

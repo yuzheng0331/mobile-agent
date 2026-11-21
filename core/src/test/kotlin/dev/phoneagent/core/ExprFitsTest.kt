@@ -30,13 +30,14 @@ class ExprFitsTest {
     }
 
     @Test
-    fun `allText with below skips everything above the anchor`() {
+    fun `allText keeps only the text between the two anchors`() {
         val asked = UiNode(text = "这是提问", bounds = Box(0, 10, 200, 40))
-        val anchor = UiNode(text = "重新生成", bounds = Box(0, 100, 200, 140))
-        val answer = UiNode(text = "真好看啊", bounds = Box(0, 200, 200, 240))
-        val frame = Frame("p", UiNode(children = listOf(asked, anchor, answer)))
+        val answer = UiNode(text = "真好看啊", bounds = Box(0, 60, 200, 100))
+        val toolbar = UiNode(text = "重新生成", bounds = Box(0, 120, 200, 160))
+        val menu = UiNode(text = "底部菜单", bounds = Box(0, 200, 200, 240))
+        val frame = Frame("p", UiNode(children = listOf(asked, answer, toolbar, menu)))
 
-        val target = find(frame, """{"allText":{"below":"重新生成"}}""")
+        val target = find(frame, """{"allText":{"after":"这是提问","before":"重新生成"}}""")
         assertEquals("真好看啊", target?.node?.text)
     }
 
@@ -44,6 +45,6 @@ class ExprFitsTest {
     fun `allText reads nothing when the anchor is absent`() {
         val only = UiNode(text = "随便什么", bounds = Box(0, 10, 200, 40))
         val frame = Frame("p", UiNode(children = listOf(only)))
-        assertNull(find(frame, """{"allText":{"below":"重新生成"}}"""))
+        assertNull(find(frame, """{"allText":{"after":"这是提问"}}"""))
     }
 }

@@ -241,19 +241,27 @@ object Builtins {
         val box = (spec["allText"] as? JsonObject)?.get("region")?.let(::region)?.let { r ->
             Box((r[0] * frame.width).toInt(), (r[1] * frame.height).toInt(), (r[2] * frame.width).toInt(), (r[3] * frame.height).toInt())
         }
-        // `below`：只取锚点（按 text/desc 找）下方的文字。豆包会把我们自己的提问也画在屏幕上，
-        // 没有这个锚点就会把提问当成回复一起读走。锚点找不到时返回 null，让校验去中止。
-        val below = (spec["allText"] as? JsonObject)?.get("below")?.jsonPrimitive?.content
-        val anchorBottom = below?.let { spec -> spec.split("|").map(String::trim).filter(String::isNotEmpty) }?.let { words ->
-            frame.nodes()
-                .filter { node -> words.any { w -> node.text?.contains(w) == true || node.desc?.contains(w) == true } }
-                .maxOfOrNull { it.bounds.bottom }
+        // 用两个锚点夹出区间，因为豆包把「我们的提问」「回复」「工具条」都画在同一个屏幕上：
+        // `after`（提问的开头）决定从哪往下取，`before`（复制/重新生成这类工具条）决定到哪为止。
+        // 任一锚点找不到就返回 null，让包里的 assert 中止整轮，绝不猜。
+        val specObj = spec["allText"] as? JsonObject
+        fun words(key: String): List<String>? = specObj?.get(key)?.jsonPrimitive?.content
+            ?.split("|")?.map(String::trim)?.filter(String::isNotEmpty)
+        fun hits(key: String): List<UiNode>? {
+            val list = words(key) ?: return null
+            return frame.nodes().filter { node -> list.any { w -> node.text?.contains(w) == true || node.desc?.contains(w) == true } }.toList()
         }
-        if (below != null && anchorBottom == null) return null
+        val afterHits = hits("after")
+        val beforeHits = hits("before")
+        if (words("after") != null && afterHits.isNullOrEmpty()) return null
+        if (words("before") != null && beforeHits.isNullOrEmpty()) return null
+        val afterBottom = afterHits?.maxOfOrNull { it.bounds.bottom }
+        val beforeTop = beforeHits?.minOfOrNull { it.bounds.top }
         val lines = frame.nodes()
             .mapNotNull { node -> node.text?.trim()?.takeIf { it.length >= 2 }?.let { node.bounds to it } }
             .filter { (bounds, _) -> box == null || (bounds.centerX in box.left..box.right && bounds.centerY in box.top..box.bottom) }
-            .filter { (bounds, _) -> anchorBottom == null || bounds.top >= anchorBottom!! }
+            .filter { (bounds, _) -> afterBottom == null || bounds.top >= afterBottom!! }
+            .filter { (bounds, _) -> beforeTop == null || bounds.bottom <= beforeTop!! }
             .sortedWith(compareBy({ it.first.top }, { it.first.left }))
         val joined = lines.joinToString("\n") { it.second }
         if (joined.isEmpty()) return null

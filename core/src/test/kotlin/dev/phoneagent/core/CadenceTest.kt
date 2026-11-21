@@ -52,12 +52,12 @@ class CadenceTest {
     }
 
     @Test
-    fun `nextCommentDelayMs stays within 210 to 390 with mean near 300`() {
+    fun `nextCommentDelayMs stays within 1000 to 3000 with mean near 2000`() {
         val cadence = Cadence(CadenceParams("install-y"), seed = 7L, sleep = {})
         val samples = List(1_000) { cadence.nextCommentDelayMs() }
-        assertTrue(samples.all { it in 200L..400L }, "min=${samples.min()} max=${samples.max()}")
+        assertTrue(samples.all { it in 1000L..3000L }, "min=${samples.min()} max=${samples.max()}")
         val mean = samples.average()
-        assertTrue(mean in 250.0..350.0, "mean=$mean outside [250,350]")
+        assertTrue(mean in 1700.0..2300.0, "mean=$mean outside [1700,2300]")
     }
 
     @Test

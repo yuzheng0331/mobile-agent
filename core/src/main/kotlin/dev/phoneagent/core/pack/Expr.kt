@@ -22,14 +22,14 @@ sealed interface Expr {
     data class Path(val parts: List<String>) : Expr
     data class Not(val arg: Expr) : Expr
     data class Op(val op: String, val left: Expr, val right: Expr) : Expr
-    data class Fn(val name: String, val arg: Expr) : Expr
+    data class Fn(val name: String, val arg: Expr, val args: List<Expr> = listOf(arg)) : Expr
 
     companion object {
         fun parse(text: String): Expr = Parser(text).run { or().also { require(peek() == null) { "unexpected ${peek()} in $text" } } }
     }
 }
 
-private val TOKEN = Regex("""\s*(?:(\d+(?:\.\d+)?)|'((?:[^'\\]|\\.)*)'|([A-Za-z_]\w*)|(==|!=|<=|>=|&&|\|\||[<>!+\-().]))""")
+private val TOKEN = Regex("""\s*(?:(\d+(?:\.\d+)?)|'((?:[^'\\]|\\.)*)'|([A-Za-z_]\w*)|(==|!=|<=|>=|&&|\|\||[<>!+\-(),.]))""")
 
 private class Parser(private val text: String) {
     private val tokens = buildList {
@@ -72,6 +72,14 @@ private class Parser(private val text: String) {
         "true", "false" -> Expr.Lit(JsonPrimitive(token == "true"))
         "null" -> Expr.Lit(JsonNull)
         "size", "string", "lines" -> { expect("("); Expr.Fn(token as String, or()).also { expect(")") } }
+        "fits" -> {
+            expect("(")
+            val all = mutableListOf(or())
+            while (peek() == ",") { take(); all += or() }
+            expect(")")
+            require(all.size == 3) { "fits takes a list, a low and a high bound" }
+            Expr.Fn("fits", all[0], all)
+        }
         is String -> if (token.first().isLetter() || token.first() == '_') {
             val parts = mutableListOf(token)
             while (peek() == ".") { take(); parts += take() as? String ?: throw IllegalArgumentException("expected a field name in $text") }
@@ -96,6 +104,12 @@ fun Expr.type(scope: Map<String, Type>): Type = when (this) {
     is Expr.Fn -> when (name) {
         "size" -> NUMBER.also { require(arg.type(scope).let { it is Type.ListOf || it.isScalar("string") }) { "size takes a string or a list" } }
         "lines" -> Type.ListOf(STRING).also { require(arg.type(scope).isScalar("string")) { "lines takes a string that is never null" } }
+        "fits" -> NUMBER.also {
+            require(arg.type(scope) is Type.ListOf) { "fits takes a list" }
+            require(args.size == 3) { "fits takes a list, a low and a high bound" }
+            need(args[1], scope, "number")
+            need(args[2], scope, "number")
+        }
         else -> STRING.also { require(arg.type(scope) is Type.Scalar && !arg.type(scope).nullable()) { "string takes a value that is never null" } }
     }
     is Expr.Op -> {
@@ -144,7 +158,15 @@ fun Expr.eval(vars: Map<String, JsonElement>): JsonElement = when (this) {
     is Expr.Fn -> when (name) {
         // Split on \n only (CEL-style escapes are out of scope); trim each line, drop blanks (also merges
         // runs of empty lines), cap at 200 so a runaway reply can't blow up a forEach's step budget.
-        "lines" -> JsonArray(arg.eval(vars).jsonPrimitive.content.split("\n").map(String::trim).filter(String::isNotEmpty).take(200).map(::JsonPrimitive))
+        "fits" -> {
+            val items = arg.eval(vars).jsonArray
+            val lo = args[1].eval(vars).jsonPrimitive.content.toDouble().toInt()
+            val hi = args[2].eval(vars).jsonPrimitive.content.toDouble().toInt()
+            JsonPrimitive(items.count { it.jsonPrimitive.content.length in lo..hi }.toDouble())
+        }
+        "lines" -> JsonArray(arg.eval(vars).jsonPrimitive.content.split("\n")
+                .map { it.trim().replace(Regex("^\\s*(\\d+[.、)）]|[-•*·])\\s*"), "").trim() }
+                .filter(String::isNotEmpty).take(200).map(::JsonPrimitive))
         else -> when (val v = arg.eval(vars)) {
             is JsonArray -> JsonPrimitive(v.size)
             else -> if (name == "size") JsonPrimitive(v.jsonPrimitive.content.length) else JsonPrimitive(v.jsonPrimitive.content)

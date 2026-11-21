@@ -52,8 +52,8 @@ class Cadence(
     /** 同一任务内两个动作之间：对数正态，均值落在 [800,6000]ms。 */
     fun nextActionDelayMs(): Long = logNormal(params.actionMeanMs.toDouble(), ACTION_SIGMA)
 
-    /** 评论之间：均值 300ms，抖动 ±30%，不设长停（用户要求比人快）。 */
-    fun nextCommentDelayMs(): Long = (300 * (0.7 + 0.6 * random.nextDouble())).toLong()
+    /** 评论之间：1–3 秒（人刷评论 2 秒以内，抖音对 2 秒级会限流）。 */
+    fun nextCommentDelayMs(): Long = (1_000 + 2_000 * random.nextDouble()).toLong()
 
     /** 跑完一条任务到下一条：用 [CadenceParams.taskMeanMs] 与 [CadenceParams.taskSigma]。 */
     fun nextTaskDelayMs(): Long = logNormal(params.taskMeanMs.toDouble(), params.taskSigma)

@@ -63,6 +63,8 @@ object Builtins {
             "long" to Action(needsTarget = true) { device, _, target -> device.press(target!!, long = true) },
             "type" to Action(needsTarget = true) { device, step, target -> device.type(target!!, step.with.getValue("text").jsonPrimitive.content) },
             "back" to Action(needsTarget = false) { device, _, _ -> device.back() },
+        "wait" to Action(needsTarget = false) { _, _, _ -> true },
+        "assert" to Action(needsTarget = false) { _, _, _ -> true },
             // Reads rows, taps nothing; Runner.runStep calls collect(...) below to build the saved array.
             "collect" to Action(needsTarget = true) { _, _, _ -> true },
             // Registered so validate() accepts the name; Runner.submitProof calls the pack's Proof directly, never through perform.
@@ -239,9 +241,19 @@ object Builtins {
         val box = (spec["allText"] as? JsonObject)?.get("region")?.let(::region)?.let { r ->
             Box((r[0] * frame.width).toInt(), (r[1] * frame.height).toInt(), (r[2] * frame.width).toInt(), (r[3] * frame.height).toInt())
         }
+        // `below`：只取锚点（按 text/desc 找）下方的文字。豆包会把我们自己的提问也画在屏幕上，
+        // 没有这个锚点就会把提问当成回复一起读走。锚点找不到时返回 null，让校验去中止。
+        val below = (spec["allText"] as? JsonObject)?.get("below")?.jsonPrimitive?.content
+        val anchorBottom = below?.let { spec -> spec.split("|").map(String::trim).filter(String::isNotEmpty) }?.let { words ->
+            frame.nodes()
+                .filter { node -> words.any { w -> node.text?.contains(w) == true || node.desc?.contains(w) == true } }
+                .maxOfOrNull { it.bounds.bottom }
+        }
+        if (below != null && anchorBottom == null) return null
         val lines = frame.nodes()
             .mapNotNull { node -> node.text?.trim()?.takeIf { it.length >= 2 }?.let { node.bounds to it } }
             .filter { (bounds, _) -> box == null || (bounds.centerX in box.left..box.right && bounds.centerY in box.top..box.bottom) }
+            .filter { (bounds, _) -> anchorBottom == null || bounds.top >= anchorBottom!! }
             .sortedWith(compareBy({ it.first.top }, { it.first.left }))
         val joined = lines.joinToString("\n") { it.second }
         if (joined.isEmpty()) return null

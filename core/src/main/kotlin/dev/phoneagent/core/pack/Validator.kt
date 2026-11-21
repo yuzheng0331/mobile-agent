@@ -218,7 +218,7 @@ private fun misplaced(step: Step): List<String> = buildList {
     // `save` also reads a screen step's hit node now (T-009): misplaced only outside any `do` step.
     if (step.action == null && step.save != null) add("save")
     // `type` is the one other action with a `with`: its text (`{"text": "..."}`).
-    if (step.action != "http" && step.action != "type" && step.action != "launch" && step.action != "collect" && step.action != "submitProof" && step.with.isNotEmpty()) add("with")
+    if (step.action != "http" && step.action != "type" && step.action != "launch" && step.action != "collect" && step.action != "submitProof" && step.action != "wait" && step.action != "assert" && step.with.isNotEmpty()) add("with")
     if (step.cond == null && step.then != null) add("then")
     if (step.forEach == null) {
         listOf("as" to step.item, "key" to step.key, "max" to step.max, "body" to step.body).filter { it.second != null }.forEach { add(it.first) }

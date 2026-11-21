@@ -143,7 +143,27 @@ class Runner(
                 step.let != null -> null.also { step.let.forEach { (name, text) -> vars = vars + (name to Expr.parse(text).eval(vars)) } }
                 step.cond != null -> if (Expr.parse(step.cond).eval(vars).jsonPrimitive.boolean) block(pack, step.then!!, vars, "$where › ") else null
                 step.forEach != null -> forEach(pack, step, vars, where)
-                step.action == "http" -> {
+                step.action == "wait" -> {
+                // 显式等待：包用它把“评论之间的间隔”和“动作之间的抖动”分开。
+                val start = device.nowMs()
+                val kind = step.with["kind"]?.jsonPrimitive?.content
+                when (kind) {
+                    "comment" -> cadence?.waitComment()
+                    // 等豆包把话说完：固定毫秒，不掺随机，避免抓半截
+                    "reply" -> Thread.sleep(step.with["ms"]?.jsonPrimitive?.content?.toLong() ?: 8000L)
+                    else -> cadence?.waitAction()
+                }
+                val trace = StepTrace(index, "wait", null, null, 0, device.nowMs() - start, 0, 0, 0, Outcome.SUCCESS)
+                traces += trace
+                observer.onStep(trace)
+                null
+            }
+            step.action == "assert" -> {
+                val expr = Expr.parse(step.with.getValue("expr").jsonPrimitive.content)
+                val ok = expr.eval(vars).jsonPrimitive.content.toBoolean()
+                if (ok) null else (step.with["message"]?.jsonPrimitive?.content ?: "校验没通过")
+            }
+            step.action == "http" -> {
                     val (value, failure) = call(pack.site!!, index, step, vars, where)
                     if (value != null && step.save != null) vars = vars + (step.save to value)
                     failure

@@ -122,6 +122,12 @@ class DisplayProbeReceiver : BroadcastReceiver() {
                 }
             }
             "frame" -> Log.i(TAG, service.debugFrameSummary())
+            "launch" -> {
+                val pkg = intent.getStringExtra("pkg") ?: "com.larus.nova"
+                val li = service.packageManager.getLaunchIntentForPackage(pkg)
+                Log.i(TAG, "launch probe pkg=$pkg component=${li?.component} type=${li?.type} action=${li?.action}")
+                Log.i(TAG, "launch probe result=${service.launch(pkg, null)} foreground0=${service.foreground(0)}")
+            }
             else -> Log.i(TAG, "unknown probe: $what")
         }
     }

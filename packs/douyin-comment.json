@@ -10,8 +10,81 @@
   "needs": [],
   "steps": [
     {
+      "do": "launch",
+      "app": "com.ss.android.ugc.aweme",
+      "expect": {
+        "anyText": [
+          "关注"
+        ]
+      },
+      "timeoutMs": 15000,
+      "maxRetry": 2,
+      "ifMissing": "抖音没打开到首页"
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "底部“我”标签",
+        "find": [
+          {
+            "text": "我",
+            "exact": true
+          }
+        ]
+      },
+      "expect": {
+        "anyText": [
+          "切换账号"
+        ]
+      },
+      "timeoutMs": 9000,
+      "maxRetry": 2,
+      "ifMissing": "点「我」之后没等到个人页"
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "切换账号入口",
+        "find": [
+          {
+            "desc": "切换账号"
+          },
+          {
+            "text": "切换账号"
+          }
+        ]
+      },
+      "expect": {
+        "anyText": [
+          "添加或注册"
+        ]
+      },
+      "timeoutMs": 6000,
+      "maxRetry": 2,
+      "ifMissing": "“我”页面找不到切换账号入口"
+    },
+    {
+      "do": "collect",
+      "target": {
+        "intent": "账号面板的账号列表",
+        "find": [
+          {
+            "class": "RecyclerView"
+          }
+        ]
+      },
+      "with": {
+        "exclude": [
+          "添加或注册"
+        ]
+      },
+      "save": "accounts",
+      "timeoutMs": 5000,
+      "ifMissing": "切换账号面板里找不到账号列表"
+    },
+    {
       "let": {
-        "n": "1"
+        "n": "size(accounts)"
       }
     },
     {
@@ -24,12 +97,12 @@
       },
       "timeoutMs": 15000,
       "maxRetry": 2,
-      "ifMissing": "豆包没打开到首页（未安装或未登录会在启动阶段失败）"
+      "ifMissing": "豆包没打开到首页"
     },
     {
       "do": "tap",
       "target": {
-        "intent": "开一个新对话，清掉历史（否则会把上一轮的旧回答当评论发出去）",
+        "intent": "开一个新对话，清掉历史",
         "find": [
           {
             "desc": "新对话"
@@ -102,7 +175,7 @@
     {
       "do": "tap",
       "target": {
-        "intent": "读整段回复：点一下评论区文字块（豆包对文本点击无副作用）",
+        "intent": "读回复块",
         "find": [
           {
             "allText": {
@@ -121,8 +194,8 @@
       },
       "save": "raw",
       "timeoutMs": 20000,
-      "maxRetry": 2,
-      "ifMissing": "豆包没有给出可读的文字回复"
+      "maxRetry": 3,
+      "ifMissing": "没读到豆包的回复块（锚点没同时出现）"
     },
     {
       "let": {
@@ -161,7 +234,7 @@
     {
       "do": "tap",
       "target": {
-        "intent": "先暂停视频：播放中详情页的界面树不完整",
+        "intent": "先暂停视频",
         "find": [
           {
             "at": {
@@ -189,7 +262,7 @@
     {
       "forEach": "take(all, n)",
       "as": "c",
-      "max": 10,
+      "max": 40,
       "body": [
         {
           "do": "tap",
@@ -246,15 +319,15 @@
     {
       "do": "tap",
       "target": {
-        "intent": "关掉评论面板（避免影响下一条）",
+        "intent": "关掉评论面板",
         "find": [
           {
             "desc": "关闭"
           }
         ]
       },
-      "timeoutMs": 2000,
-      "onStuck": "ignore"
+      "onStuck": "ignore",
+      "timeoutMs": 2000
     }
   ]
 }

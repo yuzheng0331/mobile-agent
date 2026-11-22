@@ -78,3 +78,4 @@
 | App 改版后按固定流程修任务包（轨迹定位 → probe → 脱敏夹具与失败测试 → 改包 → 20 次验收），写成本仓库的 Claude Code 技能；`ScreenDef` 从上一步预期的画面开始判定，停下时报出当前画面；轨迹开头记版本快照，失败时提示 App 版本是否经过测试 | 建议（2026-10-28，依据 OneDragon、BetterGI 调研；dsh 调研没有补充） |
 | “聊天区最下面一条消息”用 `lastMessage` 找法（不再用临时的 `listItem: -1`）：系统提示是整行宽，消息气泡比列表窄。锚点叫 `in` 还是 `under` 仍待定 | 用户（2026-10-25，按真机界面树定） |
 | 2026-11-22 | 落地临时改由 Codex 承担，审查改由 DeepSeek 子代理或主控自审 | Claude Code 账号被 suspend，落地通道断了；不能停摆，也不能让同一支既写又审 | 用户 | 是 | `docs/CONDUCTOR.md` §1/§4、`docs/STATE.md` |
+| 2026-11-22 | 落地改用 `codex exec`，模型与思考强度固定在命令行：`-m gpt-6.1-sol -c model_reasoning_effort="ultra"` | DSH 的 `subagent_codex` 稳定报 `product-error`；CLI 实测可用且不影响别处的 codex 配置 | 用户 | 是 | `docs/CONDUCTOR.md` §1、`docs/STATE.md` |

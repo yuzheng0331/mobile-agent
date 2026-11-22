@@ -12,6 +12,17 @@
 
 **2026-11-22 起临时换位**：Claude Code 账号被 suspend，落地改由 Codex 承担；审查改由 DeepSeek 子代理或我自审顶上。Claude Code 恢复后可换回，见 `DECISIONS.md` 同日那条。
 
+**派活方式（2026-11-22 实测）**：DSH 的 `subagent_codex` 通道当前一律报 `product-error`（连“回复 ok”都失败），**能用的是 CLI**：
+
+```powershell
+$env:CODEX_HOME = "$env:USERPROFILE\.codex"
+codex exec --skip-git-repo-check -m gpt-6.1-sol -c model_reasoning_effort="ultra" --sandbox workspace-write "<任务>"
+```
+
+- 模型与思考强度固定在命令行里（`gpt-6.1-sol` / `ultra`），不吃 `~/.codex/config.toml` 的偶然改动。
+- 实测横幅会打印 `reasoning effort: ultra`；它能在 `D:\phone-agent` 里建/改文件（`--sandbox workspace-write`）。
+- 回执仍写 `reports/T-xxx.md`；**不让它碰 `docs/` 和 `specs/`**。
+
 审查结论只作参考，不构成合入依据——合入由我按测试与断言判。
 
 ## 2. 分档

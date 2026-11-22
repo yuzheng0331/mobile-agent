@@ -16,11 +16,24 @@
 
 ```powershell
 $env:CODEX_HOME = "$env:USERPROFILE\.codex"
-codex exec --skip-git-repo-check -m gpt-6.1-sol -c model_reasoning_effort="ultra" --sandbox workspace-write "<任务>"
+codex exec --skip-git-repo-check -m gpt-6.1-sol `
+  -c model_reasoning_effort="<见下表>" `
+  -c service_tier="default" `
+  --sandbox workspace-write "<任务>"
 ```
 
-- 模型与思考强度固定在命令行里（`gpt-6.1-sol` / `ultra`），不吃 `~/.codex/config.toml` 的偶然改动。
-- 实测横幅会打印 `reasoning effort: ultra`；它能在 `D:\phone-agent` 里建/改文件（`--sandbox workspace-write`）。
+**思考强度由我按档决定，不写死**（账号是 Plus，额度有限）：
+
+| 档 | effort | 理由 |
+|---|---|---|
+| T1 微改 | `low` | ≤30 行、单文件，够用 |
+| T2 新能力 | `medium` | 模型的默认档，日常任务平衡点 |
+| T3 结构性 | `high` | 跨模块时再加一档 |
+
+- **`ultra` / `xhigh` / `max` 一律不用**，除非我明确说“这单要最高”。
+- **必须带 `-c service_tier="default"`**：`config.toml` 里写着 `service_tier = "fast"`，那是加速档，费额度。
+- 模型固定 `gpt-6.1-sol`，不吃 `config.toml` 的偶然改动。
+- 实测横幅会打印 `reasoning effort: low|medium|high`；它能在 `D:\phone-agent` 里建/改文件。
 - 回执仍写 `reports/T-xxx.md`；**不让它碰 `docs/` 和 `specs/`**。
 
 审查结论只作参考，不构成合入依据——合入由我按测试与断言判。

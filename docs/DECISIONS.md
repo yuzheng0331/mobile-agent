@@ -79,3 +79,4 @@
 | “聊天区最下面一条消息”用 `lastMessage` 找法（不再用临时的 `listItem: -1`）：系统提示是整行宽，消息气泡比列表窄。锚点叫 `in` 还是 `under` 仍待定 | 用户（2026-10-25，按真机界面树定） |
 | 2026-11-22 | 落地临时改由 Codex 承担，审查改由 DeepSeek 子代理或主控自审 | Claude Code 账号被 suspend，落地通道断了；不能停摆，也不能让同一支既写又审 | 用户 | 是 | `docs/CONDUCTOR.md` §1/§4、`docs/STATE.md` |
 | 2026-11-22 | 落地改用 `codex exec`，模型与思考强度固定在命令行：`-m gpt-6.1-sol -c model_reasoning_effort="ultra"` | DSH 的 `subagent_codex` 稳定报 `product-error`；CLI 实测可用且不影响别处的 codex 配置 | 用户 | 是 | `docs/CONDUCTOR.md` §1、`docs/STATE.md` |
+| 2026-11-22 | 思考强度改由主控按档指定（T1 `low` / T2 `medium` / T3 `high`），并强制 `-c service_tier="default"`；不用 `ultra`/`xhigh`/`max` | 账号是 Plus 额度有限，`fast` 加速档与 `ultra` 都更费；模型不变 | 用户 | 是 | `docs/CONDUCTOR.md` §1、`docs/STATE.md` |

@@ -216,7 +216,7 @@
     },
     {
       "let": {
-        "all": "within(lines(raw), 4, 80)"
+        "all": "humanize(within(lines(raw), 4, 80), 7)"
       }
     },
     {

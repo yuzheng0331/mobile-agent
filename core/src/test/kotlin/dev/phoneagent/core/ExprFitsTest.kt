@@ -55,4 +55,13 @@ class ExprFitsTest {
         val out = Expr.parse("within(all, 2, 6)").eval(vars).jsonArray.map { it.jsonPrimitive.content }
         assertEquals(listOf("刚好五个字"), out)
     }
+
+    @Test
+    fun `humanize is deterministic and keeps the line count`() {
+        val vars = mapOf("all" to JsonArray(listOf("今天这个真的太好看了吧我完全没想到", "想去看").map(::JsonPrimitive)))
+        val a = Expr.parse("humanize(all, 7)").eval(vars).jsonArray.map { it.jsonPrimitive.content }
+        val b = Expr.parse("humanize(all, 7)").eval(vars).jsonArray.map { it.jsonPrimitive.content }
+        assertEquals(a, b)
+        assertEquals(2, a.size)
+    }
 }

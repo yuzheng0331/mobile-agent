@@ -223,6 +223,7 @@ class MainActivity : Activity() {
 
     private fun run(pack: Pack, initial: Map<String, JsonElement> = emptyMap(), platform: String = pack.id) {
         val device = AgentService.instance ?: return run { status.text = "请先开启无障碍服务" }
+        val progress = Progress(PrefsProgressStore(applicationContext))
         val startedAt = android.os.SystemClock.uptimeMillis()
         Log.i(TAG, "RUN start ${pack.id} platform=$platform")
         // The virtual display gets no status bar: make it that much shorter, so apps lay out as on the main display.
@@ -256,7 +257,7 @@ class MainActivity : Activity() {
                             device,
                             Client(config.base, config.domain, UrlConnectionTransport(), config.anonKey),
                             site,
-                            Progress(PrefsProgressStore(app)),
+                            progress,
                             platform,
                             site.current().userId,
                         )

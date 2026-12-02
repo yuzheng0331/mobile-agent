@@ -1,0 +1,375 @@
+{
+  "schemaVersion": 1,
+  "id": "xhs-comment",
+  "version": "0.1.0",
+  "author": "phone-agent",
+  "requires": [
+    "com.xingin.xhs",
+    "com.larus.nova"
+  ],
+  "needs": [],
+  "steps": [
+    {
+      "do": "launch",
+      "app": "com.xingin.xhs",
+      "expect": {
+        "anyText": [
+          "关注"
+        ]
+      },
+      "timeoutMs": 15000,
+      "maxRetry": 2,
+      "ifMissing": "小红书没打开到首页"
+    },
+    {
+      "do": "back",
+      "onStuck": "ignore",
+      "timeoutMs": 2000
+    },
+    {
+      "do": "launch",
+      "app": "com.xingin.xhs",
+      "expect": {
+        "anyText": [
+          "关注"
+        ]
+      },
+      "timeoutMs": 15000,
+      "maxRetry": 2,
+      "ifMissing": "小红书没回到首页"
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "底部“我”标签",
+        "find": [
+          {
+            "text": "我",
+            "exact": true
+          }
+        ]
+      },
+      "expect": {
+        "anyText": [
+          "粉丝"
+        ]
+      },
+      "timeoutMs": 9000,
+      "maxRetry": 2,
+      "ifMissing": "点「我」之后没等到个人页"
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "设置入口",
+        "find": [
+          {
+            "desc": "设置"
+          },
+          {
+            "text": "设置"
+          }
+        ]
+      },
+      "timeoutMs": 5000,
+      "ifMissing": "个人页找不到设置入口"
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "切换账号",
+        "find": [
+          {
+            "desc": "切换账号"
+          },
+          {
+            "text": "切换账号"
+          }
+        ]
+      },
+      "expect": {
+        "anyText": [
+          "添加"
+        ]
+      },
+      "timeoutMs": 6000,
+      "maxRetry": 2,
+      "ifMissing": "设置里找不到切换账号"
+    },
+    {
+      "do": "collect",
+      "target": {
+        "intent": "账号列表",
+        "find": [
+          {
+            "class": "RecyclerView"
+          }
+        ]
+      },
+      "with": {
+        "exclude": [
+          "添加",
+          "注册"
+        ]
+      },
+      "save": "accounts",
+      "timeoutMs": 5000,
+      "ifMissing": "切换账号面板里找不到账号列表"
+    },
+    {
+      "let": {
+        "who": "first(accounts)"
+      }
+    },
+    {
+      "let": {
+        "n": "size(accounts)"
+      }
+    },
+    {
+      "do": "progressGuard",
+      "with": {
+        "platform": "小红书",
+        "account": "{who}",
+        "task": "{task.id}"
+      },
+      "save": "done"
+    },
+    {
+      "do": "launch",
+      "app": "com.larus.nova",
+      "expect": {
+        "anyText": [
+          "豆包"
+        ]
+      },
+      "timeoutMs": 15000,
+      "maxRetry": 2,
+      "ifMissing": "豆包没打开到首页"
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "开一个新对话，清掉历史",
+        "find": [
+          {
+            "desc": "新对话"
+          },
+          {
+            "text": "新对话"
+          },
+          {
+            "desc": "新建对话"
+          },
+          {
+            "text": "新建对话"
+          }
+        ]
+      },
+      "timeoutMs": 4000,
+      "ifMissing": "豆包里找不到“新对话”入口（历史没清，已中止）"
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "豆包的输入框",
+        "find": [
+          {
+            "class": "EditText"
+          }
+        ]
+      },
+      "timeoutMs": 5000,
+      "ifMissing": "豆包首页找不到输入框"
+    },
+    {
+      "do": "type",
+      "target": {
+        "intent": "豆包的输入框",
+        "find": [
+          {
+            "class": "EditText"
+          }
+        ]
+      },
+      "with": {
+        "text": "根据下面这条小红书笔记口令写 {n} 条真实用户评论，每行一条。\n\n写法要求：\n口语化，像手机上手打出来的，不要书面语、不要排比、不要\"总的来说\"\"整体而言\"这类词。\n长度长短不一，别每条都一个长度。\n允许省略主语、允许半截句（比如\"想去看\"\"有点心动\"），不要每条都完整。\n有一半的句子结尾不带标点。\n少量语气词：啊、呀、吧、呢、嘛、诶，自然出现，不要每句都有。\n不要 emoji、不要编号、不要引号、不要重复句式。\n口令：{task.linkUrl}"
+      },
+      "timeoutMs": 5000
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "发送给豆包",
+        "find": [
+          {
+            "desc": "发送"
+          },
+          {
+            "text": "发送"
+          }
+        ]
+      },
+      "timeoutMs": 5000,
+      "ifMissing": "豆包的发送按钮没出现"
+    },
+    {
+      "do": "wait",
+      "with": {
+        "kind": "reply",
+        "ms": "2000"
+      }
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "读回复块",
+        "find": [
+          {
+            "allText": {
+              "region": [
+                0,
+                0.12,
+                1,
+                0.9
+              ],
+              "after": "根据下面这条抖音口令写",
+              "before": "重新生成",
+              "skip": "搜索|篇资料|展开全部|AI 生成"
+            }
+          }
+        ]
+      },
+      "save": "raw",
+      "timeoutMs": 20000,
+      "maxRetry": 3,
+      "ifMissing": "没读到豆包的回复块（锚点没同时出现）"
+    },
+    {
+      "let": {
+        "all": "humanize(within(lines(raw), 4, 80), 7)"
+      }
+    },
+    {
+      "do": "assert",
+      "with": {
+        "expr": "size(all) >= 1",
+        "message": "豆包没给出任何可用评论"
+      }
+    },
+    {
+      "do": "launch",
+      "app": "com.xingin.xhs",
+      "with": {
+        "url": "{task.url}"
+      },
+      "expect": {
+        "anyText": [
+          "关注"
+        ]
+      },
+      "timeoutMs": 15000,
+      "maxRetry": 2,
+      "ifMissing": "小红书没打开到笔记页"
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "打开评论面板",
+        "find": [
+          {
+            "desc": "评论"
+          }
+        ]
+      },
+      "timeoutMs": 4000,
+      "ifMissing": "笔记页找不到评论入口"
+    },
+    {
+      "forEach": "take(all, n)",
+      "as": "c",
+      "max": 40,
+      "body": [
+        {
+          "do": "tap",
+          "target": {
+            "intent": "评论输入框",
+            "find": [
+              {
+                "class": "EditText"
+              }
+            ]
+          },
+          "timeoutMs": 4000,
+          "ifMissing": "评论面板里找不到输入框"
+        },
+        {
+          "do": "type",
+          "target": {
+            "intent": "评论输入框",
+            "find": [
+              {
+                "class": "EditText"
+              }
+            ]
+          },
+          "with": {
+            "text": "{c}"
+          },
+          "timeoutMs": 5000
+        },
+        {
+          "do": "tap",
+          "target": {
+            "intent": "发送评论",
+            "find": [
+              {
+                "desc": "发送"
+              },
+              {
+                "text": "发送"
+              }
+            ]
+          },
+          "timeoutMs": 4000,
+          "ifMissing": "评论输入后没有出现发送按钮"
+        },
+        {
+          "do": "verifyText",
+          "with": {
+            "text": "{c}",
+            "message": "评论没有出现在列表里（可能被限流）"
+          },
+          "timeoutMs": 8000
+        },
+        {
+          "do": "wait",
+          "with": {
+            "kind": "comment"
+          }
+        }
+      ]
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "关掉评论面板",
+        "find": [
+          {
+            "desc": "关闭"
+          }
+        ]
+      },
+      "onStuck": "ignore",
+      "timeoutMs": 2000
+    },
+    {
+      "do": "progressDone",
+      "with": {
+        "platform": "小红书",
+        "account": "{who}",
+        "task": "{task.id}"
+      }
+    }
+  ]
+}

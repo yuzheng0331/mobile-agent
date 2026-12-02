@@ -101,203 +101,77 @@
     },
     {
       "let": {
-        "n": "size(accounts)"
+        "who": "first(accounts)"
       }
     },
     {
-      "do": "launch",
-      "app": "com.larus.nova",
-      "expect": {
-        "anyText": [
-          "豆包"
-        ]
+      "do": "progressGuard",
+      "with": {
+        "platform": "抖音",
+        "account": "{who}",
+        "task": "{task.id}"
       },
-      "timeoutMs": 15000,
-      "maxRetry": 2,
-      "ifMissing": "豆包没打开到首页"
+      "save": "done"
     },
     {
-      "do": "tap",
-      "target": {
-        "intent": "开一个新对话，清掉历史",
-        "find": [
-          {
-            "desc": "新对话"
+      "when": "!done",
+      "then": [
+        {
+          "let": {
+            "n": "size(accounts)"
+          }
+        },
+        {
+          "do": "launch",
+          "app": "com.larus.nova",
+          "expect": {
+            "anyText": [
+              "豆包"
+            ]
           },
-          {
-            "text": "新对话"
-          },
-          {
-            "desc": "新建对话"
-          },
-          {
-            "text": "新建对话"
-          }
-        ]
-      },
-      "timeoutMs": 4000,
-      "ifMissing": "豆包里找不到“新对话”入口（历史没清，已中止）"
-    },
-    {
-      "do": "tap",
-      "target": {
-        "intent": "豆包的输入框",
-        "find": [
-          {
-            "class": "EditText"
-          }
-        ]
-      },
-      "timeoutMs": 5000,
-      "ifMissing": "豆包首页找不到输入框"
-    },
-    {
-      "do": "type",
-      "target": {
-        "intent": "豆包的输入框",
-        "find": [
-          {
-            "class": "EditText"
-          }
-        ]
-      },
-      "with": {
-        "text": "根据下面这条抖音口令写 {n} 条真实用户评论，每行一条。\n\n写法要求：\n口语化，像手机上手打出来的，不要书面语、不要排比、不要\"总的来说\"\"整体而言\"这类词。\n长度长短不一，别每条都一个长度。\n允许省略主语、允许半截句（比如\"想去看\"\"有点心动\"），不要每条都完整。\n有一半的句子结尾不带标点。\n少量语气词：啊、呀、吧、呢、嘛、诶，自然出现，不要每句都有。\n不要 emoji、不要编号、不要引号、不要重复句式。\n口令：{task.linkUrl}"
-      },
-      "timeoutMs": 5000
-    },
-    {
-      "do": "tap",
-      "target": {
-        "intent": "发送给豆包",
-        "find": [
-          {
-            "desc": "发送"
-          },
-          {
-            "text": "发送"
-          }
-        ]
-      },
-      "timeoutMs": 5000,
-      "ifMissing": "豆包的发送按钮没出现"
-    },
-    {
-      "do": "wait",
-      "with": {
-        "kind": "reply",
-        "ms": "2000"
-      }
-    },
-    {
-      "do": "tap",
-      "target": {
-        "intent": "读回复块",
-        "find": [
-          {
-            "allText": {
-              "region": [
-                0,
-                0.12,
-                1,
-                0.9
-              ],
-              "after": "根据下面这条抖音口令写",
-              "before": "重新生成",
-              "skip": "搜索|篇资料|展开全部|AI 生成"
-            }
-          }
-        ]
-      },
-      "save": "raw",
-      "timeoutMs": 20000,
-      "maxRetry": 3,
-      "ifMissing": "没读到豆包的回复块（锚点没同时出现）"
-    },
-    {
-      "let": {
-        "all": "humanize(within(lines(raw), 4, 80), 7)"
-      }
-    },
-    {
-      "do": "assert",
-      "with": {
-        "expr": "size(all) >= 1",
-        "message": "豆包没给出任何可用评论"
-      }
-    },
-    {
-      "do": "assert",
-      "with": {
-        "expr": "size(all) >= 1",
-        "message": "没有一条合格长度的评论"
-      }
-    },
-    {
-      "do": "launch",
-      "app": "com.ss.android.ugc.aweme",
-      "with": {
-        "url": "{task.url}"
-      },
-      "expect": {
-        "anyText": [
-          "关注"
-        ]
-      },
-      "timeoutMs": 15000,
-      "maxRetry": 2,
-      "ifMissing": "抖音没打开到详情页"
-    },
-    {
-      "do": "tap",
-      "target": {
-        "intent": "先暂停视频",
-        "find": [
-          {
-            "at": {
-              "left": 180,
-              "top": 367
-            }
-          }
-        ]
-      },
-      "timeoutMs": 800
-    },
-    {
-      "do": "tap",
-      "target": {
-        "intent": "打开评论面板",
-        "find": [
-          {
-            "desc": "评论"
-          }
-        ]
-      },
-      "timeoutMs": 3000,
-      "ifMissing": "详情页找不到评论入口"
-    },
-    {
-      "forEach": "take(all, n)",
-      "as": "c",
-      "max": 40,
-      "body": [
+          "timeoutMs": 15000,
+          "maxRetry": 2,
+          "ifMissing": "豆包没打开到首页"
+        },
         {
           "do": "tap",
           "target": {
-            "intent": "评论输入框",
+            "intent": "开一个新对话，清掉历史",
+            "find": [
+              {
+                "desc": "新对话"
+              },
+              {
+                "text": "新对话"
+              },
+              {
+                "desc": "新建对话"
+              },
+              {
+                "text": "新建对话"
+              }
+            ]
+          },
+          "timeoutMs": 4000,
+          "ifMissing": "豆包里找不到“新对话”入口（历史没清，已中止）"
+        },
+        {
+          "do": "tap",
+          "target": {
+            "intent": "豆包的输入框",
             "find": [
               {
                 "class": "EditText"
               }
             ]
           },
-          "timeoutMs": 3000,
-          "ifMissing": "评论面板里找不到输入框"
+          "timeoutMs": 5000,
+          "ifMissing": "豆包首页找不到输入框"
         },
         {
           "do": "type",
           "target": {
-            "intent": "评论输入框",
+            "intent": "豆包的输入框",
             "find": [
               {
                 "class": "EditText"
@@ -305,14 +179,14 @@
             ]
           },
           "with": {
-            "text": "{c}"
+            "text": "根据下面这条抖音口令写 {n} 条真实用户评论，每行一条。\n\n写法要求：\n口语化，像手机上手打出来的，不要书面语、不要排比、不要\"总的来说\"\"整体而言\"这类词。\n长度长短不一，别每条都一个长度。\n允许省略主语、允许半截句（比如\"想去看\"\"有点心动\"），不要每条都完整。\n有一半的句子结尾不带标点。\n少量语气词：啊、呀、吧、呢、嘛、诶，自然出现，不要每句都有。\n不要 emoji、不要编号、不要引号、不要重复句式。\n口令：{task.linkUrl}"
           },
           "timeoutMs": 5000
         },
         {
           "do": "tap",
           "target": {
-            "intent": "发送评论",
+            "intent": "发送给豆包",
             "find": [
               {
                 "desc": "发送"
@@ -322,21 +196,179 @@
               }
             ]
           },
-          "timeoutMs": 3000,
-          "ifMissing": "评论输入后没有出现发送按钮"
-        },
-        {
-          "do": "verifyText",
-          "with": {
-            "text": "{c}",
-            "message": "评论没有出现在列表里（可能被抖音限流）"
-          },
-          "timeoutMs": 8000
+          "timeoutMs": 5000,
+          "ifMissing": "豆包的发送按钮没出现"
         },
         {
           "do": "wait",
           "with": {
-            "kind": "comment"
+            "kind": "reply",
+            "ms": "2000"
+          }
+        },
+        {
+          "do": "tap",
+          "target": {
+            "intent": "读回复块",
+            "find": [
+              {
+                "allText": {
+                  "region": [
+                    0,
+                    0.12,
+                    1,
+                    0.9
+                  ],
+                  "after": "根据下面这条抖音口令写",
+                  "before": "重新生成",
+                  "skip": "搜索|篇资料|展开全部|AI 生成"
+                }
+              }
+            ]
+          },
+          "save": "raw",
+          "timeoutMs": 20000,
+          "maxRetry": 3,
+          "ifMissing": "没读到豆包的回复块（锚点没同时出现）"
+        },
+        {
+          "let": {
+            "all": "humanize(within(lines(raw), 4, 80), 7)"
+          }
+        },
+        {
+          "do": "assert",
+          "with": {
+            "expr": "size(all) >= 1",
+            "message": "豆包没给出任何可用评论"
+          }
+        },
+        {
+          "do": "launch",
+          "app": "com.ss.android.ugc.aweme",
+          "with": {
+            "url": "{task.url}"
+          },
+          "expect": {
+            "anyText": [
+              "关注"
+            ]
+          },
+          "timeoutMs": 15000,
+          "maxRetry": 2,
+          "ifMissing": "抖音没打开到详情页"
+        },
+        {
+          "do": "tap",
+          "target": {
+            "intent": "先暂停视频",
+            "find": [
+              {
+                "at": {
+                  "left": 180,
+                  "top": 367
+                }
+              }
+            ]
+          },
+          "timeoutMs": 800
+        },
+        {
+          "do": "tap",
+          "target": {
+            "intent": "打开评论面板",
+            "find": [
+              {
+                "desc": "评论"
+              }
+            ]
+          },
+          "timeoutMs": 3000,
+          "ifMissing": "详情页找不到评论入口"
+        },
+        {
+          "forEach": "take(all, n)",
+          "as": "c",
+          "max": 40,
+          "body": [
+            {
+              "do": "tap",
+              "target": {
+                "intent": "评论输入框",
+                "find": [
+                  {
+                    "class": "EditText"
+                  }
+                ]
+              },
+              "timeoutMs": 3000,
+              "ifMissing": "评论面板里找不到输入框"
+            },
+            {
+              "do": "type",
+              "target": {
+                "intent": "评论输入框",
+                "find": [
+                  {
+                    "class": "EditText"
+                  }
+                ]
+              },
+              "with": {
+                "text": "{c}"
+              },
+              "timeoutMs": 5000
+            },
+            {
+              "do": "tap",
+              "target": {
+                "intent": "发送评论",
+                "find": [
+                  {
+                    "desc": "发送"
+                  },
+                  {
+                    "text": "发送"
+                  }
+                ]
+              },
+              "timeoutMs": 3000,
+              "ifMissing": "评论输入后没有出现发送按钮"
+            },
+            {
+              "do": "verifyText",
+              "with": {
+                "text": "{c}",
+                "message": "评论没有出现在列表里（可能被抖音限流）"
+              },
+              "timeoutMs": 8000
+            },
+            {
+              "do": "wait",
+              "with": {
+                "kind": "comment"
+              }
+            }
+          ]
+        },
+        {
+          "do": "progressDone",
+          "with": {
+            "platform": "抖音",
+            "account": "{who}",
+            "task": "{task.id}"
+          }
+        }
+      ]
+    },
+    {
+      "when": "done",
+      "then": [
+        {
+          "do": "assert",
+          "with": {
+            "expr": "false",
+            "message": "这个号这条任务已经做过（进度表挡住，没有重复评论）"
           }
         }
       ]

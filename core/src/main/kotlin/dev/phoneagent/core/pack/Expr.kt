@@ -72,6 +72,7 @@ private class Parser(private val text: String) {
         "true", "false" -> Expr.Lit(JsonPrimitive(token == "true"))
         "null" -> Expr.Lit(JsonNull)
         "size", "string", "lines" -> { expect("("); Expr.Fn(token as String, or()).also { expect(")") } }
+        "first" -> { expect("("); Expr.Fn("first", or()).also { expect(")") } }
         "humanize" -> {
             expect("(")
             val list = or(); expect(",")
@@ -125,6 +126,7 @@ fun Expr.type(scope: Map<String, Type>): Type = when (this) {
     is Expr.Fn -> when (name) {
         "size" -> NUMBER.also { require(arg.type(scope).let { it is Type.ListOf || it.isScalar("string") }) { "size takes a string or a list" } }
         "lines" -> Type.ListOf(STRING).also { require(arg.type(scope).isScalar("string")) { "lines takes a string that is never null" } }
+        "first" -> STRING.also { require(arg.type(scope) is Type.ListOf) { "first takes a list" } }
         "humanize" -> Type.ListOf(STRING).also {
             require(arg.type(scope) is Type.ListOf) { "humanize takes a list" }
             need(args[1], scope, "number")
@@ -192,6 +194,10 @@ fun Expr.eval(vars: Map<String, JsonElement>): JsonElement = when (this) {
     is Expr.Fn -> when (name) {
         // Split on \n only (CEL-style escapes are out of scope); trim each line, drop blanks (also merges
         // runs of empty lines), cap at 200 so a runaway reply can't blow up a forEach's step budget.
+        "first" -> {
+            val items = arg.eval(vars).jsonArray
+            JsonPrimitive(items.firstOrNull()?.jsonPrimitive?.content ?: "")
+        }
         "humanize" -> {
             val seed = args[1].eval(vars).jsonPrimitive.content.toDouble().toLong()
             val lines = arg.eval(vars).jsonArray.map { it.jsonPrimitive.content }

@@ -4,6 +4,8 @@ import dev.phoneagent.core.ext.Builtins
 import dev.phoneagent.core.ext.Registry
 import dev.phoneagent.core.pack.Expr
 import dev.phoneagent.core.pack.Pack
+import dev.phoneagent.core.progress.Progress
+import dev.phoneagent.core.progress.ProgressKey
 import dev.phoneagent.core.pack.Site
 import dev.phoneagent.core.pack.Step
 import dev.phoneagent.core.pack.eval
@@ -84,6 +86,8 @@ class Runner(
     private val initial: Map<String, JsonElement> = emptyMap(),
     /** Waits before an action step (T-021), so the run doesn't tap at machine speed. Null: no wait, current behaviour. */
     private val cadence: Cadence? = null,
+    /** 任务级进度（T-019）：`progressGuard` / `progressDone` 用它查重与记账。Null：两个动作都当“没做过”。 */
+    private val progress: Progress? = null,
 ) {
     /**
      * The frame the last expectation held on. Nothing has acted since, so the next step's first
@@ -171,6 +175,17 @@ class Runner(
                 observer.onStep(trace)
                 if (seen) null else (step.with["message"]?.jsonPrimitive?.content ?: "界面上没有出现这段文字")
             }
+            step.action == "progressGuard" -> {
+                // 查重：这条 (平台, 账号, 任务) 已经做过吗？结果写进 step.save，包用 `when: "!done"` 决定要不要做。
+                val key = progressKey(step, vars)
+                if (step.save != null && key != null) vars = vars + (step.save to JsonPrimitive(progress?.isDone(key) == true))
+                null
+            }
+            step.action == "progressDone" -> {
+                val key = progressKey(step, vars)
+                if (key != null) try { progress?.mark(key, "uploaded") } catch (e: Exception) { /* 存不进去不该毁掉这一轮 */ }
+                null
+            }
             step.action == "assert" -> {
                 val expr = Expr.parse(step.with.getValue("expr").jsonPrimitive.content)
                 val ok = expr.eval(vars).jsonPrimitive.content.toBoolean()
@@ -202,6 +217,15 @@ class Runner(
      * A failure the pack says it can live with. `ignore` is for "already done" (a toggle that must
      * not be re-run): nothing is reported. `skip` is for a real miss the user should hear about.
      */
+    /** 从 `with` 里填出 (平台, 账号, 任务)；缺一项就返回 null，调用方当作“无可查”。 */
+    private fun progressKey(step: Step, vars: Map<String, JsonElement>): ProgressKey? {
+        val platform = step.with["platform"]?.let { fill(it, vars).jsonPrimitive.content } ?: return null
+        val account = step.with["account"]?.let { fill(it, vars).jsonPrimitive.content } ?: return null
+        val task = step.with["task"]?.let { fill(it, vars).jsonPrimitive.content } ?: return null
+        if (platform.isBlank() || account.isBlank() || task.isBlank()) return null
+        return ProgressKey(platform, account, task)
+    }
+
     private fun skip(step: Step, failure: String) = when (step.onStuck) {
         "ignore" -> true
         "skip" -> true.also { skipped += failure }

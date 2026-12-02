@@ -177,7 +177,13 @@ private class Checker(val pack: Pack, val registry: Registry, val problems: Muta
                     .onFailure { problems += "$at: bad argument for $name: ${it.message}" }
             }
         }
-        return step.save?.let { bind(scope, it, if (step.action == "collect") Type.ListOf(STRING) else STRING, at) } ?: scope
+        val saved = when (step.action) {
+            "collect" -> Type.ListOf(STRING)
+            // progressGuard 的 save 是“做过吗”，布尔，包用它做 `when: "!done"`。
+            "progressGuard" -> BOOL
+            else -> STRING
+        }
+        return step.save?.let { bind(scope, it, saved, at) } ?: scope
     }
 
     /** Variables are assigned once: a name already in scope is refused. */
@@ -218,7 +224,7 @@ private fun misplaced(step: Step): List<String> = buildList {
     // `save` also reads a screen step's hit node now (T-009): misplaced only outside any `do` step.
     if (step.action == null && step.save != null) add("save")
     // `type` is the one other action with a `with`: its text (`{"text": "..."}`).
-    if (step.action != "http" && step.action != "type" && step.action != "launch" && step.action != "collect" && step.action != "submitProof" && step.action != "wait" && step.action != "assert" && step.action != "verifyText" && step.with.isNotEmpty()) add("with")
+    if (step.action != "http" && step.action != "type" && step.action != "launch" && step.action != "collect" && step.action != "submitProof" && step.action != "wait" && step.action != "assert" && step.action != "verifyText" && step.action != "progressGuard" && step.action != "progressDone" && step.with.isNotEmpty()) add("with")
     if (step.cond == null && step.then != null) add("then")
     if (step.forEach == null) {
         listOf("as" to step.item, "key" to step.key, "max" to step.max, "body" to step.body).filter { it.second != null }.forEach { add(it.first) }

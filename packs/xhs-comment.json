@@ -61,60 +61,48 @@
     {
       "do": "tap",
       "target": {
-        "intent": "设置入口",
+        "intent": "账号名称右边的小箭头（resource-id: changeAccountLayout）",
         "find": [
           {
-            "desc": "设置"
-          },
-          {
-            "text": "设置"
-          }
-        ]
-      },
-      "timeoutMs": 5000,
-      "ifMissing": "个人页找不到设置入口"
-    },
-    {
-      "do": "tap",
-      "target": {
-        "intent": "切换账号",
-        "find": [
-          {
-            "desc": "切换账号"
-          },
-          {
-            "text": "切换账号"
+            "id": "changeAccountLayout"
           }
         ]
       },
       "expect": {
         "anyText": [
-          "添加"
+          "如需更换"
         ]
       },
       "timeoutMs": 6000,
       "maxRetry": 2,
-      "ifMissing": "设置里找不到切换账号"
+      "ifMissing": "点箭头之后没出现账号面板"
     },
     {
-      "do": "collect",
+      "do": "tap",
       "target": {
-        "intent": "账号列表",
+        "intent": "读账号面板：只取名字，跳过“小红书号 …”与底部提示",
         "find": [
           {
-            "class": "RecyclerView"
+            "allText": {
+              "region": [
+                0,
+                0.6,
+                1,
+                0.95
+              ],
+              "skip": "小红书号|如需更换"
+            }
           }
         ]
       },
-      "with": {
-        "exclude": [
-          "添加",
-          "注册"
-        ]
-      },
-      "save": "accounts",
-      "timeoutMs": 5000,
-      "ifMissing": "切换账号面板里找不到账号列表"
+      "save": "accRaw",
+      "timeoutMs": 6000,
+      "ifMissing": "账号面板里没读到账号名"
+    },
+    {
+      "let": {
+        "accounts": "lines(accRaw)"
+      }
     },
     {
       "let": {
@@ -233,7 +221,7 @@
                 1,
                 0.9
               ],
-              "after": "根据下面这条抖音口令写",
+              "after": "根据下面这条小红书笔记口令写",
               "before": "重新生成",
               "skip": "搜索|篇资料|展开全部|AI 生成"
             }
@@ -278,7 +266,7 @@
         "intent": "打开评论面板",
         "find": [
           {
-            "desc": "评论"
+            "text": "评论"
           }
         ]
       },

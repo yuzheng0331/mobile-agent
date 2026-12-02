@@ -264,7 +264,10 @@ object Builtins {
         val skip = words("skip").orEmpty()
         val lines = frame.nodes()
             .filter { node -> skip.none { w -> node.text?.contains(w) == true } }
-            .mapNotNull { node -> node.text?.trim()?.takeIf { it.length >= 2 }?.let { node.bounds to it } }
+            // 计数徽标是纯数字（如 "50"）：只丢这类，不再按长度丢——像「凤」这种一字账号名是真名字。
+            .mapNotNull { node ->
+                node.text?.trim()?.takeIf { it.isNotEmpty() && !it.all(Char::isDigit) }?.let { node.bounds to it }
+            }
             .filter { (bounds, _) -> box == null || (bounds.centerX in box.left..box.right && bounds.centerY in box.top..box.bottom) }
             .filter { (bounds, _) -> afterBottom == null || bounds.top >= afterBottom!! }
             .filter { (bounds, _) -> beforeTop == null || bounds.bottom <= beforeTop!! }

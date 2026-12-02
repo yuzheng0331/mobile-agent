@@ -24,21 +24,6 @@
       "ifMissing": "抖音没打开到详情页（可能还在冷启动，或没被允许切到前台）"
     },
     {
-      "do": "tap",
-      "target": {
-        "intent": "先暂停视频：播放中详情页的界面树不完整",
-        "find": [
-          {
-            "at": {
-              "left": 180,
-              "top": 367
-            }
-          }
-        ]
-      },
-      "timeoutMs": 800
-    },
-    {
       "when": "task.actions.like",
       "then": [
         {

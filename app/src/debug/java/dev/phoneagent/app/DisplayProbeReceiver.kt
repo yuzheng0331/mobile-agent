@@ -122,6 +122,12 @@ class DisplayProbeReceiver : BroadcastReceiver() {
                 }
             }
             "frame" -> Log.i(TAG, service.debugFrameSummary())
+            "alltext" -> {
+                val frame = service.capture()
+                val spec = intent.getStringExtra("spec") ?: """{"allText":{"region":[0,0.60,1,0.95],"skip":"小红书号|如需更换"}}"""
+                val hit = dev.phoneagent.core.ext.Builtins.registry.find(frame, kotlinx.serialization.json.Json.parseToJsonElement(spec) as kotlinx.serialization.json.JsonObject)
+                Log.i(TAG, "allText hit=${hit?.node?.text?.replace("\n", " / ")}")
+            }
             "launch" -> {
                 val pkg = intent.getStringExtra("pkg") ?: "com.larus.nova"
                 val li = service.packageManager.getLaunchIntentForPackage(pkg)

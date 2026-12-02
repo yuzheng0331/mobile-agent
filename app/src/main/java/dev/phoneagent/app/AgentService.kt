@@ -279,8 +279,13 @@ class AgentService : AccessibilityService(), Device {
         if (options == null) startActivity(intent) else startActivity(intent, options)
         true
     } catch (e: ActivityNotFoundException) {
+        android.util.Log.w("PhoneAgent", "launch: no activity for $intent", e)
         false
     } catch (e: SecurityException) {
+        android.util.Log.w("PhoneAgent", "launch: refused $intent", e)
+        false
+    } catch (e: Exception) {
+        android.util.Log.w("PhoneAgent", "launch: failed $intent", e)
         false
     }
 
@@ -288,6 +293,7 @@ class AgentService : AccessibilityService(), Device {
         val intent = if (url != null) Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(packageName)
             else packageManager.getLaunchIntentForPackage(packageName) ?: return false
         val display = display
+        android.util.Log.i("PhoneAgent", "launch pkg=$packageName url=$url display=$display fg0=${foreground(0)}")
         // An app is on one display at a time: starting it here would pull it from under the user (MainActivity says why).
         if (display != 0 && foreground(0) == packageName) return false
         if (display == 0) {

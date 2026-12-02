@@ -261,21 +261,6 @@
         {
           "do": "tap",
           "target": {
-            "intent": "先暂停视频",
-            "find": [
-              {
-                "at": {
-                  "left": 180,
-                  "top": 367
-                }
-              }
-            ]
-          },
-          "timeoutMs": 800
-        },
-        {
-          "do": "tap",
-          "target": {
             "intent": "打开评论面板",
             "find": [
               {

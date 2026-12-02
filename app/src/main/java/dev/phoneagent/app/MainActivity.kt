@@ -91,6 +91,10 @@ class MainActivity : Activity() {
                 text = "跑一条评论任务"
                 setOnClickListener { runSiteTask("douyin-comment") }
             })
+            addView(Button(context).apply {
+                text = "跑一条小红书评论任务"
+                setOnClickListener { runSiteTask("xhs-comment") }
+            })
             addView(service)
             addView(inBackground)
         addView(CheckBox(context).apply {
@@ -204,8 +208,9 @@ class MainActivity : Activity() {
             var fetched = client.tasks(site.current())
             if (fetched.isFailure && site.refreshNow()) fetched = client.tasks(site.current())
             // Only tasks this pack can actually run: 抖音 + 有可用链接。微信 image 类没有 url，硬跑会崩。
+            val wantPlatform = if (packId.startsWith("xhs")) "小红书" else "抖音"
             val task = fetched.getOrNull()?.firstOrNull {
-                it.status == "active" && it.platform == "抖音" && !it.linkUrl.isNullOrBlank()
+                it.status == "active" && it.platform == wantPlatform && !it.linkUrl.isNullOrBlank()
             }
             val pack = task?.let {
                 runCatching { Packs.parse(assets.open("$packId.json").bufferedReader().readText()) }.getOrNull()

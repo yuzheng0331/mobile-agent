@@ -21,7 +21,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 private const val MAX_BACKS = 10
-private const val LAUNCH_CHECK_MS = 1_500L
+private const val LAUNCH_CHECK_MS = 5_000L   // 豆包这类冷启动要 3–4 秒；1.5 秒就按返回会把 App 按回去
 private const val USER_WAIT_MS = 20_000L
 
 /** Action steps a [Cadence] waits before (T-021); `launch` and non-action steps are excluded. */

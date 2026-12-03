@@ -147,22 +147,59 @@
             {
               "do": "tap",
               "target": {
-                "intent": "关注",
+                "intent": "作者头像 → 作者主页（读关注状态）",
                 "find": [
                   {
-                    "desc": "关注",
+                    "id": "user_avatar"
+                  }
+                ]
+              },
+              "expect": {
+                "anyText": [
+                  "作品"
+                ]
+              },
+              "timeoutMs": 8000,
+              "maxRetry": 2,
+              "ifMissing": "点作者头像没进作者主页"
+            },
+            {
+              "do": "tap",
+              "target": {
+                "intent": "关注（已是已关注时被 unless 过滤，不会再点）",
+                "find": [
+                  {
+                    "text": "关注",
                     "unless": "已关注"
                   },
                   {
-                    "text": "关注",
-                    "exact": true,
+                    "desc": "关注",
                     "unless": "已关注"
                   }
                 ]
               },
               "onStuck": "ignore",
-              "timeoutMs": 4000,
-              "intent": "关注（视频页即可，不用进作者主页；树里没有已关注状态，靠进度表去重）"
+              "timeoutMs": 4000
+            },
+            {
+              "do": "back",
+              "onStuck": "ignore",
+              "timeoutMs": 2000
+            },
+            {
+              "do": "launch",
+              "app": "com.ss.android.ugc.aweme",
+              "with": {
+                "url": "{task.url}"
+              },
+              "expect": {
+                "anyText": [
+                  "关注"
+                ]
+              },
+              "timeoutMs": 15000,
+              "maxRetry": 2,
+              "ifMissing": "没回到视频页"
             }
           ]
         },
@@ -391,22 +428,59 @@
                 {
                   "do": "tap",
                   "target": {
-                    "intent": "关注",
+                    "intent": "作者头像 → 作者主页（读关注状态）",
                     "find": [
                       {
-                        "desc": "关注",
+                        "id": "user_avatar"
+                      }
+                    ]
+                  },
+                  "expect": {
+                    "anyText": [
+                      "作品"
+                    ]
+                  },
+                  "timeoutMs": 8000,
+                  "maxRetry": 2,
+                  "ifMissing": "点作者头像没进作者主页"
+                },
+                {
+                  "do": "tap",
+                  "target": {
+                    "intent": "关注（已是已关注时被 unless 过滤，不会再点）",
+                    "find": [
+                      {
+                        "text": "关注",
                         "unless": "已关注"
                       },
                       {
-                        "text": "关注",
-                        "exact": true,
+                        "desc": "关注",
                         "unless": "已关注"
                       }
                     ]
                   },
                   "onStuck": "ignore",
-                  "timeoutMs": 4000,
-                  "intent": "关注（视频页即可，不用进作者主页；树里没有已关注状态，靠进度表去重）"
+                  "timeoutMs": 4000
+                },
+                {
+                  "do": "back",
+                  "onStuck": "ignore",
+                  "timeoutMs": 2000
+                },
+                {
+                  "do": "launch",
+                  "app": "com.ss.android.ugc.aweme",
+                  "with": {
+                    "url": "{task.url}"
+                  },
+                  "expect": {
+                    "anyText": [
+                      "关注"
+                    ]
+                  },
+                  "timeoutMs": 15000,
+                  "maxRetry": 2,
+                  "ifMissing": "没回到视频页"
                 }
               ]
             },

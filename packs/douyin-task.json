@@ -150,16 +150,19 @@
                 "intent": "关注",
                 "find": [
                   {
-                    "desc": "关注"
+                    "desc": "关注",
+                    "unless": "已关注"
                   },
                   {
                     "text": "关注",
-                    "exact": true
+                    "exact": true,
+                    "unless": "已关注"
                   }
                 ]
               },
               "onStuck": "ignore",
-              "timeoutMs": 4000
+              "timeoutMs": 4000,
+              "intent": "关注（视频页即可，不用进作者主页；树里没有已关注状态，靠进度表去重）"
             }
           ]
         },
@@ -391,16 +394,19 @@
                     "intent": "关注",
                     "find": [
                       {
-                        "desc": "关注"
+                        "desc": "关注",
+                        "unless": "已关注"
                       },
                       {
                         "text": "关注",
-                        "exact": true
+                        "exact": true,
+                        "unless": "已关注"
                       }
                     ]
                   },
                   "onStuck": "ignore",
-                  "timeoutMs": 4000
+                  "timeoutMs": 4000,
+                  "intent": "关注（视频页即可，不用进作者主页；树里没有已关注状态，靠进度表去重）"
                 }
               ]
             },

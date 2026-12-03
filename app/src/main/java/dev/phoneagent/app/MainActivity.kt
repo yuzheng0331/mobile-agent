@@ -223,6 +223,20 @@ class MainActivity : Activity() {
     }
 
     /** 从网站取第一条 active 任务，按任务卡拼变量，跑 `douyin-task` 包(T-018)。 */
+
+    /**
+     * 把运行轨迹写进 `filesDir/last-run.txt`（仅 debug 构建）。
+     * 只写步骤名、耗时、结果码和停止原因——不含界面文字、截图，符合 I3。
+     * 用途：logcat 被目标 App 刷屏时，还能事后读结果（`run-as ... cat files/last-run.txt`）。
+     */
+    private fun traceFile(line: String, truncate: Boolean = false) {
+        if (!BuildConfig.DEBUG) return
+        runCatching {
+            val file = java.io.File(filesDir, "last-run.txt")
+            if (truncate) file.writeText("") else file.appendText(line + "\n")
+        }
+    }
+
     private fun runSiteTask(packId: String = "douyin-task") {
         val site = siteHttp ?: return run { status.text = "未登录，没法跑网站任务" }
         val config = SiteConfigStore(this).load() ?: return run { status.text = "未配置站点" }
@@ -313,12 +327,14 @@ class MainActivity : Activity() {
             // T-021：节奏参数按本机安装 UUID 派生（同一台机器稳定），随机序列仍每轮不同。
             val cadence = Cadence(CadenceParams(InstallId.of(this)), seed = System.nanoTime(), sleep = Thread::sleep)
             Log.i(TAG, "RUN begin ${pack.id} at ${startedAt}")
+            traceFile(pack.id, truncate = true)
             val result = try {
                 Runner(device, http = siteHttp, proof = proof, progress = progress, initial = initial, cadence = cadence, observer = object : RunObserver {
                     override fun onStep(trace: StepTrace) {
                         device.hideHint()
                         val line = timing(trace)
                         Log.i(TAG, "RUN step ${trace.index} ${trace.outcome} ${trace.findMs + trace.actMs + trace.settleMs + trace.checkMs}ms | $line")
+                        traceFile(line)
                         runOnUiThread { lines += line; status.text = "运行中：${pack.id}\n" + lines.joinToString("\n") }
                     }
 
@@ -347,6 +363,7 @@ class MainActivity : Activity() {
             }
             // A required app the user has open on the main display: it left the virtual one (wrong app), or the run
             // would not start it there (launch failed), as that would take it from the user.
+            traceFile("END ${result.reason ?: "完成"}")
             val last = result.steps.lastOrNull()
             val inUse = device.foreground(0).takeIf { display != 0 && it in pack.requires }
                 ?.let { runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(it, 0)) }.getOrDefault(it) }

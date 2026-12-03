@@ -47,6 +47,25 @@
       "ifMissing": "点「我」之后没等到个人页"
     },
     {
+      "do": "read",
+      "target": {
+        "intent": "当前登录账号的昵称",
+        "find": [
+          {
+            "leftOf": "切换账号"
+          }
+        ]
+      },
+      "save": "curRaw2",
+      "timeoutMs": 6000,
+      "ifMissing": "读不到当前账号昵称"
+    },
+    {
+      "let": {
+        "cur2": "first(lines(curRaw2))"
+      }
+    },
+    {
       "do": "tap",
       "target": {
         "intent": "切换账号入口",
@@ -112,51 +131,56 @@
       ]
     },
     {
-      "do": "tap",
-      "target": {
-        "intent": "切到评论号",
-        "find": [
-          {
-            "text": "{task.commentAccount}"
+      "when": "task.commentAccount != cur2",
+      "then": [
+        {
+          "do": "tap",
+          "target": {
+            "intent": "切到评论号",
+            "find": [
+              {
+                "text": "{task.commentAccount}"
+              }
+            ]
+          },
+          "timeoutMs": 8000,
+          "maxRetry": 2,
+          "ifMissing": "点不到账号行 {task.commentAccount}"
+        },
+        {
+          "do": "wait",
+          "with": {
+            "kind": "reply",
+            "ms": "1500"
           }
-        ]
-      },
-      "timeoutMs": 8000,
-      "maxRetry": 2,
-      "ifMissing": "点不到账号行 {task.commentAccount}"
-    },
-    {
-      "do": "wait",
-      "with": {
-        "kind": "reply",
-        "ms": "1500"
-      }
-    },
-    {
-      "do": "read",
-      "target": {
-        "intent": "个人页昵称（切换账号左边那个）",
-        "find": [
-          {
-            "leftOf": "切换账号"
+        },
+        {
+          "do": "read",
+          "target": {
+            "intent": "个人页昵称（切换账号左边那个）",
+            "find": [
+              {
+                "leftOf": "切换账号"
+              }
+            ]
+          },
+          "save": "whoAfter2",
+          "timeoutMs": 6000,
+          "ifMissing": "切号后读不到个人页昵称"
+        },
+        {
+          "let": {
+            "whoOk2": "first(lines(whoAfter2))"
           }
-        ]
-      },
-      "save": "whoAfter2",
-      "timeoutMs": 6000,
-      "ifMissing": "切号后读不到个人页昵称"
-    },
-    {
-      "let": {
-        "whoOk2": "first(lines(whoAfter2))"
-      }
-    },
-    {
-      "do": "assert",
-      "with": {
-        "expr": "whoOk2 == task.commentAccount",
-        "message": "切到评论号没生效：页面昵称是 {whoOk2}，目标是 {task.commentAccount}"
-      }
+        },
+        {
+          "do": "assert",
+          "with": {
+            "expr": "whoOk2 == task.commentAccount",
+            "message": "切到评论号没生效：页面昵称是 {whoOk2}，目标是 {task.commentAccount}"
+          }
+        }
+      ]
     },
     {
       "let": {
@@ -243,6 +267,14 @@
           "timeoutMs": 5000
         },
         {
+          "do": "verifyText",
+          "with": {
+            "text": "{n} 条真实用户评论",
+            "message": "打完字输入框里没出现这句（说明打字没进输入框）"
+          },
+          "timeoutMs": 6000
+        },
+        {
           "do": "tap",
           "target": {
             "intent": "发送给豆包",
@@ -257,6 +289,14 @@
           },
           "timeoutMs": 5000,
           "ifMissing": "豆包的发送按钮没出现"
+        },
+        {
+          "do": "verifyText",
+          "with": {
+            "text": "{n} 条真实用户评论",
+            "message": "点发送后会话里没出现这句（说明没发出去）"
+          },
+          "timeoutMs": 8000
         },
         {
           "do": "wait",
@@ -291,8 +331,7 @@
                     0.9
                   ],
                   "after": "根据下面这条抖音口令写",
-                  "before": "重新生成",
-                  "skip": "搜索|篇资料|展开全部|AI 生成"
+                  "skip": "搜索|篇资料|展开全部|AI 生成|发消息或按住说话|聊聊新话题|深度思考|对话"
                 }
               }
             ]

@@ -112,6 +112,10 @@
 
 - **节奏参数源（2026-12-04 已改，待真机确认）**：新增 `InstallId`（SharedPreferences `install.xml`）生成一次性 UUID，`CadenceParams` 由它派生；`seed` 仍用 `nanoTime`，所以同一台机器参数稳定、每轮序列不同。真机确认方式：跑两次看 `install.xml` 值不变。
 
+- **抖音评论链路首跑（2026-12-04 02:5x）**：`END 完成`。链路：读当前昵称→开面板→collect→（评论号==当前号则跳过切换）→豆包新对话→打字/发送双校验→读回复→开抖音链接→评论面板→打字→发送→verifyText→记账。进度表新增 `抖音|ypc18`。**N>1 未验证**：抖音面板当时只有 1 个登录账号（ypc17 已不在列表），所以只发了 1 条。
+- **豆包锚点失效（2026-12-04）**：豆包这版工具条是纯图标，`before: "重新生成"` 在树里不存在 → 读回复块恒 MISSING。已删掉 `before`，改用 `skip` 过滤输入框/工具条文案。
+- **debug 轨迹落盘（2026-12-04）**：`filesDir/last-run.txt` 记录每步耗时与停止原因（不含界面内容），logcat 被目标 App 刷屏时可用 `run-as dev.phoneagent.app cat files/last-run.txt` 读结果。
+
 ## 下一步
 
 0. 评论链路：把 `xhs-comment` 也改成「先读当前昵称 → 记账 → 再切号」，与 `xhs-task` 一致。

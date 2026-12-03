@@ -47,6 +47,25 @@
       "ifMissing": "点「我」之后没等到个人页"
     },
     {
+      "do": "read",
+      "target": {
+        "intent": "当前登录账号的昵称",
+        "find": [
+          {
+            "id": "profile_new_page_avatar_card_nickname"
+          }
+        ]
+      },
+      "save": "curRaw1",
+      "timeoutMs": 6000,
+      "ifMissing": "读不到当前账号昵称"
+    },
+    {
+      "let": {
+        "cur1": "first(lines(curRaw1))"
+      }
+    },
+    {
       "do": "tap",
       "target": {
         "intent": "账号名称右边的小箭头（resource-id: changeAccountLayout）",
@@ -78,7 +97,7 @@
                 1,
                 0.95
               ],
-              "skip": "小红书号|如需更换"
+              "skip": "搜索|篇资料|展开全部|AI 生成|发消息或按住说话|聊聊新话题|深度思考|对话"
             }
           }
         ]
@@ -117,51 +136,56 @@
       ]
     },
     {
-      "do": "tap",
-      "target": {
-        "intent": "切到评论号",
-        "find": [
-          {
-            "text": "{task.commentAccount}"
+      "when": "task.commentAccount != cur1",
+      "then": [
+        {
+          "do": "tap",
+          "target": {
+            "intent": "切到评论号",
+            "find": [
+              {
+                "text": "{task.commentAccount}"
+              }
+            ]
+          },
+          "timeoutMs": 8000,
+          "maxRetry": 2,
+          "ifMissing": "点不到账号行 {task.commentAccount}"
+        },
+        {
+          "do": "wait",
+          "with": {
+            "kind": "reply",
+            "ms": "1500"
           }
-        ]
-      },
-      "timeoutMs": 8000,
-      "maxRetry": 2,
-      "ifMissing": "点不到账号行 {task.commentAccount}"
-    },
-    {
-      "do": "wait",
-      "with": {
-        "kind": "reply",
-        "ms": "1500"
-      }
-    },
-    {
-      "do": "read",
-      "target": {
-        "intent": "切号后个人页昵称",
-        "find": [
-          {
-            "id": "profile_new_page_avatar_card_nickname"
+        },
+        {
+          "do": "read",
+          "target": {
+            "intent": "切号后个人页昵称",
+            "find": [
+              {
+                "id": "profile_new_page_avatar_card_nickname"
+              }
+            ]
+          },
+          "save": "whoAfter1",
+          "timeoutMs": 6000,
+          "ifMissing": "切号后读不到个人页昵称"
+        },
+        {
+          "let": {
+            "whoOk1": "first(lines(whoAfter1))"
           }
-        ]
-      },
-      "save": "whoAfter1",
-      "timeoutMs": 6000,
-      "ifMissing": "切号后读不到个人页昵称"
-    },
-    {
-      "let": {
-        "whoOk1": "first(lines(whoAfter1))"
-      }
-    },
-    {
-      "do": "assert",
-      "with": {
-        "expr": "whoOk1 == task.commentAccount",
-        "message": "切到评论号没生效：页面昵称是 {whoOk1}，目标是 {task.commentAccount}"
-      }
+        },
+        {
+          "do": "assert",
+          "with": {
+            "expr": "whoOk1 == task.commentAccount",
+            "message": "切到评论号没生效：页面昵称是 {whoOk1}，目标是 {task.commentAccount}"
+          }
+        }
+      ]
     },
     {
       "let": {
@@ -293,8 +317,7 @@
                 0.9
               ],
               "after": "根据下面这条小红书笔记口令写",
-              "before": "重新生成",
-              "skip": "搜索|篇资料|展开全部|AI 生成"
+              "skip": "搜索|篇资料|展开全部|AI 生成|发消息或按住说话|聊聊新话题|深度思考|对话"
             }
           }
         ]

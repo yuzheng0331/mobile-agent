@@ -108,6 +108,8 @@
 
 - **抖音关注的同名坑（2026-12-03）**：作者页同时有统计「0 关注」（`clickable=false`）和按钮「关注」（`clickable=true`）。关注 finder 现为 `{"text":"关注","exact":true,"clickable":true}`：`exact` 挡掉「已关注/互相关注」，`clickable` 挡掉统计标签。真机复跑 `RUN end 完成 total=92569ms`。
 
+- **精简（2026-12-03）**：抖音去掉 3 个固定 `wait` 与 2 次多余 `launch`（关注块 `back` 已回视频页，不必重开），总时长 92569ms → 67049ms；三个包开头统一成 `back(ignore) → launch`（原来 `launch → back → launch` 三明治）。真机复跑：抖音两号 67049ms、小红书三号 87104ms，进度表齐全。
+
 ## 下一步
 
 0. 评论链路：把 `xhs-comment` 也改成「先读当前昵称 → 记账 → 再切号」，与 `xhs-task` 一致。

@@ -9,6 +9,11 @@
   "needs": [],
   "steps": [
     {
+      "do": "back",
+      "onStuck": "ignore",
+      "timeoutMs": 2000
+    },
+    {
       "do": "launch",
       "app": "com.xingin.xhs",
       "expect": {

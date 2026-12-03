@@ -10,18 +10,6 @@
   "needs": [],
   "steps": [
     {
-      "do": "launch",
-      "app": "com.ss.android.ugc.aweme",
-      "expect": {
-        "anyText": [
-          "关注"
-        ]
-      },
-      "timeoutMs": 15000,
-      "maxRetry": 2,
-      "ifMissing": "抖音没打开到首页"
-    },
-    {
       "do": "back",
       "onStuck": "ignore",
       "timeoutMs": 2000

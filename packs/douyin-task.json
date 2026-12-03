@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "douyin-task",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "author": "phone-agent",
   "requires": [
     "com.ss.android.ugc.aweme"
@@ -24,13 +24,6 @@
       "timeoutMs": 15000,
       "maxRetry": 2,
       "ifMissing": "抖音没回到首页"
-    },
-    {
-      "do": "wait",
-      "with": {
-        "kind": "reply",
-        "ms": "900"
-      }
     },
     {
       "do": "tap",
@@ -185,22 +178,12 @@
             {
               "do": "back",
               "onStuck": "ignore",
-              "timeoutMs": 2000
-            },
-            {
-              "do": "launch",
-              "app": "com.ss.android.ugc.aweme",
-              "with": {
-                "url": "{task.url}"
-              },
+              "timeoutMs": 8000,
               "expect": {
                 "anyText": [
                   "关注"
                 ]
-              },
-              "timeoutMs": 15000,
-              "maxRetry": 2,
-              "ifMissing": "没回到视频页"
+              }
             }
           ]
         },
@@ -231,13 +214,6 @@
       "timeoutMs": 15000,
       "maxRetry": 2,
       "ifMissing": "抖音没回到首页"
-    },
-    {
-      "do": "wait",
-      "with": {
-        "kind": "reply",
-        "ms": "900"
-      }
     },
     {
       "do": "tap",
@@ -467,22 +443,12 @@
                 {
                   "do": "back",
                   "onStuck": "ignore",
-                  "timeoutMs": 2000
-                },
-                {
-                  "do": "launch",
-                  "app": "com.ss.android.ugc.aweme",
-                  "with": {
-                    "url": "{task.url}"
-                  },
+                  "timeoutMs": 8000,
                   "expect": {
                     "anyText": [
                       "关注"
                     ]
-                  },
-                  "timeoutMs": 15000,
-                  "maxRetry": 2,
-                  "ifMissing": "没回到视频页"
+                  }
                 }
               ]
             },
@@ -511,13 +477,6 @@
               "timeoutMs": 15000,
               "maxRetry": 2,
               "ifMissing": "抖音没回到首页"
-            },
-            {
-              "do": "wait",
-              "with": {
-                "kind": "reply",
-                "ms": "900"
-              }
             },
             {
               "do": "tap",

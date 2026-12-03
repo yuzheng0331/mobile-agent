@@ -122,6 +122,14 @@ class DisplayProbeReceiver : BroadcastReceiver() {
                 }
             }
             "frame" -> Log.i(TAG, service.debugFrameSummary())
+            "swipe" -> {
+                val ok = service.swipe(
+                    dev.phoneagent.core.run.Box(540, 1800, 540, 1800),
+                    dev.phoneagent.core.run.Box(540, 900, 540, 900),
+                    intent.getIntExtra("ms", 400).toLong(),
+                )
+                Log.i(TAG, "swipe result=$ok display=${intent.getIntExtra("display", 0)}")
+            }
             "alltext" -> {
                 val frame = service.capture()
                 val spec = intent.getStringExtra("spec") ?: """{"allText":{"region":[0,0.60,1,0.95],"skip":"小红书号|如需更换"}}"""

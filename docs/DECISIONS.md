@@ -80,3 +80,10 @@
 | 2026-11-22 | 落地临时改由 Codex 承担，审查改由 DeepSeek 子代理或主控自审 | Claude Code 账号被 suspend，落地通道断了；不能停摆，也不能让同一支既写又审 | 用户 | 是 | `docs/CONDUCTOR.md` §1/§4、`docs/STATE.md` |
 | 2026-11-22 | 落地改用 `codex exec`，模型与思考强度固定在命令行：`-m gpt-6.1-sol -c model_reasoning_effort="ultra"` | DSH 的 `subagent_codex` 稳定报 `product-error`；CLI 实测可用且不影响别处的 codex 配置 | 用户 | 是 | `docs/CONDUCTOR.md` §1、`docs/STATE.md` |
 | 2026-11-22 | 思考强度改由主控按档指定（T1 `low` / T2 `medium` / T3 `high`），并强制 `-c service_tier="default"`；不用 `ultra`/`xhigh`/`max` | 账号是 Plus 额度有限，`fast` 加速档与 `ultra` 都更费；模型不变 | 用户 | 是 | `docs/CONDUCTOR.md` §1、`docs/STATE.md` |
+| 2026-12-02 | 评论号改成 App 里按平台显式输入（自动保存、可改）；没填或名字不在账号列表就跳过评论并给出原因 | 评论只在一个号上做，但「哪个号」不能由程序猜；写死或取第一个都会在换号后误伤 | 用户 | 是 | `docs/ARCHITECTURE.md` §1 多账号、`docs/STATE.md`、`specs/T-026-comment-account.md` |
+| 2026-12-03 | 手势坐标支持 `unit: "fraction"`（按屏幕比例）；`swipe`/`scrollTo` 缺省仍是 dp | dp 只看密度不看尺寸，小屏上固定 600dp 会出屏；比例在 1080×2400 实测换算 1672→1324 并滚到位 | 用户 | 是 | `core/src/main/kotlin/dev/phoneagent/core/ext/Builtins.kt`、`docs/ARCHITECTURE.md` §4、`core/src/test/kotlin/dev/phoneagent/core/SwipeUnitTest.kt` |
+| 2026-12-03 | `scrollTo` 命中必须「目标与屏幕相交」，树里有但屏幕外不算 | 无障碍树包含屏幕外节点，只按“树里有没有”判断会 74ms 就报成功却一屏没滚 | 实测 | 是 | `core/src/main/kotlin/dev/phoneagent/core/run/Runner.kt`、`core/src/test/kotlin/dev/phoneagent/core/ScrollToTest.kt` |
+| 2026-12-03 | 小红书互动顺序改为「先用当前号做完并记账，再切到不是当前号的号」 | 切号面板里当前账号那一行 `clickable=false`，先切号点它会静默失败；先做后切，目标行天然可点，身份也由页面昵称读出来 | 用户 | 是 | `packs/xhs-task.json`、`docs/ARCHITECTURE.md` §1 |
+| 2026-12-03 | 不做「清最近任务重启 App」（`recents`/`swipeOn` 已移除） | 清除全部会连前台在用的 App 一起清掉，与“后台模式不影响用户”冲突；改用先做后切后，不需要重启 | 用户 | 是 | `core/src/main/kotlin/dev/phoneagent/core/ext/Builtins.kt`、`docs/STATE.md` |
+| 2026-12-03 | 任务包的 `needs`（允许的中间态）真正生效：判定用 `requires + needs` | ARCHITECTURE I4 要求声明中间态，但 Runner 只认 `requires`，字段是死的 | 实测 | 是 | `core/src/main/kotlin/dev/phoneagent/core/run/Runner.kt`、`core/src/test/kotlin/dev/phoneagent/core/NeedsTest.kt` |
+| 2026-12-03 | 新增 `ShippedPacksTest`：`packs/*.json` 必须全部通过解析与校验 | 曾出现 `xhs-task 校验失败` 到真机才暴露（`wait` 步骤多写了 schema 不允许的 `intent`），单测全绿也没拦住 | 实测 | 是 | `core/src/test/kotlin/dev/phoneagent/core/ShippedPacksTest.kt` |

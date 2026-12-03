@@ -10,6 +10,7 @@ import dev.phoneagent.core.pack.Site
 import dev.phoneagent.core.pack.Step
 import dev.phoneagent.core.pack.eval
 import dev.phoneagent.core.pack.fill
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
@@ -25,7 +26,7 @@ private const val LAUNCH_CHECK_MS = 5_000L   // 豆包这类冷启动要 3–4 �
 private const val USER_WAIT_MS = 20_000L
 
 /** Action steps a [Cadence] waits before (T-021); `launch` and non-action steps are excluded. */
-private val ACTIONS_WITH_CADENCE = setOf("tap", "long", "type", "submitProof")
+private val ACTIONS_WITH_CADENCE = setOf("tap", "long", "type", "swipe", "submitProof")
 
 /** How a step ended. The `SITE_` ones are `http` steps: see [answer]. */
 enum class Outcome {
@@ -173,7 +174,7 @@ class Runner(
                     if (seen) Outcome.SUCCESS else Outcome.MISSING)
                 traces += trace
                 observer.onStep(trace)
-                if (seen) null else (step.with["message"]?.jsonPrimitive?.content ?: "界面上没有出现这段文字")
+                if (seen) null else (step.with["message"]?.let { failureText(it, vars) } ?: "界面上没有出现这段文字")
             }
             step.action == "progressGuard" -> {
                 // 查重：这条 (平台, 账号, 任务) 已经做过吗？结果写进 step.save，包用 `when: "!done"` 决定要不要做。
@@ -189,7 +190,7 @@ class Runner(
             step.action == "assert" -> {
                 val expr = Expr.parse(step.with.getValue("expr").jsonPrimitive.content)
                 val ok = expr.eval(vars).jsonPrimitive.content.toBoolean()
-                if (ok) null else (step.with["message"]?.jsonPrimitive?.content ?: "校验没通过")
+                if (ok) null else (step.with["message"]?.let { failureText(it, vars) } ?: "校验没通过")
             }
             step.action == "http" -> {
                     val (value, failure) = call(pack.site!!, index, step, vars, where)
@@ -256,7 +257,7 @@ class Runner(
         traces += trace
         observer.onStep(trace)
         if (answer.outcome == Outcome.SUCCESS) return answer.value to null
-        return null to reason(where, step, answer.outcome, answer.detail).also(observer::onStuck)
+        return null to reason(where, step, vars, answer.outcome, answer.detail).also(observer::onStuck)
     }
 
     /** Runs a submitProof step through [proof] (I3: never through [StepTrace], only the result code and timing). */
@@ -265,7 +266,7 @@ class Runner(
             val trace = StepTrace(index, step.action!!, null, null, 0, 0, 0, 0, 0, Outcome.ACTION_FAILED)
             traces += trace
             observer.onStep(trace)
-            return null to reason(where, step, Outcome.ACTION_FAILED, "没有交卷能力").also(observer::onStuck)
+            return null to reason(where, step, vars, Outcome.ACTION_FAILED, "没有交卷能力").also(observer::onStuck)
         }
         val taskId = fill(step.with.getValue("taskId"), vars).jsonPrimitive.content
         val start = device.nowMs()
@@ -275,7 +276,7 @@ class Runner(
         traces += trace
         observer.onStep(trace)
         if (result.isSuccess) return JsonPrimitive(result.getOrThrow()) to null
-        return null to reason(where, step, Outcome.ACTION_FAILED, result.exceptionOrNull()?.message).also(observer::onStuck)
+        return null to reason(where, step, vars, Outcome.ACTION_FAILED, result.exceptionOrNull()?.message).also(observer::onStuck)
     }
 
     /**
@@ -289,7 +290,7 @@ class Runner(
             // A typed comment is a variable: `{"text": "{t}"}`.
             with = step.with.mapValues { fill(it.value, vars) },
         )
-        var trace = runStep(index, filled, pack.requires, screen)
+        var trace = runStep(index, filled, pack.requires + pack.needs, screen)
         // `ignore` is for "already done" (a toggle that must not run twice): not a failure, no trace
         // line, no question to the user — the run just moves on.
         if (trace.outcome != Outcome.SUCCESS && filled.onStuck == "ignore") return null to null
@@ -298,16 +299,16 @@ class Runner(
         // Missing on the screen the previous step confirmed: nothing is in the way, the target
         // just isn't there (e.g. no 复制 for a voice message), so stop now instead of waiting.
         val confirmed = trace.outcome == Outcome.MISSING && screen != null && lastSeen?.let { registry.holds(it, screen!!) } == true
-        if (trace.outcome != Outcome.SUCCESS && trace.outcome != Outcome.ACTION_FAILED && !confirmed) {
+        if (filled.action != "scrollTo" && trace.outcome != Outcome.SUCCESS && trace.outcome != Outcome.ACTION_FAILED && !confirmed) {
             traces += trace
             observer.onStep(trace)
-            observer.onStuck(reason(where, filled, trace.outcome, null))
+            observer.onStuck(reason(where, filled, vars, trace.outcome, null))
             val blocked = capture().freeze()
             if (waitFor(USER_WAIT_MS) { frame -> frame.takeIf { !it.sameScreen(blocked) } } == null) {
-                return null to reason(where, filled, trace.outcome, null)
+                return null to reason(where, filled, vars, trace.outcome, null)
             }
             device.awaitSettle(filled.timeoutMs)
-            trace = runStep(index, filled, pack.requires, screen)
+            trace = runStep(index, filled, pack.requires + pack.needs, screen)
         }
         // What runStep found passes through a private field, never through StepTrace (I3): read it
         // once, right here, and clear it. A coordinate target (no node) has nothing to save
@@ -329,10 +330,10 @@ class Runner(
         // A failed step confirmed nothing, so the next one does not start from its expectation.
         screen = filled.expect.takeIf { trace.outcome == Outcome.SUCCESS }
         if (trace.outcome == Outcome.SUCCESS) return value to null
-        return null to reason(where, filled, trace.outcome, if (noValue) "坐标没有文字可读" else null)
+        return null to reason(where, filled, vars, trace.outcome, if (noValue) "坐标没有文字可读" else null)
     }
 
-    private fun runStep(index: Int, step: Step, requires: List<String>, screen: JsonObject?): StepTrace {
+    private fun runStep(index: Int, step: Step, allowed: List<String>, screen: JsonObject?): StepTrace {
         val action = registry.actions.getValue(step.action!!)
         var hit: IndexedValue<Target>? = null
         var attempts = 0
@@ -343,6 +344,37 @@ class Runner(
         fun trace(outcome: Outcome) = StepTrace(
             index, step.action, hit?.index, hit?.value?.bounds, findMs, actMs, settleMs, checkMs, attempts, outcome,
         )
+
+        if (step.action == "scrollTo") {
+            settled = null
+            while (true) {
+                var start = device.nowMs()
+                val frame = capture()
+                lastSeen = frame
+                if (frame.packageName !in allowed) return trace(Outcome.WRONG_APP)
+                hit = findTarget(step, frame)?.takeIf {
+                    val bounds = it.value.bounds
+                    bounds.right > bounds.left && bounds.bottom > bounds.top &&
+                        minOf(bounds.right, frame.width) > maxOf(bounds.left, 0) &&
+                        minOf(bounds.bottom, frame.height) > maxOf(bounds.top, 0)
+                }
+                findMs += device.nowMs() - start
+                if (hit != null) {
+                    settled = frame
+                    if (step.save != null) savedValue = hit.value.node?.let { it.text ?: it.desc }?.let(::JsonPrimitive)
+                    return trace(Outcome.SUCCESS)
+                }
+                if (attempts >= step.max!!) return trace(Outcome.MISSING)
+                attempts++
+                start = device.nowMs()
+                val done = registry.actions.getValue("swipe").perform(device, step, null)
+                actMs += device.nowMs() - start
+                if (!done) return trace(Outcome.ACTION_FAILED)
+                start = device.nowMs()
+                device.awaitSettle(step.timeoutMs)
+                settleMs += device.nowMs() - start
+            }
+        }
 
         while (true) {
             if (action.needsTarget) {
@@ -355,24 +387,27 @@ class Runner(
                     // the answer is final: no second screenshot and OCR (each ~0.4 s + ~3 s).
                     findTarget(step, confirmed)
                 } else {
-                    waitFor(step.timeoutMs, confirmed) { frame -> if (frame.packageName in requires) findTarget(step, frame) else null }
+                    waitFor(step.timeoutMs, confirmed) { frame -> if (frame.packageName in allowed) findTarget(step, frame) else null }
                 }
                 findMs += device.nowMs() - start
                 if (hit == null) {
-                    return trace(if (capture().packageName in requires) Outcome.MISSING else Outcome.WRONG_APP)
+                    return trace(if (capture().packageName in allowed) Outcome.MISSING else Outcome.WRONG_APP)
                 }
                 // Mailbox for the step's `save` (I3: text never rides in StepTrace); a coordinate
                 // target (no node) leaves it null, which screenStep reads as nothing to save
                 // (`collect`'s container always has a node, so it never hits that case).
-                if (step.save != null) savedValue = if (step.action == "collect") Builtins.collect(hit.value.node, step.with)
-                    else hit.value.node?.let { it.text ?: it.desc }?.let(::JsonPrimitive)
+                if (step.save != null) savedValue = when (step.action) {
+                    "collect" -> Builtins.collect(hit.value.node, step.with)
+                    "read" -> hit.value.node?.let { it.text?.takeIf(String::isNotEmpty) ?: it.desc }?.let(::JsonPrimitive)
+                    else -> hit.value.node?.let { it.text ?: it.desc }?.let(::JsonPrimitive)
+                }
             }
 
             attempts++
             settled = null
             var start = device.nowMs()
             val done = action.perform(device, step, hit?.value)
-            if (done) acted = hit?.value?.bounds ?: acted
+            if (done && step.action != "read") acted = hit?.value?.bounds ?: acted
             actMs += device.nowMs() - start
             // A target that moved or vanished before the action lands (e.g. a new chat message): find it again.
             if (!done && action.needsTarget && attempts <= step.maxRetry) continue
@@ -396,7 +431,7 @@ class Runner(
             // A launch can resume the app mid-flow (e.g. inside a chat): press back toward its start screen.
             if (step.action == "launch") {
                 start = device.nowMs()
-                val back = backToStart(expect, requires, step.timeoutMs)
+                val back = backToStart(expect, allowed, step.timeoutMs)
                 actMs += device.nowMs() - start
                 return trace(if (back) Outcome.SUCCESS else Outcome.NO_EFFECT)
             }
@@ -419,11 +454,11 @@ class Runner(
      * Presses back toward the start screen while a required app is in front and each press still
      * changes the screen (a browser may be several pages deep); at most [MAX_BACKS] times.
      */
-    private fun backToStart(expect: JsonObject, requires: List<String>, timeoutMs: Long): Boolean {
+    private fun backToStart(expect: JsonObject, allowed: List<String>, timeoutMs: Long): Boolean {
         repeat(MAX_BACKS) {
             // The comparison below needs the screen as it was before the press.
             val before = capture().freeze()
-            if (before.packageName !in requires || !device.back()) return false
+            if (before.packageName !in allowed || !device.back()) return false
             device.awaitSettle(timeoutMs)
             val after = capture()
             if (registry.holds(after, expect)) return true
@@ -464,10 +499,16 @@ class Runner(
             registry.find(frame, spec)?.let { IndexedValue(i, it) }
         }
 
-    private fun reason(where: String, step: Step, outcome: Outcome, detail: String?): String {
+    private fun failureText(text: JsonElement, vars: Map<String, JsonElement>): String =
+        when (val value = fill(text, vars)) {
+            is JsonArray -> value.joinToString("/") { if (it is JsonPrimitive) it.content else it.toString() }
+            else -> value.jsonPrimitive.content
+        }
+
+    private fun reason(where: String, step: Step, vars: Map<String, JsonElement>, outcome: Outcome, detail: String?): String {
         val what = step.target?.intent ?: step.call ?: step.action
         val why = when (outcome) {
-            Outcome.MISSING -> step.ifMissing ?: "找不到目标"
+            Outcome.MISSING -> step.ifMissing?.let { failureText(JsonPrimitive(it), vars) } ?: "找不到目标"
             Outcome.WRONG_APP -> "前台不是任务包允许操作的 App，已停止"
             Outcome.NO_EFFECT -> "操作后没有出现预期的界面"
             // The only way `type` reports failure: `at` gives a point with no node to write into.

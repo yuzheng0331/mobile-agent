@@ -21,6 +21,59 @@ class SaveTextTest {
     private val longText = "回".repeat(30)
 
     @Test
+    fun `read saves joined text without pressing or changing the screen`() {
+        val frame = Frame(PKG, UiNode(children = listOf(
+            UiNode(text = shortText, bounds = Box(0, 0, 200, 50)),
+            UiNode(text = longText, bounds = Box(0, 60, 200, 110)),
+        )))
+        val device = FakeDevice(frame, Frame(PKG, UiNode()))
+        val p = pack("""[
+            {"do":"read","target":{"intent":"读整段","find":[{"allText":true}]},"save":"reply"},
+            {"do":"assert","with":{"expr":"reply == '$shortText\n$longText'"}},
+            {"do":"read","target":{"intent":"只读不存","find":[{"text":"$shortText"}]}}
+        ]""")
+        assertEquals(emptyList(), validate(p))
+        assertTrue(validate(pack("""[{"do":"read","save":"reply"}]""")).any { "read needs a target" in it })
+
+        val result = Runner(device).run(p)
+        assertTrue(result.ok, result.reason)
+        assertEquals(listOf(Outcome.SUCCESS, Outcome.SUCCESS), result.steps.map { it.outcome })
+        assertEquals(emptyList(), device.actions)
+        assertEquals(frame, device.capture())
+        println("read text: reply=$shortText\\n$longText; outcomes=${result.steps.map { it.outcome }}; actions=${device.actions}")
+    }
+
+    @Test
+    fun `read saves desc when text is empty or absent without pressing`() {
+        for (text in listOf("", null)) {
+            val device = FakeDevice(Frame(PKG, UiNode(text = text, desc = "账号名")))
+            val p = pack("""[
+                {"do":"read","target":{"intent":"读描述","find":[{"desc":"账号名"}]},"save":"reply"},
+                {"do":"assert","with":{"expr":"reply == '账号名'"}}
+            ]""")
+            assertEquals(emptyList(), validate(p))
+            val result = Runner(device).run(p)
+            assertTrue(result.ok, result.reason)
+            assertEquals(emptyList(), device.actions)
+            println("read desc: text=$text; reply=账号名; outcome=${result.steps.single().outcome}; actions=${device.actions}")
+        }
+    }
+
+    @Test
+    fun `read missing target reports MISSING without pressing`() {
+        val device = FakeDevice(Frame(PKG, UiNode()))
+        val p = pack("""[
+            {"do":"read","target":{"intent":"缺失目标","find":[{"text":"不存在"}]},"save":"reply","timeoutMs":200,"maxRetry":0}
+        ]""")
+        assertEquals(emptyList(), validate(p))
+        val result = Runner(device).run(p)
+        assertTrue(!result.ok)
+        assertEquals(Outcome.MISSING, result.steps.single().outcome)
+        assertEquals(emptyList(), device.actions)
+        println("read missing: outcome=${result.steps.single().outcome}; reason=${result.reason}; actions=${device.actions}")
+    }
+
+    @Test
     fun `longestText hits the longer node, and save actually reaches a later when branch`() {
         val shortNode = UiNode(text = shortText, bounds = Box(0, 0, 200, 50))
         val longNode = UiNode(text = longText, bounds = Box(0, 60, 200, 110))

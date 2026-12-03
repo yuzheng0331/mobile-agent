@@ -48,6 +48,7 @@ class FakeDevice(vararg frames: Frame, private val actionsChangeScreen: Boolean 
         return act("type")
     }
     override fun back() = act("back")
+    override fun swipe(from: Box, to: Box, durationMs: Long) = act("swipe")
     override fun nowMs() = now
     override fun awaitSettle(timeoutMs: Long): Boolean {
         now += minOf(300, timeoutMs)
@@ -101,6 +102,7 @@ private fun pack(steps: String, requires: String = """["$QQ"]""", needs: String 
     Packs.parse("""{"schemaVersion":1,"id":"t","requires":$requires,"needs":$needs,"steps":$steps}""")
 
 class CoreTest {
+    
     private val qqPack = Packs.parse(File("../packs/qq-latest-to-douyin.json").readText())
 
     @Test
@@ -304,7 +306,7 @@ class CoreTest {
     fun `validator rejects unknown names, bad arguments and stray launches`() {
         val problems = validate(
             pack(
-                """[{"do":"swipe"},
+                """[{"do":"unknownAction"},
                    {"do":"tap","target":{"intent":"x","find":[{"magic":1}]}},
                    {"do":"tap","target":{"intent":"x","find":[{"text":["not","a","string"]}]}},
                    {"do":"back","expect":{"anyText":"not a list"}},
@@ -477,6 +479,7 @@ class CoreTest {
             override fun capture(displayId: Int) = menu()
             override fun launch(packageName: String, url: String?) = true
             override fun press(target: Target, long: Boolean) = true
+            override fun swipe(from: Box, to: Box, durationMs: Long) = true
             override fun type(target: Target, text: String) = true
             override fun back() = true
             override fun nowMs() = now
@@ -503,6 +506,7 @@ class CoreTest {
             override fun capture(displayId: Int) = chat
             override fun launch(packageName: String, url: String?) = true
             override fun press(target: Target, long: Boolean) = true
+            override fun swipe(from: Box, to: Box, durationMs: Long) = true
             override fun type(target: Target, text: String) = true
             override fun back() = true
             override fun nowMs() = now

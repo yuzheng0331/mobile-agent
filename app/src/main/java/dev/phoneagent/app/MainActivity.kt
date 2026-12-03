@@ -7,7 +7,9 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.Editable
 import android.text.InputType
+import android.text.TextWatcher
 import android.util.Log
 import android.provider.Settings
 import android.view.WindowInsets
@@ -28,6 +30,7 @@ import dev.phoneagent.app.site.SiteConfig
 import dev.phoneagent.app.site.SiteConfigStore
 import dev.phoneagent.app.site.SiteProof
 import dev.phoneagent.app.site.UrlConnectionTransport
+import dev.phoneagent.core.link.XhsShortLink
 import dev.phoneagent.core.pack.Pack
 import dev.phoneagent.core.pack.Packs
 import dev.phoneagent.core.pack.validate
@@ -59,6 +62,7 @@ class MainActivity : Activity() {
     private var siteHttp: SiteHttp? = null
     /** 测试模式：一切照跑，但不向网站写任何东西（不上传、不提交）。 */
     private var dryRun: CheckBox? = null
+    private val commentAccounts by lazy { getSharedPreferences("comment_accounts", MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -83,6 +87,24 @@ class MainActivity : Activity() {
                 setOnClickListener { login(accountInput.text.toString(), passwordInput.text.toString()) }
             })
             addView(loginStatus)
+            listOf("douyin" to "抖音", "xhs" to "小红书").forEach { (platform, name) ->
+                val title = "${name}评论号账号名"
+                val key = "commentAccount.$platform"
+                addView(TextView(context).apply { text = title })
+                addView(EditText(context).apply {
+                    hint = title
+                    contentDescription = title
+                    setSingleLine(true)
+                    setText(commentAccounts.getString(key, ""))
+                    addTextChangedListener(object : TextWatcher {
+                        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                            commentAccounts.edit().putString(key, s.toString()).apply()
+                        }
+                        override fun afterTextChanged(s: Editable?) {}
+                    })
+                })
+            }
             addView(Button(context).apply {
                 text = "跑一条网站任务"
                 setOnClickListener { runSiteTask() }
@@ -94,6 +116,10 @@ class MainActivity : Activity() {
             addView(Button(context).apply {
                 text = "跑一条小红书评论任务"
                 setOnClickListener { runSiteTask("xhs-comment") }
+            })
+            addView(Button(context).apply {
+                text = "跑一条小红书互动任务"
+                setOnClickListener { runSiteTask("xhs-task") }
             })
             addView(service)
             addView(inBackground)
@@ -200,6 +226,8 @@ class MainActivity : Activity() {
     private fun runSiteTask(packId: String = "douyin-task") {
         val site = siteHttp ?: return run { status.text = "未登录，没法跑网站任务" }
         val config = SiteConfigStore(this).load() ?: return run { status.text = "未配置站点" }
+        val commentPlatform = if (packId.startsWith("xhs")) "xhs" else "douyin"
+        val commentAccount = commentAccounts.getString("commentAccount.$commentPlatform", "")
         status.text = "取任务中…"
         worker.execute {
             val client = Client(config.base, config.domain, UrlConnectionTransport(), config.anonKey)
@@ -215,12 +243,18 @@ class MainActivity : Activity() {
             val pack = task?.let {
                 runCatching { Packs.parse(assets.open("$packId.json").bufferedReader().readText()) }.getOrNull()
             }
+            val resolvedAppUrl = if (task?.platform == "小红书" && task.linkUrl?.contains("xhslink") == true) {
+                runCatching {
+                    val url = task.linkUrl?.let { Regex("""https?://xhslink\.(?:cn|com)/o/[A-Za-z0-9]+""").find(it)?.value }
+                    XhsShortLink.noteId(url?.let { UrlConnectionTransport().resolve(it) })?.let { "xhsdiscover://item/$it" }
+                }.getOrNull()
+            } else null
             runOnUiThread {
                 when {
                     fetched.isFailure -> status.text = "取任务失败：" + (fetched.exceptionOrNull()?.message ?: "未知")
                     task == null -> status.text = "没有可跑的网站任务"
                     pack == null -> status.text = "$packId 包加载失败"
-                    else -> run(pack, taskVariables(task, parseQuota(task.name)), platform = task.platform)
+                    else -> run(pack, taskVariables(task, parseQuota(task.name), resolvedAppUrl = resolvedAppUrl, commentAccount = commentAccount), platform = task.platform)
                 }
             }
         }

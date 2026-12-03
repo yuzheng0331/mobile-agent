@@ -10,13 +10,16 @@ import kotlinx.serialization.json.put
 private fun firstUrl(raw: String?): String =
     raw?.let { Regex("""https?://\S+""").find(it)?.value } ?: ""
 
-fun taskVariables(task: Task, quota: Quota): Map<String, JsonElement> = mapOf(
+fun taskVariables(task: Task, quota: Quota, resolvedAppUrl: String? = null, commentAccount: String? = null): Map<String, JsonElement> = mapOf(
     "task" to buildJsonObject {
         put("id", task.id)
         put("name", task.name)
         put("platform", task.platform)
+        put("commentAccount", commentAccount ?: "")
         put("linkUrl", task.linkUrl ?: "")
         put("url", firstUrl(task.linkUrl))
+        put("appUrl", resolvedAppUrl ?: task.linkUrl?.let { Regex("""xhslink\.(?:cn|com)/o/([A-Za-z0-9]+)""").find(it) }
+            ?.let { "xhsdiscover://item/${it.groupValues[1]}" } ?: firstUrl(task.linkUrl))
         put("actions", buildJsonObject {
             put("like", quota.like > 0)
             put("favorite", quota.favorite > 0)

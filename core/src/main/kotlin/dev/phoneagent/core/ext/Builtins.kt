@@ -16,6 +16,7 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 
 /** The v1 finders, expectations and actions. */
 object Builtins {
@@ -60,9 +61,24 @@ object Builtins {
         actions = mapOf(
             "launch" to Action(needsTarget = false) { device, step, _ -> device.launch(step.app!!, step.with["url"]?.jsonPrimitive?.content) },
             "tap" to Action(needsTarget = true) { device, _, target -> device.press(target!!, long = false) },
+            "scrollTo" to Action(needsTarget = true) { _, _, _ -> true },
+            "read" to Action(needsTarget = true) { _, _, _ -> true },
             "long" to Action(needsTarget = true) { device, _, target -> device.press(target!!, long = true) },
             "type" to Action(needsTarget = true) { device, step, target -> device.type(target!!, step.with.getValue("text").jsonPrimitive.content) },
             "back" to Action(needsTarget = false) { device, _, _ -> device.back() },
+            "swipe" to Action(needsTarget = false) { device, step, _ ->
+                val frame = device.capture()
+                val fraction = step.with["unit"]?.jsonPrimitive?.content == "fraction"
+                fun point(name: String): Box {
+                    val pair = step.with.getValue(name).jsonArray
+                    val x = if (fraction) Math.round(pair[0].jsonPrimitive.double * frame.width).toInt()
+                        else Math.round(pair[0].jsonPrimitive.int * frame.density)
+                    val y = if (fraction) Math.round(pair[1].jsonPrimitive.double * frame.height).toInt()
+                        else Math.round(pair[1].jsonPrimitive.int * frame.density)
+                    return Box(x, y, x + 1, y + 1)
+                }
+                device.swipe(point("from"), point("to"), step.with.getValue("ms").jsonPrimitive.long)
+            },
         "wait" to Action(needsTarget = false) { _, _, _ -> true },
         "assert" to Action(needsTarget = false) { _, _, _ -> true },
         "progressGuard" to Action(needsTarget = false) { _, _, _ -> true },

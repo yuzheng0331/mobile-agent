@@ -14,6 +14,7 @@
   F5 core 子包目录是否都在 core/CLAUDE.md 列出
 """
 
+import json
 import os
 import re
 import subprocess
@@ -126,6 +127,32 @@ def check_registry_names() -> None:
             problems.append(f"[F6] 注册名 {name} 未在 docs/ARCHITECTURE.md 出现")
 
 
+def check_pack_coordinates() -> None:
+    """F10: a pack may only pin a coordinate together with a written reason.
+
+    通用性是项目的前提（ARCHITECTURE §1：同一任务包要适应不同机型/主题/分身）。坐标会随机型变，
+    所以包里的 `at` 必须显式写 `"why"`：为什么这条只能用坐标、用树/OCR 做不到什么。
+    """
+    for path in sorted((ROOT / "packs").glob("*.json")):
+        try:
+            data = json.loads(read(path))
+        except Exception as e:  # noqa: BLE001 - a broken pack is F3's problem, not ours
+            problems.append(f"[F10] {path.name} 不是合法 JSON：{e}")
+            continue
+
+        def walk(node, where: str) -> None:
+            if isinstance(node, dict):
+                if "at" in node and not str(node.get("why") or "").strip():
+                    problems.append(f"[F10] {path.name} {where}: 用了坐标 at 但没写 why")
+                for k, v in node.items():
+                    walk(v, f"{where}.{k}" if where else k)
+            elif isinstance(node, list):
+                for i, v in enumerate(node):
+                    walk(v, f"{where}[{i}]")
+
+        walk(data, "")
+
+
 def check_state_touched() -> None:
     """F7: code under core/ changed but STATE.md did not (warning only)."""
     staged = git("diff", "--cached", "--name-only").split()
@@ -162,6 +189,7 @@ def main() -> int:
     check_kt_refs()
     check_core_packages()
     check_registry_names()
+    check_pack_coordinates()
     check_state_touched()
     check_doc_shrink()
     if warnings:

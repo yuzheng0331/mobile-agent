@@ -3,6 +3,7 @@ package dev.phoneagent.core
 import dev.phoneagent.core.pack.Packs
 import dev.phoneagent.core.pack.validate
 import dev.phoneagent.core.run.Device
+import dev.phoneagent.core.run.Box
 import dev.phoneagent.core.run.Frame
 import dev.phoneagent.core.run.Runner
 import dev.phoneagent.core.run.Target
@@ -19,6 +20,7 @@ private class LaunchSpyDevice : Device {
         return true
     }
     override fun press(target: Target, long: Boolean) = true
+    override fun swipe(from: Box, to: Box, durationMs: Long) = true
     override fun type(target: Target, text: String) = true
     override fun back() = true
     override fun awaitSettle(timeoutMs: Long) = true

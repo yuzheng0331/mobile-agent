@@ -8,6 +8,9 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
 import java.net.URI
 
 private val EMPTY_FRAME = Frame(packageName = null, tree = null)
@@ -26,6 +29,7 @@ private val ME = Type.Obj(mapOf("id" to STRING))
 /** `task`, what `site.taskVariables` hands a run as `initial` (T-018): always in scope, whether a pack reads it or not. */
 private val TASK = Type.Obj(mapOf(
     "id" to STRING, "name" to STRING, "platform" to STRING, "linkUrl" to STRING, "url" to STRING,
+    "appUrl" to STRING, "commentAccount" to STRING,
     "actions" to Type.Obj(mapOf("like" to BOOL, "favorite" to BOOL, "follow" to BOOL, "comment" to BOOL)),
 ))
 
@@ -39,7 +43,14 @@ private val TASK = Type.Obj(mapOf(
 fun validate(pack: Pack, registry: Registry = Builtins.registry): List<String> {
     val problems = mutableListOf<String>()
     if (pack.schemaVersion != Packs.SCHEMA_VERSION) problems += "unsupported schemaVersion ${pack.schemaVersion}"
-    (pack.needs - registry.capabilities).forEach { problems += "needs unsupported capability $it" }
+    // needs also carries registered capabilities such as ocr in existing packs.
+    (pack.needs - registry.capabilities).forEach {
+        if (it.isBlank() || '.' !in it || !it.split('.').all { part -> NAME.matches(part) }) {
+            problems += "needs invalid package name $it"
+        }
+    }
+    pack.needs.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
+        .forEach { problems += "needs duplicate entry $it" }
     if (pack.steps.isEmpty()) problems += "no steps"
     pack.site?.let { checkSite(it, problems) }
     all(pack.steps).mapNotNull { it.id }.groupBy { it }.filterValues { it.size > 1 }.keys
@@ -144,6 +155,28 @@ private class Checker(val pack: Pack, val registry: Registry, val problems: Muta
             val taskId = step.with["taskId"]
             if (taskId !is JsonPrimitive || !taskId.isString) problems += "$at: submitProof needs with.taskId as a string"
         }
+                if (step.action == "swipe" || step.action == "scrollTo") {
+            (step.with.keys - setOf("from", "to", "ms", "unit")).forEach { problems += "$at: ${step.action}'s with has no param $it" }
+            val unit = step.with["unit"]
+            if (unit != null && (unit !is JsonPrimitive || !unit.isString || unit.content !in setOf("dp", "fraction"))) {
+                problems += "$at: ${step.action} needs with.unit as dp or fraction"
+            }
+            val fraction = unit is JsonPrimitive && unit.content == "fraction"
+            for (name in listOf("from", "to")) {
+                val point = step.with[name]
+                if (point !is JsonArray || point.size != 2 || point.any {
+                    it !is JsonPrimitive || it.isString || if (fraction) {
+                        it.doubleOrNull?.let { value -> value in 0.0..1.0 } != true
+                    } else (it.intOrNull ?: -1) < 0
+                }) problems += if (fraction) "$at: ${step.action} needs with.$name as two fraction numbers in 0..1"
+                    else "$at: ${step.action} needs with.$name as two non-negative dp integers"
+            }
+            val ms = step.with["ms"]
+            if (ms !is JsonPrimitive || ms.isString || (ms.longOrNull ?: 0L) <= 0L) {
+                problems += "$at: ${step.action} needs with.ms as a positive integer"
+            }
+        }
+        if (step.action == "scrollTo" && (step.max == null || step.max <= 0)) problems += "$at: scrollTo needs a max above 0"
         if (step.action == "collect") {
             if (step.save == null) problems += "$at: collect needs save"
             (step.with.keys - setOf("exclude", "name")).forEach { problems += "$at: collect's with has no param $it" }
@@ -179,6 +212,7 @@ private class Checker(val pack: Pack, val registry: Registry, val problems: Muta
         }
         val saved = when (step.action) {
             "collect" -> Type.ListOf(STRING)
+            "read" -> STRING
             // progressGuard 的 save 是“做过吗”，布尔，包用它做 `when: "!done"`。
             "progressGuard" -> BOOL
             else -> STRING
@@ -224,10 +258,10 @@ private fun misplaced(step: Step): List<String> = buildList {
     // `save` also reads a screen step's hit node now (T-009): misplaced only outside any `do` step.
     if (step.action == null && step.save != null) add("save")
     // `type` is the one other action with a `with`: its text (`{"text": "..."}`).
-    if (step.action != "http" && step.action != "type" && step.action != "launch" && step.action != "collect" && step.action != "submitProof" && step.action != "wait" && step.action != "assert" && step.action != "verifyText" && step.action != "progressGuard" && step.action != "progressDone" && step.with.isNotEmpty()) add("with")
+    if (step.action != "http" && step.action != "type" && step.action != "launch" && step.action != "collect" && step.action != "submitProof" && step.action != "swipe" && step.action != "scrollTo" && step.action != "wait" && step.action != "assert" && step.action != "verifyText" && step.action != "progressGuard" && step.action != "progressDone" && step.with.isNotEmpty()) add("with")
     if (step.cond == null && step.then != null) add("then")
     if (step.forEach == null) {
-        listOf("as" to step.item, "key" to step.key, "max" to step.max, "body" to step.body).filter { it.second != null }.forEach { add(it.first) }
+        listOf("as" to step.item, "key" to step.key, "max" to step.max.takeUnless { step.action == "scrollTo" }, "body" to step.body).filter { it.second != null }.forEach { add(it.first) }
     }
 }
 

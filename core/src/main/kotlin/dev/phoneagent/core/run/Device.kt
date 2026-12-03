@@ -21,6 +21,9 @@ interface Device : Perception {
 
     fun press(target: Target, long: Boolean): Boolean
 
+    /** Swipes between pixel points in main-screen coordinates; returns once the gesture is over. */
+    fun swipe(from: Box, to: Box, durationMs: Long): Boolean
+
     /** Writes [text] into [target]'s control (`ACTION_SET_TEXT`); false if the target has no editable node. */
     fun type(target: Target, text: String): Boolean
 

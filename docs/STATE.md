@@ -85,8 +85,20 @@
 - **抖音切号面板结构（2026-11-20）**：`RecyclerView` 的直接子节点就是账号行（`ViewGroup click=true`），行内第一个 `TextView` 是账号名、第二个是粉丝数，最后一行是「添加或注册新账号」。所以 `collect` 的规则可以写死：取容器直接子行、每行第一个文本、排除含“添加或注册”的行。
 - **文档重组**：`DECISIONS.md`、`STATE.md`、`INDEX.md`、`CONDUCTOR.md`、`specs/CARD.md` 已建；`PROJECT_STATE.md` 已删；去重完成（不变量 4→1 处、结构树 2→1、OCR 数字 2→1、后台模式理由 2→1）。
 
+## 2026-12-03 夜间：小红书互动链路打通
+
+- **`packs/xhs-task.json` v0.4**：先用当前号做完（`progressGuard` 记昵称）→ 再按名字切到不是当前号的号 → 每轮开笔记、关注/点赞/收藏（`unless` 防重复）→ `scrollTo` 滚到「共 N 条评论 + 自己的头像」→ `submitProof` → `progressDone`。真机三个号跑完（测试模式，未上传）。
+- **坐标**：`swipe`/`scrollTo` 支持 `unit: "fraction"`；dp 与像素的坑：`with.from/to` 一直是 dp，写成像素会点到屏幕外而手势仍报完成。
+- **`scrollTo`**：树里有但屏幕外的节点不算命中；实测滚 4 次（1729ms）命中。
+- **`needs`**：Runner 之前只认 `requires`，`needs` 是死字段；现改为 `requires + needs`。
+- **`read`**：读界面文字不再用 `tap`（tap 会真点下去，小红书账号面板就是这样被误切号）。
+- **失败文案**：`ifMissing`/`message` 走 `fill`，`{变量}` 会展开（列表用 `/` 连接）。
+- **出厂包校验**：`ShippedPacksTest` 覆盖 `packs/*.json`；`wait` 步骤不接受 `intent` 这类 schema 外字段。
+- **移除**：`recents` / `swipeOn` 两个动作（清最近任务会连前台 App 一起清，且实测在最近任务界面卡住）。
+
 ## 下一步
 
+0. 评论链路：把 `xhs-comment` 也改成「先读当前昵称 → 记账 → 再切号」，与 `xhs-task` 一致。
 1. 提交 `restore/site-layer` 并合回 main（等用户）。
 2. 文档去重：不变量 ×4、结构树 ×2、OCR 说明 ×4、后台模式 ×2 四组，待用户定“以哪份为准”。
 3. hooks 暂缓：`git config core.hooksPath .githooks` + `scripts/docs_sync.py` 等文档定稿后再加。

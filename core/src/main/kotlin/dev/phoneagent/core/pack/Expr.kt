@@ -283,6 +283,11 @@ fun fill(arg: JsonElement, vars: Map<String, JsonElement>): JsonElement = when (
     is JsonNull -> arg
     is JsonPrimitive -> if (!arg.isString || templates(arg.content).isEmpty()) arg else {
         TEMPLATE.matchEntire(arg.content)?.let { Expr.Path(it.groupValues[1].split(".")).eval(vars) }
-            ?: JsonPrimitive(TEMPLATE.replace(arg.content) { Expr.Path(it.groupValues[1].split(".")).eval(vars).jsonPrimitive.content })
+            ?: JsonPrimitive(TEMPLATE.replace(arg.content) {
+                when (val value = Expr.Path(it.groupValues[1].split(".")).eval(vars)) {
+                    is JsonArray -> value.joinToString("/") { item -> if (item is JsonPrimitive) item.content else item.toString() }
+                    else -> value.jsonPrimitive.content
+                }
+            })
     }
 }

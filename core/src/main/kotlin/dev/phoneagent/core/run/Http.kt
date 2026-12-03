@@ -27,7 +27,7 @@ data class HttpRequest(
 )
 
 /** [status] 0: no answer (could not connect, or timed out after sending). */
-data class HttpResponse(val status: Int, val body: String)
+data class HttpResponse(val status: Int, val body: String, val location: String? = null)
 
 /**
  * The pack's site, as the logged-in user. The app's implementation is Phone Agent's only network

@@ -78,7 +78,7 @@
       "ifMissing": "点箭头之后没出现账号面板"
     },
     {
-      "do": "tap",
+      "do": "read",
       "target": {
         "intent": "读账号面板：只取名字，跳过“小红书号 …”与底部提示",
         "find": [
@@ -105,8 +105,46 @@
       }
     },
     {
+      "when": "task.commentAccount == ''",
+      "then": [
+        {
+          "do": "assert",
+          "with": {
+            "expr": "false",
+            "message": "未输入小红书评论号账号名，已跳过评论"
+          }
+        }
+      ]
+    },
+    {
+      "when": "!(task.commentAccount in accounts)",
+      "then": [
+        {
+          "do": "assert",
+          "with": {
+            "expr": "false",
+            "message": "{task.commentAccount} 不在账号列表（现有 {accounts}）"
+          }
+        }
+      ]
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "切到评论号",
+        "find": [
+          {
+            "text": "{task.commentAccount}"
+          }
+        ]
+      },
+      "timeoutMs": 6000,
+      "maxRetry": 2,
+      "ifMissing": "切不到评论号 {task.commentAccount}"
+    },
+    {
       "let": {
-        "who": "first(accounts)"
+        "who": "task.commentAccount"
       }
     },
     {
@@ -141,21 +179,21 @@
         "intent": "开一个新对话，清掉历史",
         "find": [
           {
+            "desc": "创建新对话"
+          },
+          {
+            "text": "创建新对话"
+          },
+          {
             "desc": "新对话"
           },
           {
             "text": "新对话"
-          },
-          {
-            "desc": "新建对话"
-          },
-          {
-            "text": "新建对话"
           }
         ]
       },
       "timeoutMs": 4000,
-      "ifMissing": "豆包里找不到“新对话”入口（历史没清，已中止）"
+      "onStuck": "ignore"
     },
     {
       "do": "tap",
@@ -209,7 +247,19 @@
       }
     },
     {
-      "do": "tap",
+      "do": "launch",
+      "app": "com.larus.nova",
+      "expect": {
+        "anyText": [
+          "豆包"
+        ]
+      },
+      "timeoutMs": 10000,
+      "maxRetry": 3,
+      "ifMissing": "豆包被切走后没拉回前台"
+    },
+    {
+      "do": "read",
       "target": {
         "intent": "读回复块",
         "find": [
@@ -249,7 +299,7 @@
       "do": "launch",
       "app": "com.xingin.xhs",
       "with": {
-        "url": "{task.url}"
+        "url": "{task.appUrl}"
       },
       "expect": {
         "anyText": [
@@ -261,19 +311,6 @@
       "ifMissing": "小红书没打开到笔记页"
     },
     {
-      "do": "tap",
-      "target": {
-        "intent": "打开评论面板",
-        "find": [
-          {
-            "text": "评论"
-          }
-        ]
-      },
-      "timeoutMs": 4000,
-      "ifMissing": "笔记页找不到评论入口"
-    },
-    {
       "forEach": "take(all, n)",
       "as": "c",
       "max": 40,
@@ -281,14 +318,17 @@
         {
           "do": "tap",
           "target": {
-            "intent": "评论输入框",
+            "intent": "笔记页底部的“说点什么…”（直接进编辑器，不经过评论面板）",
             "find": [
+              {
+                "text": "说点什么"
+              },
               {
                 "class": "EditText"
               }
             ]
           },
-          "timeoutMs": 4000,
+          "timeoutMs": 6000,
           "ifMissing": "评论面板里找不到输入框"
         },
         {

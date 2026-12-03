@@ -393,6 +393,21 @@ class AgentService : AccessibilityService(), Device {
     /** A press at a point of a display, in that display's own coordinates; returns once it is over. */
     private fun gesture(x: Float, y: Float, displayId: Int, durationMs: Long): Boolean {
         val path = Path().apply { moveTo(x, y) }
+        return gesture(path, displayId, durationMs)
+    }
+
+    override fun swipe(from: Box, to: Box, durationMs: Long): Boolean {
+        val displayId = lastDisplayId
+        val top = shift(displayId)
+        val path = Path().apply {
+            moveTo(from.centerX.toFloat(), (from.centerY - top).toFloat())
+            lineTo(to.centerX.toFloat(), (to.centerY - top).toFloat())
+        }
+                val ok = gesture(path, displayId, durationMs)
+        return ok
+    }
+
+    private fun gesture(path: Path, displayId: Int, durationMs: Long): Boolean {
         val stroke = GestureDescription.StrokeDescription(path, 0, durationMs)
         val gesture = GestureDescription.Builder().addStroke(stroke).setDisplayId(displayId).build()
         // Wait until the press is over: dispatchGesture returns at once, and the settle that follows
@@ -414,6 +429,7 @@ class AgentService : AccessibilityService(), Device {
      * back button, or in role mode a tap where title bars keep it (WeChat's chat page has no nodes at all).
      * Whether that changed the screen is the caller's check (the runner compares screenshots).
      */
+
     override fun back(): Boolean {
         val display = display
         if (display == 0) return performGlobalAction(GLOBAL_ACTION_BACK)

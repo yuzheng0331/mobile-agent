@@ -1,5 +1,6 @@
 package dev.phoneagent.app.site
 
+import dev.phoneagent.core.link.Resolver
 import dev.phoneagent.core.run.HttpRequest
 import dev.phoneagent.core.run.HttpResponse
 import dev.phoneagent.core.run.MAX_RESPONSE_CHARS
@@ -13,7 +14,10 @@ import java.net.URL
  * phone (invariant 1: networking code stays in one place). Never follows a redirect, and stops
  * reading a body past [MAX_RESPONSE_CHARS] so a broken site can't fill memory.
  */
-class UrlConnectionTransport : Transport {
+class UrlConnectionTransport : Transport, Resolver {
+    override fun resolve(url: String): String? =
+        send(HttpRequest("GET", url, emptyMap(), null)).takeIf { it.status == 302 }?.location
+
     override fun send(request: HttpRequest): HttpResponse {
         val connection = URL(request.url).openConnection() as HttpURLConnection
         return try {
@@ -29,7 +33,7 @@ class UrlConnectionTransport : Transport {
             }
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            HttpResponse(status, stream?.use(::readLimited) ?: "")
+            HttpResponse(status, stream?.use(::readLimited) ?: "", connection.getHeaderField("Location"))
         } catch (e: Exception) {
             HttpResponse(0, e.message ?: "连接失败")
         } finally {

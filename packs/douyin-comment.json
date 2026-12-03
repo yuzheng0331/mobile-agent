@@ -100,8 +100,46 @@
       "ifMissing": "切换账号面板里找不到账号列表"
     },
     {
+      "when": "task.commentAccount == ''",
+      "then": [
+        {
+          "do": "assert",
+          "with": {
+            "expr": "false",
+            "message": "未输入抖音评论号账号名，已跳过评论"
+          }
+        }
+      ]
+    },
+    {
+      "when": "!(task.commentAccount in accounts)",
+      "then": [
+        {
+          "do": "assert",
+          "with": {
+            "expr": "false",
+            "message": "{task.commentAccount} 不在账号列表（现有 {accounts}）"
+          }
+        }
+      ]
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "切到评论号",
+        "find": [
+          {
+            "text": "{task.commentAccount}"
+          }
+        ]
+      },
+      "timeoutMs": 6000,
+      "maxRetry": 2,
+      "ifMissing": "切不到评论号 {task.commentAccount}"
+    },
+    {
       "let": {
-        "who": "first(accounts)"
+        "who": "task.commentAccount"
       }
     },
     {
@@ -139,21 +177,21 @@
             "intent": "开一个新对话，清掉历史",
             "find": [
               {
+                "desc": "创建新对话"
+              },
+              {
+                "text": "创建新对话"
+              },
+              {
                 "desc": "新对话"
               },
               {
                 "text": "新对话"
-              },
-              {
-                "desc": "新建对话"
-              },
-              {
-                "text": "新建对话"
               }
             ]
           },
           "timeoutMs": 4000,
-          "ifMissing": "豆包里找不到“新对话”入口（历史没清，已中止）"
+          "onStuck": "ignore"
         },
         {
           "do": "tap",
@@ -207,7 +245,19 @@
           }
         },
         {
-          "do": "tap",
+          "do": "launch",
+          "app": "com.larus.nova",
+          "expect": {
+            "anyText": [
+              "豆包"
+            ]
+          },
+          "timeoutMs": 10000,
+          "maxRetry": 3,
+          "ifMissing": "豆包被切走后没拉回前台"
+        },
+        {
+          "do": "read",
           "target": {
             "intent": "读回复块",
             "find": [

@@ -6,6 +6,7 @@ import dev.phoneagent.core.run.Frame
 import dev.phoneagent.core.run.Target
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /** Resolves a find spec such as `{"text": "复制"}` against one frame. */
 fun interface Finder {
@@ -36,8 +37,13 @@ class Registry(
     val actions: Map<String, Action>,
     val capabilities: Set<String> = emptySet(),
 ) {
-    fun find(frame: Frame, spec: JsonObject): Target? =
-        finders[spec.keys.first()]?.find(frame, spec, this)
+    fun find(frame: Frame, spec: JsonObject): Target? {
+        spec["unless"]?.let { value ->
+            require(value is JsonPrimitive && value.isString && value.content.isNotBlank()) { "unless needs non-blank text" }
+            if (frame.nodes().any { it.text?.contains(value.content) == true }) return null
+        }
+        return finders[spec.keys.first()]?.find(frame, spec, this)
+    }
 
     fun holds(frame: Frame, expect: JsonObject): Boolean =
         expect.all { (name, arg) -> expectations.getValue(name).holds(frame, arg) }

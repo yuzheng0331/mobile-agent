@@ -8,6 +8,7 @@
 - `site/`：账号后端（GoTrue 密码登录、token 刷新、任务列表）。全部走注入的 `Transport`，自己不联网；`app` 负责把 `Transport` 接到真实网络。
 - `media/`：任务图片的相册投递（`MediaLibrary` / `BinaryTransport` / `ImageInbox`）——下载、命名、存入、删除；`app` 的 `PictureLibrary` 用 `MediaStore` 实现。
 - `quota/`：从任务名里解析目标数量（`赞藏各300,评论100` 这类写法 → 各动作的数目）；拆不开的 `共N` 放进 `shared`，不猜。
+- `link/`：短链解析（`XhsShortLink.noteId` 从 302 的 Location 里取真笔记 id），纯函数不联网。
 - `text/`：评论文本后处理（`Humanizer` 人味噪声、`bandOf`/`mixByLength` 长度分档），全部由 seed 决定。
 - `progress/`：任务级进度表（键是 `平台|账号|任务`），交卷前查、成功后记；`isDone` 只认 `uploaded`。
 - `run/`：一轮感知（`Frame`）、设备接口（`Device`）、解释器（`Runner`）。

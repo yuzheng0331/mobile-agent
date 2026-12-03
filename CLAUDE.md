@@ -2,6 +2,14 @@
 
 侧载安装的安卓 App，通过无障碍服务执行任务包。设计见 `docs/ARCHITECTURE.md`。难以回退的决定记到决定记录里。
 
+## 开工顺序（每次都做）
+
+1. `docs/CONDUCTOR.md`：角色（主控写卡/判定/文档，**落地交 Codex CLI**）、分档 T1/T2/T3、检查表 F0–F10。
+2. `docs/STATE.md` 的「下一步」「未决与风险」。
+3. 动代码前看 `docs/ARCHITECTURE.md` 对应章节（定位优先级：界面树 → OCR；坐标最后手段且必须写 `why`）。
+
+落地命令（`subagent_codex` 报 `product-error`，CLI 实测可用）：`codex exec --skip-git-repo-check -m gpt-6.1-sol -c model_reasoning_effort="<T1 low/T2 medium/T3 high>" -c service_tier="default" --sandbox workspace-write "<卡>"`。
+
 ## 协作
 
 - 单人项目：不开分支和 PR。**提交等用户说**。

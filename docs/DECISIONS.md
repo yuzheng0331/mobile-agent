@@ -92,3 +92,4 @@
 | 2026-12-03 | 切号成功与否以「个人页昵称 == 目标号」为准，不用 `expect anyText` | 账号面板里本来就有目标名字，`anyText` 是假阳性——实测因此重复在同一个号上做了两轮 | 实测 | 是 | `packs/xhs-task.json`、`packs/douyin-task.json` |
 | 2026-12-03 | 新增找法 `leftOf`（同一行、锚点左边的文字节点），抖音昵称改用它 | 抖音 `resource-id` 是混淆短串不可依赖；`allText.before` 要求节点底部早于锚点顶部，同一行会误排除；用屏幕区域违背“界面树优先” | 用户 | 是 | `core/src/main/kotlin/dev/phoneagent/core/ext/Builtins.kt`、`core/src/test/kotlin/dev/phoneagent/core/LeftOfFinderTest.kt`、`packs/douyin-task.json`、`packs/douyin-comment.json` |
 | 2026-12-03 | 抖音关注在视频页完成，不进作者主页；是否已关注靠进度表去重，不做页面校验 | 实测视频页的关注按钮 `desc` 关注前后都是「关注」，状态只体现在图标（红＋消失/✓），界面树读不到；主页才有「已关注」但按要求不跳转 | 用户 + 实测 | 是 | `packs/douyin-task.json`、`docs/STATE.md` |
+| 2026-12-03 | 抖音关注改为「进作者页读状态 → 需要才点 → 返回视频页 → 在视频页交卷」（取代同日“不进主页、只靠进度表”那条） | 视频页的关注状态在树里读不到（desc 恒为「关注」），只看进度表会在清表后误取消关注；作者页有「已关注」可读，用 unless 过滤后已关注就不会再点 | 用户 | 是 | `packs/douyin-task.json`、`docs/STATE.md` |

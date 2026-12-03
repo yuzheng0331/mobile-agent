@@ -308,7 +308,7 @@ class MainActivity : Activity() {
             val cadence = Cadence(CadenceParams(System.nanoTime().toString()), seed = System.nanoTime(), sleep = Thread::sleep)
             Log.i(TAG, "RUN begin ${pack.id} at ${startedAt}")
             val result = try {
-                Runner(device, http = siteHttp, proof = proof, initial = initial, cadence = cadence, observer = object : RunObserver {
+                Runner(device, http = siteHttp, proof = proof, progress = progress, initial = initial, cadence = cadence, observer = object : RunObserver {
                     override fun onStep(trace: StepTrace) {
                         device.hideHint()
                         val line = timing(trace)

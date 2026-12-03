@@ -15,6 +15,7 @@ import kotlinx.serialization.json.put
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class CommentAccountTest {
@@ -75,7 +76,9 @@ class CommentAccountTest {
             }
             val selected = selection(pack)
             val switch = selected.steps.single { it.action == "tap" }
-            assertEquals(6000L, switch.timeoutMs)
+            assertEquals(8000L, switch.timeoutMs)
+        // 切完必须验证页面上出现目标名字，否则不记账（见 T-028）。
+        assertNotNull(switch.expect, "切号步骤缺少 expect 校验")
             assertEquals(2, switch.maxRetry)
             val result = Runner(device, initial = initial("指定评论号")).run(selected)
             assertTrue(result.ok, result.reason)

@@ -266,7 +266,7 @@
           "save": "done"
         },
         {
-          "when": "!done",
+          "when": "!done && acc != who",
           "then": [
             {
               "do": "tap",
@@ -278,20 +278,41 @@
                   }
                 ]
               },
-              "expect": {
-                "anyText": [
-                  "{acc}"
-                ]
-              },
-              "timeoutMs": 8000,
+              "timeoutMs": 6000,
               "maxRetry": 2,
-              "ifMissing": "点了 {acc} 之后个人页没出现这个名字"
+              "ifMissing": "点不到账号行 {acc}"
             },
             {
               "do": "wait",
               "with": {
                 "kind": "reply",
-                "ms": "1800"
+                "ms": "1500"
+              }
+            },
+            {
+              "do": "read",
+              "target": {
+                "intent": "切号后个人页昵称",
+                "find": [
+                  {
+                    "id": "profile_new_page_avatar_card_nickname"
+                  }
+                ]
+              },
+              "save": "whoAfter",
+              "timeoutMs": 6000,
+              "ifMissing": "切号后读不到个人页昵称"
+            },
+            {
+              "let": {
+                "whoOk": "first(lines(whoAfter))"
+              }
+            },
+            {
+              "do": "assert",
+              "with": {
+                "expr": "whoOk == acc",
+                "message": "切号没生效：页面昵称是 {whoOk}，目标是 {acc}"
               }
             },
             {

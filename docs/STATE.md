@@ -96,6 +96,8 @@
 - **出厂包校验**：`ShippedPacksTest` 覆盖 `packs/*.json`；`wait` 步骤不接受 `intent` 这类 schema 外字段。
 - **移除**：`recents` / `swipeOn` 两个动作（清最近任务会连前台 App 一起清，且实测在最近任务界面卡住）。
 
+- **2026-12-03 收口**：小红书互动任务真机跑完三个号（苍梧/凤栖/凤），每轮 `read` 个人页昵称→`assert`→做动作→`scrollTo` 自己的头像→交卷→记账；`progress.xml` 三条齐全。抖音互动任务同构（v0.2）。修掉三个 bug：表达式花括号、`progress` 没传进 `Runner`、切号 `anyText` 假阳性。
+
 ## 下一步
 
 0. 评论链路：把 `xhs-comment` 也改成「先读当前昵称 → 记账 → 再切号」，与 `xhs-task` 一致。

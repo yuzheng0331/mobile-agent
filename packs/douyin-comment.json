@@ -133,9 +133,14 @@
           }
         ]
       },
-      "timeoutMs": 6000,
+      "timeoutMs": 8000,
       "maxRetry": 2,
-      "ifMissing": "切不到评论号 {task.commentAccount}"
+      "ifMissing": "切到 {task.commentAccount} 之后页面上没出现这个名字",
+      "expect": {
+        "anyText": [
+          "{task.commentAccount}"
+        ]
+      }
     },
     {
       "let": {

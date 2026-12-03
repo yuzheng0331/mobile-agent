@@ -87,3 +87,6 @@
 | 2026-12-03 | 不做「清最近任务重启 App」（`recents`/`swipeOn` 已移除） | 清除全部会连前台在用的 App 一起清掉，与“后台模式不影响用户”冲突；改用先做后切后，不需要重启 | 用户 | 是 | `core/src/main/kotlin/dev/phoneagent/core/ext/Builtins.kt`、`docs/STATE.md` |
 | 2026-12-03 | 任务包的 `needs`（允许的中间态）真正生效：判定用 `requires + needs` | ARCHITECTURE I4 要求声明中间态，但 Runner 只认 `requires`，字段是死的 | 实测 | 是 | `core/src/main/kotlin/dev/phoneagent/core/run/Runner.kt`、`core/src/test/kotlin/dev/phoneagent/core/NeedsTest.kt` |
 | 2026-12-03 | 新增 `ShippedPacksTest`：`packs/*.json` 必须全部通过解析与校验 | 曾出现 `xhs-task 校验失败` 到真机才暴露（`wait` 步骤多写了 schema 不允许的 `intent`），单测全绿也没拦住 | 实测 | 是 | `core/src/test/kotlin/dev/phoneagent/core/ShippedPacksTest.kt` |
+| 2026-12-03 | 表达式里的变量写裸名（`acc != who`），花括号只用于文案填充 | 写成 `{acc}` 会让 Expr 解析器抛 `IllegalArgumentException`，异常未被捕获、整轮静默崩掉（栈顶在 Runner.block） | 实测 | 是 | `packs/xhs-task.json`、`packs/douyin-task.json` |
+| 2026-12-03 | `Runner` 必须收到 `progress`（`MainActivity` 之前只给了 `SiteProof`） | 否则 `progressGuard` 恒为 false、`progressDone` 不写盘：重复做、进度表永远是空 | 实测 | 是 | `app/src/main/java/dev/phoneagent/app/MainActivity.kt` |
+| 2026-12-03 | 切号成功与否以「个人页昵称 == 目标号」为准，不用 `expect anyText` | 账号面板里本来就有目标名字，`anyText` 是假阳性——实测因此重复在同一个号上做了两轮 | 实测 | 是 | `packs/xhs-task.json`、`packs/douyin-task.json` |

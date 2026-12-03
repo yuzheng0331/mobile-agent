@@ -134,7 +134,10 @@ object Builtins {
     private fun byField(field: (UiNode) -> String?) = Finder { frame, spec, _ ->
         val want = spec.values.first().jsonPrimitive.content
         val exact = spec["exact"]?.jsonPrimitive?.boolean == true
-        val nodes = frame.nodes().filter { field(it) != null }.toList()
+        // `"clickable": true` 只认节点自己可点的那种：同屏里“0 关注”是统计标签（clickable=false），
+        // 真正的关注按钮才 clickable=true，靠这一条把两者分开，不用坐标也不用 id（抖音的 id 是混淆串）。
+        val onlyClickable = spec["clickable"]?.jsonPrimitive?.boolean == true
+        val nodes = frame.nodes().filter { field(it) != null && (!onlyClickable || it.clickable) }.toList()
         val hit = nodes.firstOrNull { field(it)!!.trim() == want }
             ?: if (exact) null else nodes.firstOrNull { want in field(it)!! }
         hit?.let { Target(it.bounds, it) }

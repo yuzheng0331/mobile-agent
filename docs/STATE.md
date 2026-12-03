@@ -106,6 +106,8 @@
 
 - **unless 多词（2026-12-03）**：关注类 finder 统一写 `unless: 已关注|互相关注`，`Registry` 同时查 `text`/`desc`。真机复跑抖音两号：`RUN end 完成 total=83300ms`，进度表两条。
 
+- **抖音关注的同名坑（2026-12-03）**：作者页同时有统计「0 关注」（`clickable=false`）和按钮「关注」（`clickable=true`）。关注 finder 现为 `{"text":"关注","exact":true,"clickable":true}`：`exact` 挡掉「已关注/互相关注」，`clickable` 挡掉统计标签。真机复跑 `RUN end 完成 total=92569ms`。
+
 ## 下一步
 
 0. 评论链路：把 `xhs-comment` 也改成「先读当前昵称 → 记账 → 再切号」，与 `xhs-task` 一致。

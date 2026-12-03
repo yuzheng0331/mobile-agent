@@ -94,3 +94,4 @@
 | 2026-12-03 | 抖音关注在视频页完成，不进作者主页；是否已关注靠进度表去重，不做页面校验 | 实测视频页的关注按钮 `desc` 关注前后都是「关注」，状态只体现在图标（红＋消失/✓），界面树读不到；主页才有「已关注」但按要求不跳转 | 用户 + 实测 | 是 | `packs/douyin-task.json`、`docs/STATE.md` |
 | 2026-12-03 | 抖音关注改为「进作者页读状态 → 需要才点 → 返回视频页 → 在视频页交卷」（取代同日“不进主页、只靠进度表”那条） | 视频页的关注状态在树里读不到（desc 恒为「关注」），只看进度表会在清表后误取消关注；作者页有「已关注」可读，用 unless 过滤后已关注就不会再点 | 用户 | 是 | `packs/douyin-task.json`、`docs/STATE.md` |
 | 2026-12-03 | `unless` 支持 `|` 分隔的多个词，并且 `text` 和 `desc` 都查 | 抖音的「互相关注」也算已关注；状态文字有时只在 desc 上，只看 text 会漏 | 用户 | 是 | `core/src/main/kotlin/dev/phoneagent/core/ext/Registry.kt`、`core/src/test/kotlin/dev/phoneagent/core/UnlessTest.kt`、`packs/douyin-task.json`、`packs/xhs-task.json` |
+| 2026-12-03 | 找法加 `clickable` 修饰；抖音关注用它避开作者页的统计「0 关注」 | 作者页同屏有两个「关注」：统计标签 clickable=false、按钮 clickable=true；`exact` 只解决“已关注/互相关注”，解决不了同名不同用途 | 用户 | 是 | `core/src/main/kotlin/dev/phoneagent/core/ext/Builtins.kt`、`core/src/test/kotlin/dev/phoneagent/core/FinderModifiersTest.kt`、`packs/douyin-task.json` |

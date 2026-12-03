@@ -170,11 +170,12 @@
                 "find": [
                   {
                     "text": "关注",
-                    "unless": "已关注|互相关注"
+                    "exact": true,
+                    "clickable": true
                   },
                   {
                     "desc": "关注",
-                    "unless": "已关注|互相关注"
+                    "exact": true
                   }
                 ]
               },
@@ -451,11 +452,12 @@
                     "find": [
                       {
                         "text": "关注",
-                        "unless": "已关注|互相关注"
+                        "exact": true,
+                        "clickable": true
                       },
                       {
                         "desc": "关注",
-                        "unless": "已关注|互相关注"
+                        "exact": true
                       }
                     ]
                   },

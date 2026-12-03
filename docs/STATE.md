@@ -110,6 +110,8 @@
 
 - **精简（2026-12-03）**：抖音去掉 3 个固定 `wait` 与 2 次多余 `launch`（关注块 `back` 已回视频页，不必重开），总时长 92569ms → 67049ms；三个包开头统一成 `back(ignore) → launch`（原来 `launch → back → launch` 三明治）。真机复跑：抖音两号 67049ms、小红书三号 87104ms，进度表齐全。
 
+- **节奏参数源（2026-12-04 已改，待真机确认）**：新增 `InstallId`（SharedPreferences `install.xml`）生成一次性 UUID，`CadenceParams` 由它派生；`seed` 仍用 `nanoTime`，所以同一台机器参数稳定、每轮序列不同。真机确认方式：跑两次看 `install.xml` 值不变。
+
 ## 下一步
 
 0. 评论链路：把 `xhs-comment` 也改成「先读当前昵称 → 记账 → 再切号」，与 `xhs-task` 一致。

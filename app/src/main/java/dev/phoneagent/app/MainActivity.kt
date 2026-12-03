@@ -310,9 +310,8 @@ class MainActivity : Activity() {
                     }
                 }
             }
-            // T-020/T-021: no persisted per-install id exists yet in app (grepped for ANDROID_ID/UUID, none
-            // found), so this falls back to System.nanoTime() per run — varies the rhythm, just not stably per device.
-            val cadence = Cadence(CadenceParams(System.nanoTime().toString()), seed = System.nanoTime(), sleep = Thread::sleep)
+            // T-021：节奏参数按本机安装 UUID 派生（同一台机器稳定），随机序列仍每轮不同。
+            val cadence = Cadence(CadenceParams(InstallId.of(this)), seed = System.nanoTime(), sleep = Thread::sleep)
             Log.i(TAG, "RUN begin ${pack.id} at ${startedAt}")
             val result = try {
                 Runner(device, http = siteHttp, proof = proof, progress = progress, initial = initial, cadence = cadence, observer = object : RunObserver {

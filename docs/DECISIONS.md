@@ -90,3 +90,4 @@
 | 2026-12-03 | 表达式里的变量写裸名（`acc != who`），花括号只用于文案填充 | 写成 `{acc}` 会让 Expr 解析器抛 `IllegalArgumentException`，异常未被捕获、整轮静默崩掉（栈顶在 Runner.block） | 实测 | 是 | `packs/xhs-task.json`、`packs/douyin-task.json` |
 | 2026-12-03 | `Runner` 必须收到 `progress`（`MainActivity` 之前只给了 `SiteProof`） | 否则 `progressGuard` 恒为 false、`progressDone` 不写盘：重复做、进度表永远是空 | 实测 | 是 | `app/src/main/java/dev/phoneagent/app/MainActivity.kt` |
 | 2026-12-03 | 切号成功与否以「个人页昵称 == 目标号」为准，不用 `expect anyText` | 账号面板里本来就有目标名字，`anyText` 是假阳性——实测因此重复在同一个号上做了两轮 | 实测 | 是 | `packs/xhs-task.json`、`packs/douyin-task.json` |
+| 2026-12-03 | 新增找法 `leftOf`（同一行、锚点左边的文字节点），抖音昵称改用它 | 抖音 `resource-id` 是混淆短串不可依赖；`allText.before` 要求节点底部早于锚点顶部，同一行会误排除；用屏幕区域违背“界面树优先” | 用户 | 是 | `core/src/main/kotlin/dev/phoneagent/core/ext/Builtins.kt`、`core/src/test/kotlin/dev/phoneagent/core/LeftOfFinderTest.kt`、`packs/douyin-task.json`、`packs/douyin-comment.json` |

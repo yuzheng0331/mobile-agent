@@ -26,6 +26,13 @@
       "ifMissing": "抖音没回到首页"
     },
     {
+      "do": "wait",
+      "with": {
+        "kind": "reply",
+        "ms": "900"
+      }
+    },
+    {
       "do": "tap",
       "target": {
         "intent": "底部“我”标签",
@@ -41,25 +48,18 @@
           "切换账号"
         ]
       },
-      "timeoutMs": 9000,
+      "timeoutMs": 12000,
       "maxRetry": 3,
-      "ifMissing": "点「我」之后没等到个人页"
+      "ifMissing": "点「我」之后没等到个人页",
+      "onStuck": "ignore"
     },
     {
       "do": "read",
       "target": {
-        "intent": "个人页昵称＝当前登录的号（抖音的 resource-id 是混淆串，只能按区域+排除取）",
+        "intent": "个人页昵称（切换账号左边那个）",
         "find": [
           {
-            "allText": {
-              "region": [
-                0,
-                0.12,
-                1,
-                0.165
-              ],
-              "skip": "切换账号|作品图片|抖音号"
-            }
+            "leftOf": "切换账号"
           }
         ]
       },
@@ -192,6 +192,13 @@
       "ifMissing": "抖音没回到首页"
     },
     {
+      "do": "wait",
+      "with": {
+        "kind": "reply",
+        "ms": "900"
+      }
+    },
+    {
       "do": "tap",
       "target": {
         "intent": "底部“我”标签",
@@ -207,9 +214,10 @@
           "切换账号"
         ]
       },
-      "timeoutMs": 9000,
+      "timeoutMs": 12000,
       "maxRetry": 3,
-      "ifMissing": "点「我」之后没等到个人页"
+      "ifMissing": "点「我」之后没等到个人页",
+      "onStuck": "ignore"
     },
     {
       "do": "tap",
@@ -231,7 +239,8 @@
       },
       "timeoutMs": 8000,
       "maxRetry": 2,
-      "ifMissing": "点「切换账号」之后没出现账号面板"
+      "ifMissing": "点「切换账号」之后没出现账号面板",
+      "onStuck": "ignore"
     },
     {
       "do": "collect",
@@ -293,18 +302,10 @@
             {
               "do": "read",
               "target": {
-                "intent": "切号后个人页昵称",
+                "intent": "个人页昵称（切换账号左边那个）",
                 "find": [
                   {
-                    "allText": {
-                      "region": [
-                        0,
-                        0.12,
-                        1,
-                        0.165
-                      ],
-                      "skip": "切换账号|作品图片|抖音号"
-                    }
+                    "leftOf": "切换账号"
                   }
                 ]
               },
@@ -430,6 +431,13 @@
               "ifMissing": "抖音没回到首页"
             },
             {
+              "do": "wait",
+              "with": {
+                "kind": "reply",
+                "ms": "900"
+              }
+            },
+            {
               "do": "tap",
               "target": {
                 "intent": "底部“我”标签",
@@ -445,9 +453,10 @@
                   "切换账号"
                 ]
               },
-              "timeoutMs": 9000,
+              "timeoutMs": 12000,
               "maxRetry": 3,
-              "ifMissing": "点「我」之后没等到个人页"
+              "ifMissing": "点「我」之后没等到个人页",
+              "onStuck": "ignore"
             },
             {
               "do": "tap",
@@ -469,7 +478,8 @@
               },
               "timeoutMs": 8000,
               "maxRetry": 2,
-              "ifMissing": "点「切换账号」之后没出现账号面板"
+              "ifMissing": "点「切换账号」之后没出现账号面板",
+              "onStuck": "ignore"
             }
           ]
         }

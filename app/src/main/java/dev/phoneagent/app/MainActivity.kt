@@ -262,6 +262,13 @@ class MainActivity : Activity() {
 
     private fun run(pack: Pack, initial: Map<String, JsonElement> = emptyMap(), platform: String = pack.id) {
         val device = AgentService.instance ?: return run { status.text = "请先开启无障碍服务" }
+        // 评论/互动包都靠 `task`（链接、评论号）。从包列表直接跑时没有任务，早退比崩掉好。
+        val needsTask = runCatching {
+            assets.open("${pack.id}.json").bufferedReader().readText().contains("{task.")
+        }.getOrDefault(false)
+        if (needsTask && "task" !in initial) {
+            return run { status.text = "这条包需要一条任务（含链接）：请用下面的按钮跑，或在站点里选一条任务" }
+        }
         val progress = Progress(PrefsProgressStore(applicationContext))
         val startedAt = android.os.SystemClock.uptimeMillis()
         Log.i(TAG, "RUN start ${pack.id} platform=$platform")
@@ -324,7 +331,15 @@ class MainActivity : Activity() {
                             else "Phone Agent：$reason\n如果有弹窗，请手动关掉，关掉后会自动重试（最多等 20 秒）",
                         )
                     }
-                }).run(pack)
+                }).let { runner ->
+                    try {
+                        runner.run(pack)
+                    } catch (e: Exception) {
+                        Log.e(TAG, "RUN crashed ${pack.id}", e)
+                        runOnUiThread { status.text = "运行出错：${e.message ?: e::class.simpleName}" }
+                        return@execute
+                    }
+                }
             } finally {
                 device.display = 0
                 if (Background.owns(display)) Background.release()

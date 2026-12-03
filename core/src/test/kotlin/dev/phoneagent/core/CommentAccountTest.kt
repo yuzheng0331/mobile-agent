@@ -63,9 +63,12 @@ class CommentAccountTest {
     @Test
     fun `both packs switch to the explicitly named second account`() {
         packs.forEach { pack ->
+            // 账号面板两行 + 切号后个人页该有的东西：小红书按 id 读昵称，抖音用「切换账号」左边的名字。
             val fake = FakeDevice(Frame(pack.requires.first(), UiNode(children = listOf(
                 UiNode(text = "第一个号", clickable = true, bounds = Box(0, 0, 200, 100)),
                 UiNode(text = "指定评论号", clickable = true, bounds = Box(0, 100, 200, 200)),
+                UiNode(text = "指定评论号", id = "profile_new_page_avatar_card_nickname", bounds = Box(0, 300, 200, 360)),
+                UiNode(text = "切换账号", bounds = Box(200, 300, 400, 360)),
             ))))
             val pressed = mutableListOf<String?>()
             val device = object : Device by fake {
@@ -76,9 +79,11 @@ class CommentAccountTest {
             }
             val selected = selection(pack)
             val switch = selected.steps.single { it.action == "tap" }
-            assertEquals(8000L, switch.timeoutMs)
-        // 切完必须验证页面上出现目标名字，否则不记账（见 T-028）。
-        assertNotNull(switch.expect, "切号步骤缺少 expect 校验")
+        // 切号靠 timeoutMs/maxRetry 兜住“点不到行”，成功与否由后面的 read+assert 判定（见 T-028）。
+        assertTrue(switch.timeoutMs >= 6000L, "切号步骤的等待太短：${switch.timeoutMs}")
+        val afterSwitch = selected.steps.dropWhile { it !== switch }.drop(1)
+        assertTrue(afterSwitch.any { it.action == "read" }, "切号后没有 read 校验")
+        assertTrue(afterSwitch.any { it.action == "assert" }, "切号后没有 assert 校验")
             assertEquals(2, switch.maxRetry)
             val result = Runner(device, initial = initial("指定评论号")).run(selected)
             assertTrue(result.ok, result.reason)

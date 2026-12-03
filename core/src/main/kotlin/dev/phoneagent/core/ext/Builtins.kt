@@ -31,6 +31,7 @@ object Builtins {
             "lastMessage" to Finder(::lastMessage),
             "longestText" to Finder(::longestText),
             "allText" to Finder(::allText),
+            "leftOf" to Finder(::leftOf),
             // The same for an empty tree, from the screenshot's layout (WeChat).
             "lastBubble" to object : Finder {
                 // Reads the screenshot, which runs only take when the pack needs OCR.
@@ -137,6 +138,21 @@ object Builtins {
         val hit = nodes.firstOrNull { field(it)!!.trim() == want }
             ?: if (exact) null else nodes.firstOrNull { want in field(it)!! }
         hit?.let { Target(it.bounds, it) }
+    }
+
+    /** Nearest text node left of the first text/description anchor, across its vertical center. */
+    private fun leftOf(frame: Frame, spec: JsonObject, registry: Registry): Target? {
+        val value = spec.getValue("leftOf")
+        require(value is JsonPrimitive && value.isString && value.content.isNotBlank()) { "leftOf needs non-blank text" }
+        val anchor = frame.nodes().firstOrNull {
+            it.text?.contains(value.content) == true || it.desc?.contains(value.content) == true
+        } ?: return null
+        return frame.nodes().filter {
+            it !== anchor && !it.text.isNullOrBlank() &&
+                anchor.bounds.centerY in it.bounds.top..it.bounds.bottom &&
+                it.bounds.right <= anchor.bounds.left
+        }.minByOrNull { anchor.bounds.left - it.bounds.right }
+            ?.let { Target(it.bounds, it) }
     }
 
     /**

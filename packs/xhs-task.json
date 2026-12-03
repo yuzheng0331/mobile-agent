@@ -38,7 +38,8 @@
       },
       "timeoutMs": 9000,
       "maxRetry": 3,
-      "ifMissing": "点「我」之后没等到个人页"
+      "ifMissing": "点「我」之后没等到个人页",
+      "onStuck": "ignore"
     },
     {
       "do": "read",
@@ -203,7 +204,8 @@
       },
       "timeoutMs": 9000,
       "maxRetry": 3,
-      "ifMissing": "点「我」之后没等到个人页"
+      "ifMissing": "点「我」之后没等到个人页",
+      "onStuck": "ignore"
     },
     {
       "do": "tap",
@@ -222,7 +224,8 @@
       },
       "timeoutMs": 8000,
       "maxRetry": 2,
-      "ifMissing": "点箭头之后没出现账号面板"
+      "ifMissing": "点箭头之后没出现账号面板",
+      "onStuck": "ignore"
     },
     {
       "do": "read",
@@ -450,7 +453,8 @@
               },
               "timeoutMs": 9000,
               "maxRetry": 3,
-              "ifMissing": "点「我」之后没等到个人页"
+              "ifMissing": "点「我」之后没等到个人页",
+              "onStuck": "ignore"
             },
             {
               "do": "tap",
@@ -469,7 +473,8 @@
               },
               "timeoutMs": 8000,
               "maxRetry": 2,
-              "ifMissing": "点箭头之后没出现账号面板"
+              "ifMissing": "点箭头之后没出现账号面板",
+              "onStuck": "ignore"
             }
           ]
         }

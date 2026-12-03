@@ -135,11 +135,39 @@
       },
       "timeoutMs": 8000,
       "maxRetry": 2,
-      "ifMissing": "切到 {task.commentAccount} 之后页面上没出现这个名字",
-      "expect": {
-        "anyText": [
-          "{task.commentAccount}"
+      "ifMissing": "点不到账号行 {task.commentAccount}"
+    },
+    {
+      "do": "wait",
+      "with": {
+        "kind": "reply",
+        "ms": "1500"
+      }
+    },
+    {
+      "do": "read",
+      "target": {
+        "intent": "个人页昵称（切换账号左边那个）",
+        "find": [
+          {
+            "leftOf": "切换账号"
+          }
         ]
+      },
+      "save": "whoAfter2",
+      "timeoutMs": 6000,
+      "ifMissing": "切号后读不到个人页昵称"
+    },
+    {
+      "let": {
+        "whoOk2": "first(lines(whoAfter2))"
+      }
+    },
+    {
+      "do": "assert",
+      "with": {
+        "expr": "whoOk2 == task.commentAccount",
+        "message": "切到评论号没生效：页面昵称是 {whoOk2}，目标是 {task.commentAccount}"
       }
     },
     {

@@ -40,7 +40,10 @@ class Registry(
     fun find(frame: Frame, spec: JsonObject): Target? {
         spec["unless"]?.let { value ->
             require(value is JsonPrimitive && value.isString && value.content.isNotBlank()) { "unless needs non-blank text" }
-            if (frame.nodes().any { it.text?.contains(value.content) == true }) return null
+            // 多个词用 | 分隔（例如「已关注|互相关注」）：命中任一就算“这条 find 不该成立”。
+            // 文字和描述都要查——抖音的按钮状态常常只在 desc 上。
+            val blocked = value.content.split("|").map(String::trim).filter(String::isNotEmpty)
+            if (frame.nodes().any { n -> blocked.any { w -> n.text?.contains(w) == true || n.desc?.contains(w) == true } }) return null
         }
         return finders[spec.keys.first()]?.find(frame, spec, this)
     }

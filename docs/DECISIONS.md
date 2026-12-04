@@ -101,3 +101,4 @@
 | 2026-12-04 | 扫码流程用「OCR 版面守卫 + dp 坐标」：每步点之前用 `ocrAnyText` 确认版面（轻触照亮 / 所有图片 / 完成），校验不过就中止 | 相册图标是纯图形、OCR 定位不到它本身；但同屏文字可以做“版面指纹”，改版时明确失败而不是点飞 | 用户 | 是 | `packs/wechat-scan-album.json` |
 | 2026-12-04 | 坐标一律写 `left/top`，不用 `bottom` | `at` 的 `bottom` 依赖 Frame 高度（不含导航栏时高度变小），同一 dp 会落到错的位置；实测 `bottom 107` 让相册点击失效，改 `top 693` 后一次成功 | 实测 | 是 | `packs/wechat-scan-album.json` |
 | 2026-12-04 | 交卷前加屏指纹：小红书 `verifyText 条评论`、抖音 `verifyText 分享` | 只保证“截到了图”不够，还要保证截的是**该截的那一屏**；实测两个包都正常通过 | 用户 | 是 | `packs/xhs-task.json`、`packs/douyin-task.json` |
+| 2026-12-04 | `at` 增加 `unit:"fraction"`：坐标写成 0..1 的屏幕比例；扫码包的五个点全部改成比例 | 相册格子/图标位置随屏幕宽高线性缩放，写 dp 换机型就漂；比例跨设备不用改包（自绘页面没有节点可找，只能靠比例+OCR 守版面） | 用户 | 是 | `core/src/main/kotlin/dev/phoneagent/core/ext/Builtins.kt`、`core/src/test/kotlin/dev/phoneagent/core/AtUnitTest.kt`、`packs/wechat-scan-album.json` |

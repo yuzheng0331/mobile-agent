@@ -184,24 +184,28 @@ object Builtins {
      */
     private fun at(frame: Frame, spec: JsonObject, registry: Registry): Target {
         val at = spec.getValue("at").jsonObject
-        val left = at["left"]?.jsonPrimitive?.int
-        val right = at["right"]?.jsonPrimitive?.int
-        val top = at["top"]?.jsonPrimitive?.int
-        val bottom = at["bottom"]?.jsonPrimitive?.int
+        // `"unit": "fraction"`：值是 0..1 的比例（按屏幕宽/高），换机型不用改包；
+        // 缺省 dp（× density）。比例坐标用在自绘页面上（微信扫一扫/相册），那里没有节点可找。
+        val fraction = spec["unit"]?.jsonPrimitive?.content == "fraction"
+        fun value(key: String): Double? = at[key]?.jsonPrimitive?.double
+        val left = value("left")
+        val right = value("right")
+        val top = value("top")
+        val bottom = value("bottom")
         require((left == null) != (right == null)) { "at needs exactly one of left, right" }
         require((top == null) != (bottom == null)) { "at needs exactly one of top, bottom" }
         val fallback = spec["fallback"]?.jsonArray?.map { pair ->
             pair.jsonArray.map { it.jsonPrimitive.int }.also { require(it.size == 2) { "fallback entries are [dx, dy]" } }
         }
         require(fallback == null || fallback.isNotEmpty()) { "fallback must not be empty" }
-        fun px(dp: Int): Int {
-            require(dp >= 0) { "at values must be non-negative" }
-            return Math.round(dp * frame.density)
+        fun px(v: Double, of: Int): Int {
+            require(v >= 0) { "at values must be non-negative" }
+            return Math.round(if (fraction) v * of else v * frame.density).toInt()
         }
         val offsets = listOf(0 to 0) + fallback.orEmpty().map { it[0] to it[1] }
         val box = offsets.firstNotNullOfOrNull { (dx, dy) ->
-            val x = left?.let { px(it + dx) } ?: (frame.width - px(right!! + dx))
-            val y = top?.let { px(it + dy) } ?: (frame.height - px(bottom!! + dy))
+            val x = left?.let { px(it + dx, frame.width) } ?: (frame.width - px(right!! + dx, frame.width))
+            val y = top?.let { px(it + dy, frame.height) } ?: (frame.height - px(bottom!! + dy, frame.height))
             Box(x, y, x + 1, y + 1).takeIf { x in 0..frame.width && y in 0..frame.height }
         } ?: error("at: every candidate is out of bounds")
         return Target(box)

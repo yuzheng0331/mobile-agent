@@ -125,6 +125,8 @@
 - **#7 后台授权自动恢复（2026-12-04）**：`MainActivity.retryRoleRestore()` —— 勾了后台运行且 `lostRole` 时，先 `AdbLauncher.start`（配对过就自动连），再 `Background.restoreRole`；失败每 30s 重试，最多 10 次，都不行才留提示。**真机未验证**（本机还没配对，`Shell.server` 为空）。
 - **#5 小程序码 A 段接线（2026-12-04）**：debug 探针 `--es do image` 走 `ImageInbox(stage)` → `PictureLibrary`，真机得到 `content://media/external/images/media/1000001644` 与 `/sdcard/Pictures/PhoneAgent/probe-20261204-104759.jpg`。B/C 段（扫一扫 → 相册 → 选图）**未打通**：扫一扫页面已能进（发现→扫一扫，坐标 540,793），右下角相册图标定位在 (964,2311)，但点击不打开选图器，待继续 probe。
 
+- **扫一扫入口与相册按钮（2026-12-04 19:0x probe）**：入口两条都通——「发现→扫一扫」(540,793) 与「微信→右上角加号→扫一扫」(902,615)；两条进的是同一个 `BaseScanUI`。**相册按钮点不动**（点/按压均无响应），同时**相机预览全黑**（只有一条绿线）。怀疑扫描器未初始化导致相册入口失效，不是坐标问题。仓库里从未有过扫一扫相关代码，B/C 段仍属未组装。
+
 ## 下一步
 
 0. 评论链路：把 `xhs-comment` 也改成「先读当前昵称 → 记账 → 再切号」，与 `xhs-task` 一致。

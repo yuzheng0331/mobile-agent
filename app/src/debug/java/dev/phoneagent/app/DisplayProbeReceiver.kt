@@ -122,6 +122,20 @@ class DisplayProbeReceiver : BroadcastReceiver() {
                 }
             }
             "frame" -> Log.i(TAG, service.debugFrameSummary())
+            "image" -> {
+                // T-003A 的唯一真实调用方：把一张测试图走 ImageInbox → PictureLibrary 写进相册。
+                // 只看句柄和相册里的文件，不读界面内容。
+                val inbox = dev.phoneagent.core.media.ImageInbox(
+                    PictureLibrary(service),
+                    dev.phoneagent.core.media.BinaryTransport { Result.success(testPng) },
+                )
+                val staged = inbox.stage("probe", "mem://test.png", System.currentTimeMillis())
+                Log.i(TAG, "image stage=${staged.isSuccess} handle=${staged.getOrNull()}")
+                if (intent.getBooleanExtra("release", false)) {
+                    staged.getOrNull()?.let { Log.i(TAG, "image release=${inbox.release(it)}") }
+                }
+            }
+
             "swipe" -> {
                 val ok = service.swipe(
                     dev.phoneagent.core.run.Box(540, 1800, 540, 1800),
@@ -156,6 +170,12 @@ class DisplayProbeReceiver : BroadcastReceiver() {
 
         // DisplayManager.VIRTUAL_DISPLAY_FLAG_*: most are hidden, and an app may not read them by reflection.
         // Values as the shell tool printed them on Android 14 (docs/virtual-display-experiments.md).
+        /** 1x1 白色 PNG：只用来验证「下载→写相册」这条链路，内容无意义。 */
+        private val testPng: ByteArray = android.util.Base64.decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+            android.util.Base64.DEFAULT,
+        )
+
         val FLAGS = mapOf(
             "PUBLIC" to 0x1, "OWN_CONTENT_ONLY" to 0x8, "SUPPORTS_TOUCH" to 0x40, "ROTATES_WITH_CONTENT" to 0x80,
             "DESTROY_CONTENT_ON_REMOVAL" to 0x100, "SHOULD_SHOW_SYSTEM_DECORATIONS" to 0x200, "TRUSTED" to 0x400,

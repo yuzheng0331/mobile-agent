@@ -122,6 +122,9 @@
 
 - **一个号发 N 条已达成（2026-12-04 18:4x）**：抖音两号（`ypc18/ypc17`）→ n=2 → forEach 跑两轮，每轮 `verifyText` 都通过，`END 完成`。关键修正是**去掉固定 sleep**：把读回复块的 `timeoutMs` 放到 40s，实测 19.5s 才等到锚点（原来 20s 正好卡线）。另加 `assert size(all) >= n`，豆包给不够就明确中止。
 
+- **#7 后台授权自动恢复（2026-12-04）**：`MainActivity.retryRoleRestore()` —— 勾了后台运行且 `lostRole` 时，先 `AdbLauncher.start`（配对过就自动连），再 `Background.restoreRole`；失败每 30s 重试，最多 10 次，都不行才留提示。**真机未验证**（本机还没配对，`Shell.server` 为空）。
+- **#5 小程序码 A 段接线（2026-12-04）**：debug 探针 `--es do image` 走 `ImageInbox(stage)` → `PictureLibrary`，真机得到 `content://media/external/images/media/1000001644` 与 `/sdcard/Pictures/PhoneAgent/probe-20261204-104759.jpg`。B/C 段（扫一扫 → 相册 → 选图）**未打通**：扫一扫页面已能进（发现→扫一扫，坐标 540,793），右下角相册图标定位在 (964,2311)，但点击不打开选图器，待继续 probe。
+
 ## 下一步
 
 0. 评论链路：把 `xhs-comment` 也改成「先读当前昵称 → 记账 → 再切号」，与 `xhs-task` 一致。

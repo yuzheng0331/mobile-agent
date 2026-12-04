@@ -55,6 +55,7 @@ class MainActivity : Activity() {
 
     private lateinit var service: TextView
     private lateinit var status: TextView
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private lateinit var inBackground: CheckBox
     private lateinit var loginStatus: TextView
 
@@ -205,11 +206,44 @@ class MainActivity : Activity() {
         // The launcher may get the role back while this screen is up.
         Background.onChange = { runOnUiThread(::refresh) }
         refresh()
+        retryRoleRestore()
     }
 
     override fun onPause() {
         Background.onChange = null
+        roleRetry?.let { handler.removeCallbacks(it) }
+        roleRetry = null
         super.onPause()
+    }
+
+    /**
+     * 后台授权丢了就自己试着拿回来（T-021 后补）：用户勾了后台运行、曾经拿到过角色、现在没了，
+     * 就走 shell 服务重新分配。拿不到就每 30 秒再试，最多 10 次；都失败才留提示。
+     * 不弹窗、不打断——用户随时可以正常用手机。
+     */
+    private var roleRetry: Runnable? = null
+
+    private fun retryRoleRestore(attempt: Int = 0) {
+        roleRetry?.let { handler.removeCallbacks(it) }
+        roleRetry = null
+        if (!Background.wanted(this) || !Background.lostRole(this)) return
+        // 没有 shell 服务就先把它拉起来：配过一次对之后密钥在 filesDir/adb，重连不需要用户操作。
+        if (Shell.server == null) {
+            Log.i(TAG, "后台模式：先起 shell 服务（配对过就会自己连上）")
+            runCatching { AdbLauncher.start(this) }
+        }
+        if (Background.restoreRole(this)) {
+            Log.i(TAG, "后台模式：授权已自动恢复")
+            refresh()
+            return
+        }
+        if (attempt >= 10) {
+            Log.i(TAG, "后台模式：自动恢复放弃（试了 $attempt 次），等用户配对无线调试")
+            return
+        }
+        val next = Runnable { retryRoleRestore(attempt + 1) }
+        roleRetry = next
+        handler.postDelayed(next, 30_000)
     }
 
     private fun refresh() {

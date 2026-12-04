@@ -48,6 +48,8 @@ import dev.phoneagent.core.site.Credentials
 import dev.phoneagent.core.site.SiteHttp
 import dev.phoneagent.core.site.taskVariables
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import java.util.concurrent.Executors
 
 /** Bundled packs with a run button each, plus a link to the accessibility settings. */
@@ -122,9 +124,28 @@ class MainActivity : Activity() {
                 text = "跑一条小红书互动任务"
                 setOnClickListener { runSiteTask("xhs-task") }
             })
+            addView(TextView(context).apply {
+                text = "微信切号（填微信号，如 xyf563005）"
+                textSize = 14f
+            })
+            addView(EditText(context).apply {
+                hint = "微信号"
+                setText(wechatAccountPrefs.getString("wechatAccount", ""))
+                addTextChangedListener(object : android.text.TextWatcher {
+                    override fun afterTextChanged(s: android.text.Editable?) {
+                        wechatAccountPrefs.edit().putString("wechatAccount", s?.toString() ?: "").apply()
+                    }
+                    override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+                    override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+                })
+            })
             addView(Button(context).apply {
                 text = "跑一条扫码任务（微信）"
                 setOnClickListener { runScanTask() }
+            })
+            addView(Button(context).apply {
+                text = "切到指定微信账号"
+                setOnClickListener { runWechatSwitch() }
             })
             addView(service)
             addView(inBackground)
@@ -277,6 +298,25 @@ class MainActivity : Activity() {
 
 
     /** 跑微信扫码包：不取网站任务，直接用相册里最新一张（调试用，真流程要先把二维码写进相册）。 */
+
+    private val wechatAccountPrefs by lazy { getSharedPreferences("wechat_account", MODE_PRIVATE) }
+
+    /** 跑微信切号包：目标账号来自上面那个输入框（微信号，面板里唯一）。 */
+    private fun runWechatSwitch() {
+        val wxid = wechatAccountPrefs.getString("wechatAccount", "").orEmpty().trim()
+        if (wxid.isEmpty()) {
+            status.text = "没填微信切号的微信号，已跳过"
+            return
+        }
+        val pack = runCatching { Packs.parse(assets.open("wechat-switch-account.json").bufferedReader().readText()) }.getOrNull()
+        if (pack == null) {
+            status.text = "wechat-switch-account 包加载失败"
+            return
+        }
+        val vars = mapOf("task" to buildJsonObject { put("wechatAccount", wxid) })
+        run(pack, vars, platform = "微信")
+    }
+
     private fun runScanTask() {
         val pack = runCatching { Packs.parse(assets.open("wechat-scan-album.json").bufferedReader().readText()) }.getOrNull()
         if (pack == null) {

@@ -29,8 +29,14 @@ class CommentAccountTest {
         val end = pack.steps.indexOfFirst { it.let?.containsKey("who") == true }
         assertTrue(start >= 0 && end > start, pack.id)
         assertEquals("task.commentAccount", pack.steps[end].let?.get("who"))
-        return pack.copy(steps = listOf(Step(let = mapOf("accounts" to "lines('第一个号\n指定评论号')"))) +
-            pack.steps.subList(start, end + 1))
+        // 包里“评论号 != 当前号”这个条件依赖前面读到的当前昵称（cur1/cur2），切片时要一起带上。
+        val curKey = pack.steps.firstNotNullOfOrNull { step -> step.let?.keys?.firstOrNull { it.startsWith("cur") } }
+        assertNotNull(curKey, "${pack.id}: 找不到当前昵称变量")
+        val prefix = mutableListOf(
+            Step(let = mapOf("accounts" to "lines('第一个号\n指定评论号')")),
+            Step(let = mapOf(curKey to "'第一个号'")),
+        )
+        return pack.copy(steps = prefix + pack.steps.subList(start, end + 1))
     }
 
     private fun initial(account: String) = mapOf("task" to buildJsonObject { put("commentAccount", account) })
@@ -78,10 +84,18 @@ class CommentAccountTest {
                 }
             }
             val selected = selection(pack)
-            val switch = selected.steps.single { it.action == "tap" }
+            // 切号那一步是“点 {task.commentAccount} 那一行”，切片里还有别的 tap，按目标文本挑。
+            // 切号那一步现在包在 when 里，要递归找。
+            fun flatten(steps: List<Step>): List<Step> = steps.flatMap { s ->
+                listOf(s) + flatten(s.then.orEmpty()) + flatten(s.body.orEmpty())
+            }
+            val all = flatten(selected.steps)
+            val switch = all.single {
+                it.action == "tap" && it.target?.find?.toString()?.contains("{task.commentAccount}") == true
+            }
         // 切号靠 timeoutMs/maxRetry 兜住“点不到行”，成功与否由后面的 read+assert 判定（见 T-028）。
         assertTrue(switch.timeoutMs >= 6000L, "切号步骤的等待太短：${switch.timeoutMs}")
-        val afterSwitch = selected.steps.dropWhile { it !== switch }.drop(1)
+        val afterSwitch = all.dropWhile { it !== switch }.drop(1)
         assertTrue(afterSwitch.any { it.action == "read" }, "切号后没有 read 校验")
         assertTrue(afterSwitch.any { it.action == "assert" }, "切号后没有 assert 校验")
             assertEquals(2, switch.maxRetry)

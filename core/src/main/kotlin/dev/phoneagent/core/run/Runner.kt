@@ -26,6 +26,13 @@ private const val LAUNCH_CHECK_MS = 5_000L   // 豆包这类冷启动要 3–4 �
 private const val USER_WAIT_MS = 20_000L
 
 /** Action steps a [Cadence] waits before (T-021); `launch` and non-action steps are excluded. */
+/**
+ * 单步硬上限：任何一步（含 OCR 期望、滚动、等待）超过它就中止整轮。
+ * 存在的理由：微信这类树是空的界面只能靠 OCR，OCR 一帧要 1–3 秒；一旦某步的期望永远不成立，
+ * 循环会一直转，用户看到的是“目标 App 卡住不动”。宁可报错，也不让机器人在手机上磨。
+ */
+private const val STEP_DEADLINE_MS = 60_000L
+
 private val ACTIONS_WITH_CADENCE = setOf("tap", "long", "type", "swipe", "submitProof")
 
 /** How a step ended. The `SITE_` ones are `http` steps: see [answer]. */
@@ -347,7 +354,9 @@ class Runner(
 
         if (step.action == "scrollTo") {
             settled = null
+            val deadline = device.nowMs() + STEP_DEADLINE_MS
             while (true) {
+                if (device.nowMs() > deadline) return trace(Outcome.MISSING)
                 var start = device.nowMs()
                 val frame = capture()
                 lastSeen = frame
@@ -376,7 +385,9 @@ class Runner(
             }
         }
 
+        val stepDeadline = device.nowMs() + STEP_DEADLINE_MS
         while (true) {
+            if (device.nowMs() > stepDeadline) return trace(Outcome.ACTION_FAILED)
             if (action.needsTarget) {
                 val start = device.nowMs()
                 // Only ever touch the apps the pack declares; another app in front is waited out, then refused.

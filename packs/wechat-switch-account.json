@@ -28,7 +28,7 @@
           {
             "at": {
               "left": 324,
-              "top": 774
+              "top": 767
             },
             "why": "微信底部 tab 是自绘的、树里没有节点；用 dp 的 left/top（不依赖屏幕高度，导航栏不会让它漂）"
           }
@@ -105,7 +105,7 @@
     {
       "do": "tap",
       "target": {
-        "intent": "目标账号那一行（微信号唯一，昵称可能重名）",
+        "intent": "目标账号那一行：用「登录标识」定位（面板第二行原文：微信号/手机号/QQ号），昵称会重名（面板上就有两个同名），不能当键",
         "find": [
           {
             "ocrText": "{task.wechatAccount}"
@@ -120,7 +120,7 @@
       "do": "assert",
       "with": {
         "expr": "true",
-        "message": "已切到 {task.wechatAccount}；微信会重载界面"
+        "message": "已切到登录标识 {task.wechatAccount} 对应的账号；进度表的键就用这串登录标识（昵称只用于展示）"
       }
     }
   ]

@@ -42,6 +42,11 @@ object Builtins {
                 override val needs = setOf("ocr")
                 override fun find(frame: Frame, spec: JsonObject, registry: Registry) = chatRow(frame, spec)
             },
+            // 读出「某块区域里是什么字」：`read` 用它存值（微信树是空的，昵称/账号只能靠 OCR 读）。
+            "ocrLine" to object : Finder {
+                override val needs = setOf("ocr")
+                override fun find(frame: Frame, spec: JsonObject, registry: Registry) = ocrLine(frame, spec)
+            },
             "ocrText" to object : Finder {
                 override val needs = setOf("ocr")
                 override fun find(frame: Frame, spec: JsonObject, registry: Registry) = ocrText(frame, spec)
@@ -114,6 +119,19 @@ object Builtins {
      * [area]) limits it to part of the screen. Matching is the same as `text`
      * (whitespace ignored, since OCR spaces vary). The target is a point: no node.
      */
+    /**
+     * 区域里那一行字（只识别、不检测）：`{"ocrLine": {"region": [l,t,r,b]}}`，region 是屏幕比例。
+     * 返回的 Target 带着识别出的文字，`read` 会把它存进变量——微信这类没有无障碍文本的界面靠这个读昵称。
+     */
+    private fun ocrLine(frame: Frame, spec: JsonObject): Target? {
+        val r = (spec["ocrLine"] as? JsonObject)?.get("region")?.let(::region) ?: return null
+        val box = Box((r[0] * frame.width).toInt(), (r[1] * frame.height).toInt(), (r[2] * frame.width).toInt(), (r[3] * frame.height).toInt())
+        val hit = frame.ocrLine(box) ?: return null
+        val text = hit.text.trim()
+        if (text.isEmpty()) return null
+        return Target(hit.bounds, UiNode(text = text, bounds = hit.bounds))
+    }
+
     private fun ocrText(frame: Frame, spec: JsonObject): Target? {
         val want = spec.getValue("ocrText").jsonPrimitive.content.filterNot(Char::isWhitespace)
         val exact = spec["exact"]?.jsonPrimitive?.boolean == true

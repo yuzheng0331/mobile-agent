@@ -103,3 +103,4 @@
 | 2026-12-04 | 交卷前加屏指纹：小红书 `verifyText 条评论`、抖音 `verifyText 分享` | 只保证“截到了图”不够，还要保证截的是**该截的那一屏**；实测两个包都正常通过 | 用户 | 是 | `packs/xhs-task.json`、`packs/douyin-task.json` |
 | 2026-12-04 | `at` 增加 `unit:"fraction"`：坐标写成 0..1 的屏幕比例；扫码包的五个点全部改成比例 | 相册格子/图标位置随屏幕宽高线性缩放，写 dp 换机型就漂；比例跨设备不用改包（自绘页面没有节点可找，只能靠比例+OCR 守版面） | 用户 | 是 | `core/src/main/kotlin/dev/phoneagent/core/ext/Builtins.kt`、`core/src/test/kotlin/dev/phoneagent/core/AtUnitTest.kt`、`packs/wechat-scan-album.json` |
 | 2026-12-05 | 微信的进度键用「切号面板第二行的登录标识」（微信号/手机号/QQ号原文），昵称只做展示 | 面板上确实有两个同名账号（三三来了 ×2），只看昵称会把两个号合并成一条进度、第二个永远被跳过；「我」页看不到手机号、个人资料又是脱敏的，所以昵称无法替代唯一键。代价：用户改微信号/换绑手机号后旧进度对不上，会重做一次 | 用户 | 是 | `packs/wechat-switch-account.json`、`docs/STATE.md` |
+| 2026-12-05 | 新增找法 `ocrLine`：读出指定区域里那一行字（只识别不检测），配合 `read` 存值 | 微信树是空的，昵称/账号只能 OCR；`ocrText` 只能回答“有没有这段字”，读不出“这里是什么”，切号后的昵称校验缺的就是它 | 用户 | 是 | `core/src/main/kotlin/dev/phoneagent/core/ext/Builtins.kt`、`core/src/test/kotlin/dev/phoneagent/core/OcrLineTest.kt` |

@@ -1,0 +1,128 @@
+{
+  "schemaVersion": 1,
+  "id": "wechat-scan-album",
+  "version": "0.1.0",
+  "author": "phone-agent",
+  "requires": [
+    "com.tencent.mm"
+  ],
+  "needs": [
+    "ocr"
+  ],
+  "steps": [
+    {
+      "do": "launch",
+      "app": "com.tencent.mm",
+      "expect": {
+        "ocrAnyText": "微信"
+      },
+      "timeoutMs": 15000,
+      "maxRetry": 2,
+      "ifMissing": "微信没打开到聊天列表"
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "聊天列表右上角的加号",
+        "find": [
+          {
+            "at": {
+              "left": 333,
+              "top": 30
+            },
+            "why": "加号是自绘图标，无障碍树里没有文字节点，只能按 dp 贴边点；版面守卫见下一步"
+          }
+        ]
+      },
+      "timeoutMs": 4000,
+      "onStuck": "ignore"
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "加号菜单里的「扫一扫」",
+        "find": [
+          {
+            "at": {
+              "left": 301,
+              "top": 205
+            },
+            "why": "菜单项文字在自绘面板上，树里读不到；用下一步的「轻触照亮」确认进对了页面"
+          }
+        ]
+      },
+      "expect": {
+        "ocrAnyText": "轻触照亮"
+      },
+      "timeoutMs": 8000,
+      "maxRetry": 2,
+      "ifMissing": "没进扫一扫（加号菜单版面变了？）"
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "扫一扫右下角的相册图标",
+        "find": [
+          {
+            "at": {
+              "left": 317,
+              "top": 693
+            },
+            "why": "相册是纯图形按钮，树里没有节点；实测中心 (950,2080)px / 1080x2400"
+          }
+        ]
+      },
+      "expect": {
+        "ocrAnyText": "所有图片"
+      },
+      "timeoutMs": 8000,
+      "maxRetry": 2,
+      "ifMissing": "没打开微信相册（版面变了或相册图标失效）"
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "相册第一格（按时间倒序＝最新，就是刚写进来的二维码）",
+        "find": [
+          {
+            "at": {
+              "left": 47,
+              "top": 112
+            },
+            "why": "相册网格是自绘的，树里读不到；第一格位置固定，用下一步的「完成」确认选中成功"
+          }
+        ]
+      },
+      "expect": {
+        "ocrAnyText": "完成"
+      },
+      "timeoutMs": 8000,
+      "maxRetry": 2,
+      "ifMissing": "没选中相册第一格（相册里没有图，或版面变了）"
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "预览页右上角的「完成」",
+        "find": [
+          {
+            "at": {
+              "left": 327,
+              "top": 41
+            },
+            "why": "按钮在自绘标题栏里，树里没有节点；完成之后由调用方看识别结果"
+          }
+        ]
+      },
+      "timeoutMs": 6000,
+      "ifMissing": "没点到「完成」"
+    },
+    {
+      "do": "assert",
+      "with": {
+        "expr": "true",
+        "message": "已把相册图交给微信识别；识别结果需要在下一步读取（真机验证待真实小程序码）"
+      }
+    }
+  ]
+}

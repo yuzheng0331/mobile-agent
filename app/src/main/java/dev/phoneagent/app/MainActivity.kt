@@ -122,6 +122,10 @@ class MainActivity : Activity() {
                 text = "跑一条小红书互动任务"
                 setOnClickListener { runSiteTask("xhs-task") }
             })
+            addView(Button(context).apply {
+                text = "跑一条扫码任务（微信）"
+                setOnClickListener { runScanTask() }
+            })
             addView(service)
             addView(inBackground)
         addView(CheckBox(context).apply {
@@ -269,6 +273,17 @@ class MainActivity : Activity() {
             val file = java.io.File(filesDir, "last-run.txt")
             if (truncate) file.writeText("") else file.appendText(line + "\n")
         }
+    }
+
+
+    /** 跑微信扫码包：不取网站任务，直接用相册里最新一张（调试用，真流程要先把二维码写进相册）。 */
+    private fun runScanTask() {
+        val pack = runCatching { Packs.parse(assets.open("wechat-scan-album.json").bufferedReader().readText()) }.getOrNull()
+        if (pack == null) {
+            status.text = "wechat-scan-album 包加载失败"
+            return
+        }
+        run(pack, emptyMap(), platform = "微信")
     }
 
     private fun runSiteTask(packId: String = "douyin-task") {

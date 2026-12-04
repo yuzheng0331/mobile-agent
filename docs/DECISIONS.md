@@ -98,3 +98,6 @@
 | 2026-12-04 | 节奏参数改用持久化的安装 UUID（`InstallId`）派生，随机序列仍每轮不同 | 原来是 `CadenceParams(System.nanoTime().toString())`，等于每轮换一套参数，与 T-021「同 UUID 同参数」不符；只自生成 UUID，不读 OAID/Android ID/机型 | 用户 | 是 | `app/src/main/java/dev/phoneagent/app/InstallId.kt`、`app/src/main/java/dev/phoneagent/app/MainActivity.kt` |
 | 2026-12-04 | 后台授权丢失后自动恢复：勾了后台运行、曾拿到角色、现在没了 → 先起 shell 服务再 `grantRole`，失败每 30 秒重试、最多 10 次 | 原来只在跑任务时试一次，用户看到的是“授权没了”却不会自己回来；配过一次对之后密钥在 `filesDir/adb`，重连不需要用户操作 | 用户 | 是 | `app/src/main/java/dev/phoneagent/app/MainActivity.kt` |
 | 2026-12-04 | `ImageInbox` / `PictureLibrary` 接上真实调用方（debug 探针 `--es do image`） | T-003A 的能力一直没人调用（孤儿类）；现在走通「字节 → 命名 → MediaStore」并在真机看到 `Pictures/PhoneAgent/probe-*.jpg` | 用户 | 是 | `app/src/debug/java/dev/phoneagent/app/DisplayProbeReceiver.kt`、`docs/STATE.md` |
+| 2026-12-04 | 扫码流程用「OCR 版面守卫 + dp 坐标」：每步点之前用 `ocrAnyText` 确认版面（轻触照亮 / 所有图片 / 完成），校验不过就中止 | 相册图标是纯图形、OCR 定位不到它本身；但同屏文字可以做“版面指纹”，改版时明确失败而不是点飞 | 用户 | 是 | `packs/wechat-scan-album.json` |
+| 2026-12-04 | 坐标一律写 `left/top`，不用 `bottom` | `at` 的 `bottom` 依赖 Frame 高度（不含导航栏时高度变小），同一 dp 会落到错的位置；实测 `bottom 107` 让相册点击失效，改 `top 693` 后一次成功 | 实测 | 是 | `packs/wechat-scan-album.json` |
+| 2026-12-04 | 交卷前加屏指纹：小红书 `verifyText 条评论`、抖音 `verifyText 分享` | 只保证“截到了图”不够，还要保证截的是**该截的那一屏**；实测两个包都正常通过 | 用户 | 是 | `packs/xhs-task.json`、`packs/douyin-task.json` |

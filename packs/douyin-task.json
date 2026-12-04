@@ -188,6 +188,14 @@
           ]
         },
         {
+          "do": "verifyText",
+          "with": {
+            "text": "分享",
+            "message": "交卷前不在视频页（截图不是视频界面）"
+          },
+          "timeoutMs": 4000
+        },
+        {
           "do": "submitProof",
           "with": {
             "taskId": "{task.id}"
@@ -451,6 +459,14 @@
                   }
                 }
               ]
+            },
+            {
+              "do": "verifyText",
+              "with": {
+                "text": "分享",
+                "message": "交卷前不在视频页（截图不是视频界面）"
+              },
+              "timeoutMs": 4000
             },
             {
               "do": "submitProof",

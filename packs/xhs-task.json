@@ -171,6 +171,14 @@
           "ifMissing": "没滚到评论区：凭证里拍不到自己的头像"
         },
         {
+          "do": "verifyText",
+          "with": {
+            "text": "条评论",
+            "message": "交卷前不在评论区（截图里会没有自己的头像）"
+          },
+          "timeoutMs": 4000
+        },
+        {
           "do": "submitProof",
           "with": {
             "taskId": "{task.id}"
@@ -420,6 +428,14 @@
               "max": 12,
               "timeoutMs": 3000,
               "ifMissing": "没滚到评论区：凭证里拍不到自己的头像"
+            },
+            {
+              "do": "verifyText",
+              "with": {
+                "text": "条评论",
+                "message": "交卷前不在评论区（截图里会没有自己的头像）"
+              },
+              "timeoutMs": 4000
             },
             {
               "do": "submitProof",

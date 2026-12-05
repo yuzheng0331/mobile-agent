@@ -22,6 +22,7 @@
         <package android:name="com.ss.android.ugc.aweme" />
         <package android:name="com.quark.browser" />
     <package android:name="com.larus.nova" />
+        <package android:name="info.red.virtual" />
     </queries>
 
     <application

@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "xhs-container",
+  "version": "0.2.0",
+  "author": "phone-agent",
+  "requires": ["info.red.virtual"],
+  "needs": [],
+  "steps": [
+    { "do": "assert", "with": { "expr": "true", "message": "自用路线：容器（悟空分身 info.red.virtual）里的小红书分身" } },
+
+    { "do": "launch", "app": "info.red.virtual", "expect": { "anyText": ["新增分身", "分身"] }, "timeoutMs": 20000, "maxRetry": 2,
+      "ifMissing": "没进悟空分身首页（WKHomeActivity，分身列表）" },
+
+    { "do": "tap",
+      "target": { "intent": "分身列表里的「0-小红书」", "find": [{ "text": "0-小红书" }] },
+      "expect": { "anyText": ["打开分身"] }, "timeoutMs": 12000, "maxRetry": 2,
+      "ifMissing": "点「0-小红书」后没进分身详情页" },
+
+    { "do": "tap",
+      "target": { "intent": "分身详情页底部的「打开分身」", "find": [{ "text": "打开分身" }] },
+      "expect": { "anyText": ["首页", "关注"] }, "timeoutMs": 25000, "maxRetry": 2,
+      "ifMissing": "点了「打开分身」但没进小红书首页" },
+
+    { "do": "assert", "with": { "expr": "true", "message": "容器里的小红书已打开到首页" } }
+  ]
+}

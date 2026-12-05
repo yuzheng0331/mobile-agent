@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.pm.PackageManager
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -184,6 +185,16 @@ class MainActivity : Activity() {
                 setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
             })
             // Once, for background runs without a computer: the code goes in through a notification (Pairing).
+            addView(Button(context).apply {
+                text = "授予悬浮窗权限（后台启动豆包用）"
+                setOnClickListener {
+                    if (Settings.canDrawOverlays(this@MainActivity)) {
+                        status.text = "已授予"
+                    } else {
+                        startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                    }
+                }
+            })
             addView(Button(context).apply {
                 text = "配对无线调试（后台运行用，只需一次）"
                 setOnClickListener {

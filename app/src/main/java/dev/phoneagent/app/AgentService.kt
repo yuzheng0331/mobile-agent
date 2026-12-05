@@ -297,7 +297,18 @@ class AgentService : AccessibilityService(), Device {
         // An app is on one display at a time: starting it here would pull it from under the user (MainActivity says why).
         if (display != 0 && foreground(0) == packageName) return false
         if (display == 0) {
-            if (!startSafely(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), null)) return false
+            repeat(2) {
+                if (!startSafely(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), null)) return false
+                val deadline = nowMs() + 1_500L
+                while (true) {
+                    if (foreground(0) == packageName) return true
+                    val remaining = deadline - nowMs()
+                    if (remaining <= 0) break
+                    Thread.sleep(minOf(150L, remaining))
+                }
+            }
+            Log.i("PhoneAgent", "launch $packageName timed out after two attempts; active=${foreground(0)}")
+            return false
         } else if (Background.owns(display)) {
             // Role mode: our display is trusted and public, so we may start other apps on it. The display is new
             // each run (Background.release), so the app starts at its start screen without a back key.

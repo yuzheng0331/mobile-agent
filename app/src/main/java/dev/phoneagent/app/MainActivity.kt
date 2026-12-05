@@ -146,6 +146,19 @@ class MainActivity : Activity() {
                 text = "跑一条扫码任务（微信）"
                 setOnClickListener { runScanTask() }
             })
+            addView(EditText(context).apply {
+                hint = "微信任务链接"
+                contentDescription = "微信任务链接"
+                setSingleLine(true)
+                setText(wechatAccountPrefs.getString("wechatLink", ""))
+                addTextChangedListener(object : TextWatcher {
+                    override fun afterTextChanged(s: Editable?) {
+                        wechatAccountPrefs.edit().putString("wechatLink", s?.toString() ?: "").apply()
+                    }
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                })
+            })
             addView(Button(context).apply {
                 text = "切到指定微信账号"
                 setOnClickListener { runWechatSwitch() }
@@ -386,15 +399,27 @@ class MainActivity : Activity() {
 
     private fun run(pack: Pack, initial: Map<String, JsonElement> = emptyMap(), platform: String = pack.id) {
         val device = AgentService.instance ?: return run { status.text = "请先开启无障碍服务" }
+        val variables = if (pack.id == "wechat-task" && "task" !in initial) {
+            val link = wechatAccountPrefs.getString("wechatLink", "").orEmpty().trim()
+            if (link.isEmpty()) {
+                status.text = "没填微信任务链接"
+                return
+            }
+            mapOf("task" to buildJsonObject {
+                put("id", "debug-wechat-task")
+                put("title", "微信调试")
+                put("url", link)
+            })
+        } else initial
         // 评论/互动包都靠 `task`（链接、评论号）。从包列表直接跑时没有任务，早退比崩掉好。
         val needsTask = runCatching {
             assets.open("${pack.id}.json").bufferedReader().readText().contains("{task.")
         }.getOrDefault(false)
-        if (needsTask && "task" !in initial) {
+        if (needsTask && "task" !in variables) {
             return run { status.text = "这条包需要一条任务（含链接）：请用下面的按钮跑，或在站点里选一条任务" }
         }
         val qrUrl = if (pack.id == "wechat-task") {
-            val url = ((initial["task"] as? JsonObject)?.get("url") as? JsonPrimitive)?.content
+            val url = ((variables["task"] as? JsonObject)?.get("url") as? JsonPrimitive)?.content
             if (url.isNullOrBlank()) {
                 status.text = "微信视频号任务缺少 task.url：请选用带链接的任务"
                 return
@@ -456,7 +481,7 @@ class MainActivity : Activity() {
                 Log.i(TAG, "RUN begin ${pack.id} at ${startedAt}")
                 traceFile(pack.id, truncate = true)
                 val result = try {
-                    Runner(device, http = siteHttp, proof = proof, progress = progress, initial = initial, cadence = cadence, observer = object : RunObserver {
+                    Runner(device, http = siteHttp, proof = proof, progress = progress, initial = variables, cadence = cadence, observer = object : RunObserver {
                         override fun onStep(trace: StepTrace) {
                             device.hideHint()
                             val line = timing(trace)

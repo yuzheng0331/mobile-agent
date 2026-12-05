@@ -1,0 +1,9 @@
+第 1 步 launch：找 0 / 动 3619 / 等 529 / 查 8965 ms，SUCCESS
+第 2 步 tap：找 26 / 动 60 / 等 0 / 查 0 ms，SUCCESS
+第 3 步 tap：找 118 / 动 56 / 等 8011 / 查 1828 ms，SUCCESS
+第 4 步 tap：找 0 / 动 53 / 等 1408 / 查 10160 ms，SUCCESS
+第 7 步 tap：找 1860 / 动 63 / 等 808 / 查 1995 ms，SUCCESS
+第 9 步 wait：找 0 / 动 413 / 等 0 / 查 0 ms，SUCCESS
+第 10 步 wait：找 0 / 动 379 / 等 0 / 查 0 ms，SUCCESS
+第 11 步 submitProof：找 0 / 动 0 / 等 0 / 查 0 ms，SUCCESS
+END 完成

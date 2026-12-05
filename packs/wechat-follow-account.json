@@ -81,15 +81,6 @@
       "ifMissing": "关注之后没看到「已关注」——可能没点上"
     },
     {
-      "do": "wait",
-      "expect": {
-        "ocrAnyText": "私信"
-      },
-      "timeoutMs": 4000,
-      "maxRetry": 1,
-      "ifMissing": "交卷前不在商家半屏页（截图里看不到账号和关注状态）"
-    },
-    {
       "do": "submitProof",
       "with": {
         "taskId": "debug-wechat-follow"

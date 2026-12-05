@@ -115,21 +115,18 @@
     {
       "do": "tap",
       "target": {
-        "intent": "预览页右上角的「完成」",
+        "intent": "预览页的「完成」（没进预览页时找不到就不点，避免点到页面右上角的菜单）",
         "find": [
           {
-            "at": {
-              "left": 0.907,
-              "top": 0.051
-            },
-            "why": "按钮在自绘标题栏里，树里没有节点；完成之后由调用方看识别结果",
-            "unit": "fraction"
+            "ocrText": "完成",
+            "exact": true
           }
         ]
       },
       "timeoutMs": 6000,
       "ifMissing": "没点到「完成」",
-      "onStuck": "ignore"
+      "onStuck": "ignore",
+      "maxRetry": 1
     },
     {
       "do": "assert",

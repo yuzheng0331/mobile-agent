@@ -146,6 +146,8 @@
 
 - **本地二维码（2026-12-05 21:5x）**：`core.qr.QrCode` 字节模式编码器，与 Python `qrcode` 逐格对拍通过（两组：29×29 掩码 3、21×21 掩码 0）；App 侧 `QrPng.render`（白底黑块 + 4 模块静区）→ `PictureLibrary.saveImage`，真机实测 29×29 / 2515 B / **222 ms** 写入相册 `content://media/external/images/media/1000001677`；探针支持 `--es do qr --es text <url> [--ez release true]` 用完即删。**未通**：用这个二维码跑扫码包，微信落在 `FinderSelfUI`（视频号「我的」）而不是视频页 `FinderShareFeedRelUI`——同一条链接第一次扫能进视频页，后面几次都进「我的」，需要再查（可能是账号/加载时序）。
 
+- **跨设备坐标（2026-12-05 22:xx）**：三个微信包的坐标统一成「横向比例 + 纵向从底边」（`{"at":{"left":0.9,"bottom":0.012},"unit":"fraction"}`），按钮类一律 `ocrText`（预览「完成」、半屏页「关注」exact、切号面板的登录标识）。实测踩坑：`bottom 0.038` 落在 tab 上沿外（tab 中心离 frame 底边只有约 15px），改 `0.012` 后「我」标签一次点中（OCR 读到 `设置`）。扫码包第 6 步原来是坐标点「完成」，二维码被直接识别、没进预览页时这一下会点到视频页右上角菜单、把页面带到「我的」——起因就是多按了这一步，现在改成 OCR 找「完成」，找不到就不点。真机复跑：`END 完成`，落在 `FinderShareFeedRelUI`（视频页）。
+
 ## 下一步
 
 0. 评论链路：把 `xhs-comment` 也改成「先读当前昵称 → 记账 → 再切号」，与 `xhs-task` 一致。

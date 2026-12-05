@@ -14,6 +14,7 @@ import android.text.TextWatcher
 import android.util.Log
 import android.provider.Settings
 import android.view.WindowInsets
+import android.view.View
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
@@ -70,6 +71,8 @@ class MainActivity : Activity() {
     /** 测试模式：一切照跑，但不向网站写任何东西（不上传、不提交）。 */
     private var dryRun: CheckBox? = null
     private val commentAccounts by lazy { getSharedPreferences("comment_accounts", MODE_PRIVATE) }
+    private val skipXhs get() = commentAccounts.getBoolean("skipXhs", false)
+    private val useContainerXhs get() = commentAccounts.getBoolean("useContainerXhs", false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -83,6 +86,33 @@ class MainActivity : Activity() {
             textSize = 16f
             isChecked = Background.wanted(context)
             setOnCheckedChangeListener { _, on -> Background.want(context, on) }
+        }
+        val packColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val packs = loadPacks()
+        val xhsCommentButton = Button(this).apply {
+            text = "跑一条小红书评论任务"
+            setOnClickListener { runSiteTask("xhs-comment") }
+        }
+        val xhsTaskButton = Button(this).apply {
+            text = "跑一条小红书互动任务"
+            setOnClickListener { runSiteTask("xhs-task") }
+        }
+        fun refreshPacks() {
+            val xhsVisibility = if (skipXhs) View.GONE else View.VISIBLE
+            xhsCommentButton.visibility = xhsVisibility
+            xhsTaskButton.visibility = xhsVisibility
+            packColumn.removeAllViews()
+            packs.forEach { (name, pack, problems) ->
+                val id = pack?.id ?: name.removeSuffix(".json")
+                if (skipXhs && id.startsWith("xhs-")) return@forEach
+                if (id == "xhs-container" && !useContainerXhs) return@forEach
+                packColumn.addView(Button(this).apply {
+                    text = pack?.aliases?.firstOrNull() ?: name
+                    isEnabled = pack != null && problems.isEmpty()
+                    setOnClickListener { run(pack!!) }
+                })
+                if (problems.isNotEmpty()) packColumn.addView(TextView(this).apply { text = "$name 无法加载：\n${problems.joinToString("\n")}" })
+            }
         }
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -112,6 +142,23 @@ class MainActivity : Activity() {
                     })
                 })
             }
+            addView(CheckBox(context).apply {
+                text = "我用自己的应用分身管小红书"
+                isChecked = skipXhs
+                setOnCheckedChangeListener { _, on ->
+                    commentAccounts.edit().putBoolean("skipXhs", on).apply()
+                    refreshPacks()
+                    status.text = if (on) "小红书任务已跳过（你用自己的分身管）" else ""
+                }
+            })
+            addView(CheckBox(context).apply {
+                text = "用容器分身跑小红书（自用）"
+                isChecked = useContainerXhs
+                setOnCheckedChangeListener { _, on ->
+                    commentAccounts.edit().putBoolean("useContainerXhs", on).apply()
+                    refreshPacks()
+                }
+            })
             addView(Button(context).apply {
                 text = "跑一条网站任务"
                 setOnClickListener { runSiteTask() }
@@ -120,14 +167,8 @@ class MainActivity : Activity() {
                 text = "跑一条评论任务"
                 setOnClickListener { runSiteTask("douyin-comment") }
             })
-            addView(Button(context).apply {
-                text = "跑一条小红书评论任务"
-                setOnClickListener { runSiteTask("xhs-comment") }
-            })
-            addView(Button(context).apply {
-                text = "跑一条小红书互动任务"
-                setOnClickListener { runSiteTask("xhs-task") }
-            })
+            addView(xhsCommentButton)
+            addView(xhsTaskButton)
             addView(TextView(context).apply {
                 text = "微信切号（填微信号，如 xyf563005）"
                 textSize = 14f
@@ -211,14 +252,8 @@ class MainActivity : Activity() {
                 setOnClickListener { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
             })
         }
-        loadPacks().forEach { (name, pack, problems) ->
-            column.addView(Button(this).apply {
-                text = pack?.aliases?.firstOrNull() ?: name
-                isEnabled = pack != null && problems.isEmpty()
-                setOnClickListener { run(pack!!) }
-            })
-            if (problems.isNotEmpty()) column.addView(TextView(this).apply { text = "$name 无法加载：\n${problems.joinToString("\n")}" })
-        }
+        refreshPacks()
+        column.addView(packColumn)
         setContentView(ScrollView(this).apply { addView(column) })
         restoreSession()
     }
@@ -388,8 +423,12 @@ class MainActivity : Activity() {
             val skippedWechat = if (packId == "wechat-task") 0 else fetched.getOrNull().orEmpty().count {
                 it.status == "active" && it.platform == "微信"
             }
+            val skippedXhs = if (!skipXhs) 0 else fetched.getOrNull().orEmpty().count {
+                it.status == "active" && it.platform == "小红书"
+            }
             val task = fetched.getOrNull()?.firstOrNull {
                 it.status == "active" && it.platform == wantPlatform && (packId == "wechat-task" || !it.linkUrl.isNullOrBlank()) &&
+                    (!skipXhs || it.platform != "小红书") &&
                     (packId == "wechat-task" || it.platform != "微信")
             }
             val pack = task?.let {
@@ -409,11 +448,20 @@ class MainActivity : Activity() {
                     else -> run(pack, taskVariables(task, parseQuota(task.name), resolvedAppUrl = resolvedAppUrl, commentAccount = commentAccount), platform = task.platform)
                 }
                 if (skippedWechat > 0) status.append("\n微信任务暂时短路，跳过 $skippedWechat 条")
+                if (skippedXhs > 0) status.append("\n小红书任务已跳过 $skippedXhs 条（使用自己的应用分身）")
             }
         }
     }
 
     private fun run(pack: Pack, initial: Map<String, JsonElement> = emptyMap(), platform: String = pack.id) {
+        if (skipXhs && pack.id.startsWith("xhs-")) {
+            status.text = "小红书任务已跳过 1 条（使用自己的应用分身）"
+            return
+        }
+        if (pack.id == "xhs-container" && !useContainerXhs) {
+            status.text = "容器分身未启用，已跳过"
+            return
+        }
         val device = AgentService.instance ?: return run { status.text = "请先开启无障碍服务" }
         val variables = if (pack.id == "wechat-task" && "task" !in initial) {
             val link = wechatAccountPrefs.getString("wechatLink", "").orEmpty().trim()

@@ -107,3 +107,5 @@
 | 2026-12-05 | 找法加 `rightOf`（树里锚点右边同行的第一个文字节点），与 `leftOf` 成对 | 抖音/微信的版面里经常要“取某个标签旁边那个”，写坐标会漂 | 实测 | 是 | `core/src/main/kotlin/dev/phoneagent/core/ext/Builtins.kt` |
 | 2026-12-05 | 找法加 `ocrCellRight`：OCR 认出锚点后往右偏一格（`cell` 是屏宽比例） | 微信相册是自绘网格、**无障碍树为空**，`rightOf` 找不到「拍摄照片」；它一出现就把最新图片挤到第二格，硬点第一格会点到相机 | 实测 | 是 | `core/src/main/kotlin/dev/phoneagent/core/ext/Builtins.kt`、`packs/wechat-scan-album.json` |
 | 2026-12-05 | 微信「关注」包用 `{"ocrText":"关注","exact":true}` 点关注 | 关注后按钮变成「已关注」，普通包含匹配仍会命中「关注」→ 再点一次就取消关注；`exact` 只匹配整段文字 | 实测 | 是 | `packs/wechat-follow-account.json` |
+| 2026-12-05 | 二维码在本地生成（`core.qr.QrCode`，字节模式、版本 1–10、纠错 L/M），与 Python `qrcode` 的矩阵逐格对拍 | 视频号链接不是深链、只能靠扫一扫；`app` 不联网也不加载运行时代码，所以编码必须本地算。自写编码器要能证明画对了——画错微信就扫不出来 | 用户 | 是 | `core/src/main/kotlin/dev/phoneagent/core/qr/QrCode.kt`、`core/src/test/kotlin/dev/phoneagent/core/QrCodeTest.kt` |
+| 2026-12-05 | 走二维码路线而不是“聊天发链接”：链接生成本地二维码 → 写相册 → 扫一扫 → 用完 `release` 删图 | 微信的搜索框/输入框**不在无障碍树里**，`type`（ACTION_SET_TEXT）没有节点可用；`adb input text` 又不支持中文。二维码全程不碰输入框，也不留聊天记录 | 用户 | 是 | `app/src/debug/java/dev/phoneagent/app/QrPng.kt`、`app/src/debug/java/dev/phoneagent/app/DisplayProbeReceiver.kt` |

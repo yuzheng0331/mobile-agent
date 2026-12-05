@@ -136,6 +136,29 @@ class DisplayProbeReceiver : BroadcastReceiver() {
                 }
             }
 
+            "qr" -> {
+                // 浏览器/任务里的链接 → 本地生成二维码 → 写进相册，供微信扫一扫识别。
+                // 全程本地：编码器在 core，不联网、不加载运行时代码。
+                val text = intent.getStringExtra("text").orEmpty()
+                if (text.isBlank()) {
+                    Log.i(TAG, "qr: 缺少 --es text")
+                } else {
+                    val started = System.currentTimeMillis()
+                    val matrix = dev.phoneagent.core.qr.QrCode.encode(text)
+                    val bytes = QrPng.render(matrix, quiet = 4, scale = 12)
+                    val saved = PictureLibrary(service).saveImage(
+                        bytes,
+                        "qr-" + System.currentTimeMillis() + ".png",
+                    )
+                    Log.i(TAG, "qr: ${matrix.size}x${matrix.size} ${bytes.size}B ${System.currentTimeMillis() - started}ms handle=${saved.getOrNull()} err=${saved.exceptionOrNull()}")
+                    saved.getOrNull()?.let { handle ->
+                        if (intent.getBooleanExtra("release", false)) {
+                            Log.i(TAG, "qr release=${PictureLibrary(service).deleteImage(handle)}")
+                        }
+                    }
+                }
+            }
+
             "swipe" -> {
                 val ok = service.swipe(
                     dev.phoneagent.core.run.Box(540, 1800, 540, 1800),

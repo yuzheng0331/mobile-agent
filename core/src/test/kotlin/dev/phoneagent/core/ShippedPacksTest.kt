@@ -20,12 +20,12 @@ class ShippedPacksTest {
         val scan = Packs.parse(File(dir, "wechat-scan-album.json").readText())
         val follow = Packs.parse(File(dir, "wechat-follow-account.json").readText())
         val task = Packs.parse(File(dir, "wechat-task.json").readText())
-        assertEquals(11, task.steps.size)
+        assertEquals(10, task.steps.size)
         assertEquals(scan.steps.take(6), task.steps.take(6))
-        // The standalone follow pack has a debug entry assert; the combined pack has a proof-page guard.
-        assertEquals(follow.steps.drop(2).dropLast(1), task.steps.drop(6).dropLast(2))
-        assertEquals("wait", task.steps[9].action)
-        assertEquals(buildJsonObject { put("ocrAnyText", "私信") }, task.steps[9].expect)
+        // The standalone follow pack has two debug entry steps before the shared follow flow.
+        assertEquals(follow.steps.drop(2).dropLast(1), task.steps.drop(6).dropLast(1))
+        assertEquals("wait", task.steps[8].action)
+        assertEquals(buildJsonObject { put("ocrAnyText", "已关注") }, task.steps[8].expect)
         assertEquals(follow.steps.last().copy(with = buildJsonObject { put("taskId", "debug-wechat-task") }), task.steps.last())
         assertEquals(scan.requires, task.requires)
         assertEquals(scan.needs, task.needs)

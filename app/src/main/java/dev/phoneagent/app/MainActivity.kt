@@ -374,8 +374,12 @@ class MainActivity : Activity() {
                 packId.startsWith("xhs") -> "小红书"
                 else -> "抖音"
             }
+            val skippedWechat = if (packId == "wechat-task") 0 else fetched.getOrNull().orEmpty().count {
+                it.status == "active" && it.platform == "微信"
+            }
             val task = fetched.getOrNull()?.firstOrNull {
-                it.status == "active" && it.platform == wantPlatform && (packId == "wechat-task" || !it.linkUrl.isNullOrBlank())
+                it.status == "active" && it.platform == wantPlatform && (packId == "wechat-task" || !it.linkUrl.isNullOrBlank()) &&
+                    (packId == "wechat-task" || it.platform != "微信")
             }
             val pack = task?.let {
                 runCatching { Packs.parse(assets.open("$packId.json").bufferedReader().readText()) }.getOrNull()
@@ -393,6 +397,7 @@ class MainActivity : Activity() {
                     pack == null -> status.text = "$packId 包加载失败"
                     else -> run(pack, taskVariables(task, parseQuota(task.name), resolvedAppUrl = resolvedAppUrl, commentAccount = commentAccount), platform = task.platform)
                 }
+                if (skippedWechat > 0) status.append("\n微信任务暂时短路，跳过 $skippedWechat 条")
             }
         }
     }

@@ -60,10 +60,6 @@ object Builtins {
                 override val needs = setOf("ocr")
                 override fun find(frame: Frame, spec: JsonObject, registry: Registry) = ocrAt(frame, spec)
             },
-            "ocrLeftmost" to object : Finder {
-                override val needs = setOf("ocr")
-                override fun find(frame: Frame, spec: JsonObject, registry: Registry) = ocrLeftmost(frame, spec)
-            },
         ),
         expectations = mapOf(
             "anyText" to Expectation { frame, arg -> texts(arg).let { (words, region) -> words.any { onScreen(frame, it, region) } } },
@@ -125,17 +121,6 @@ object Builtins {
             if (skip.none { it in read }) return Target(Box(avatar.left, avatar.top, (0.95 * shot.width).toInt(), avatar.bottom))
         }
         return null
-    }
-
-    /** Leftmost OCR box fully inside a screen-fraction region; ties go to the topmost. */
-    private fun ocrLeftmost(frame: Frame, spec: JsonObject): Target? {
-        val r = region(spec.getValue("ocrLeftmost").jsonObject.getValue("region"))
-        val box = Box((r[0] * frame.width).toInt(), (r[1] * frame.height).toInt(), (r[2] * frame.width).toInt(), (r[3] * frame.height).toInt())
-        val hit = frame.ocr(box).filter {
-            it.bounds.left >= box.left && it.bounds.top >= box.top &&
-                it.bounds.right <= box.right && it.bounds.bottom <= box.bottom
-        }.minWithOrNull(compareBy<TextHit> { it.bounds.left }.thenBy { it.bounds.top }) ?: return null
-        return Target(Box(hit.bounds.centerX, hit.bounds.centerY, hit.bounds.centerX + 1, hit.bounds.centerY + 1))
     }
 
     /**

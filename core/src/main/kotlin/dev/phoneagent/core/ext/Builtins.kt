@@ -32,6 +32,7 @@ object Builtins {
             "longestText" to Finder(::longestText),
             "allText" to Finder(::allText),
             "leftOf" to Finder(::leftOf),
+            "rightOf" to Finder(::rightOf),
             // The same for an empty tree, from the screenshot's layout (WeChat).
             "lastBubble" to object : Finder {
                 // Reads the screenshot, which runs only take when the pack needs OCR.
@@ -43,6 +44,10 @@ object Builtins {
                 override fun find(frame: Frame, spec: JsonObject, registry: Registry) = chatRow(frame, spec)
             },
             // 读出「某块区域里是什么字」：`read` 用它存值（微信树是空的，昵称/账号只能靠 OCR 读）。
+            "ocrCellRight" to object : Finder {
+                override val needs = setOf("ocr")
+                override fun find(frame: Frame, spec: JsonObject, registry: Registry) = ocrCellRight(frame, spec)
+            },
             "ocrLine" to object : Finder {
                 override val needs = setOf("ocr")
                 override fun find(frame: Frame, spec: JsonObject, registry: Registry) = ocrLine(frame, spec)
@@ -132,6 +137,23 @@ object Builtins {
         return Target(hit.bounds, UiNode(text = text, bounds = hit.bounds))
     }
 
+    /**
+     * OCR 锚点右边一格的中心点：`{"ocrCellRight": {"text": "拍摄照片", "cell": 0.25}}`。
+     * 微信相册是自绘网格、无障碍树里没有任何节点，所以“相机按钮占掉第一格”只能靠 OCR 判断：
+     * 认出「拍摄照片」那颗后，最新一张图就在它右边 `cell` 个屏宽处。
+     */
+    private fun ocrCellRight(frame: Frame, spec: JsonObject): Target? {
+        val arg = (spec["ocrCellRight"] as? JsonObject) ?: return null
+        val want = arg["text"]?.jsonPrimitive?.content?.filterNot(Char::isWhitespace) ?: return null
+        val cell = arg["cell"]?.jsonPrimitive?.double ?: 0.25
+        val box = area(frame, spec)
+        val hit = ocrHits(frame, box).firstOrNull { it.second.contains(want) }?.first ?: return null
+        val x = Math.round(hit.bounds.centerX + cell * frame.width).toInt()
+        val y = hit.bounds.centerY
+        if (x !in 0..frame.width) return null
+        return Target(Box(x, y, x + 1, y + 1))
+    }
+
     private fun ocrText(frame: Frame, spec: JsonObject): Target? {
         val want = spec.getValue("ocrText").jsonPrimitive.content.filterNot(Char::isWhitespace)
         val exact = spec["exact"]?.jsonPrimitive?.boolean == true
@@ -162,6 +184,24 @@ object Builtins {
     }
 
     /** Nearest text node left of the first text/description anchor, across its vertical center. */
+    /**
+     * 锚点右边、同一行的第一个文字节点（`leftOf` 的镜像）。
+     * 用在微信相册：第一格出现「拍摄照片」时，最新一张图就在它右边。
+     */
+    private fun rightOf(frame: Frame, spec: JsonObject, registry: Registry): Target? {
+        val value = spec.getValue("rightOf")
+        require(value is JsonPrimitive && value.isString && value.content.isNotBlank()) { "rightOf needs non-blank text" }
+        val anchor = frame.nodes().firstOrNull {
+            it.text?.contains(value.content) == true || it.desc?.contains(value.content) == true
+        } ?: return null
+        return frame.nodes().filter {
+            it !== anchor && !it.text.isNullOrBlank() &&
+                anchor.bounds.centerY in it.bounds.top..it.bounds.bottom &&
+                it.bounds.left >= anchor.bounds.right
+        }.minByOrNull { it.bounds.left - anchor.bounds.right }
+            ?.let { Target(it.bounds, it) }
+    }
+
     private fun leftOf(frame: Frame, spec: JsonObject, registry: Registry): Target? {
         val value = spec.getValue("leftOf")
         require(value is JsonPrimitive && value.isString && value.content.isNotBlank()) { "leftOf needs non-blank text" }

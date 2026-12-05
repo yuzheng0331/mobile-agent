@@ -85,24 +85,32 @@
     {
       "do": "tap",
       "target": {
-        "intent": "相册第一格（按时间倒序＝最新，就是刚写进来的二维码）",
+        "intent": "相册里最新那张：认出「拍摄照片」就取它右边一格，否则取第一格",
         "find": [
+          {
+            "ocrCellRight": {
+              "text": "拍摄照片",
+              "cell": 0.25
+            },
+            "why": "微信相册是自绘网格、无障碍树是空的；「拍摄照片」按钮会占掉第一格，只能靠 OCR 认出它再往右偏一格"
+          },
           {
             "at": {
               "left": 0.131,
               "top": 0.14
             },
-            "why": "相册网格是自绘的，树里读不到；第一格位置固定，用下一步的「完成」确认选中成功",
-            "unit": "fraction"
+            "unit": "fraction",
+            "why": "没有「拍摄照片」时最新一张就在第一格；比例坐标跨机型"
           }
         ]
       },
       "expect": {
         "ocrAnyText": "完成"
       },
-      "timeoutMs": 8000,
-      "maxRetry": 2,
-      "ifMissing": "没选中相册第一格（相册里没有图，或版面变了）"
+      "timeoutMs": 12000,
+      "maxRetry": 3,
+      "ifMissing": "没选中相册第一格（相册里没有图，或版面变了）",
+      "onStuck": "ignore"
     },
     {
       "do": "tap",
@@ -120,7 +128,8 @@
         ]
       },
       "timeoutMs": 6000,
-      "ifMissing": "没点到「完成」"
+      "ifMissing": "没点到「完成」",
+      "onStuck": "ignore"
     },
     {
       "do": "assert",

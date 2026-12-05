@@ -147,6 +147,10 @@ class MainActivity : Activity() {
                 text = "切到指定微信账号"
                 setOnClickListener { runWechatSwitch() }
             })
+            addView(Button(context).apply {
+                text = "微信关注（当前视频页）"
+                setOnClickListener { runScanTask("wechat-follow-account") }
+            })
             addView(service)
             addView(inBackground)
         addView(CheckBox(context).apply {
@@ -317,13 +321,17 @@ class MainActivity : Activity() {
         run(pack, vars, platform = "微信")
     }
 
-    private fun runScanTask() {
-        val pack = runCatching { Packs.parse(assets.open("wechat-scan-album.json").bufferedReader().readText()) }.getOrNull()
+    private fun runScanTask(packId: String = "wechat-scan-album") {
+        val pack = runCatching { Packs.parse(assets.open("$packId.json").bufferedReader().readText()) }.getOrNull()
         if (pack == null) {
-            status.text = "wechat-scan-album 包加载失败"
+            status.text = "$packId 包加载失败"
             return
         }
-        run(pack, emptyMap(), platform = "微信")
+        val vars = mapOf("task" to buildJsonObject {
+            put("id", "debug-" + System.currentTimeMillis())
+            put("title", "微信调试")
+        })
+        run(pack, vars, platform = "微信")
     }
 
     private fun runSiteTask(packId: String = "douyin-task") {

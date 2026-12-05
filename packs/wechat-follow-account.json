@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "id": "wechat-follow-account",
+  "version": "0.1.0",
+  "author": "phone-agent",
+  "requires": [
+    "com.tencent.mm"
+  ],
+  "needs": [
+    "ocr"
+  ],
+  "steps": [
+    {
+      "do": "assert",
+      "with": {
+        "expr": "true",
+        "message": "起点：微信视频号视频页（由扫码/链接打开后调用本包）"
+      }
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "视频页左下角的商家头像",
+        "find": [
+          {
+            "at": {
+              "left": 30,
+              "top": 752
+            },
+            "why": "视频号页无障碍树是空的（实测 1 个节点 0 文字），头像纯图形；实测中心 (90,2256)px / 1080x2400"
+          }
+        ]
+      },
+      "expect": {
+        "ocrAnyText": "私信"
+      },
+      "timeoutMs": 8000,
+      "maxRetry": 2,
+      "ifMissing": "点头像后没弹出商家半屏页（版面变了？）"
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "半屏页里的「关注」（已关注时被 exact 挡掉，不会取消关注）",
+        "find": [
+          {
+            "ocrText": "关注",
+            "exact": true
+          }
+        ]
+      },
+      "onStuck": "ignore",
+      "timeoutMs": 5000
+    },
+    {
+      "do": "verifyText",
+      "with": {
+        "text": "已关注",
+        "message": "关注之后没看到「已关注」——可能没点上"
+      },
+      "timeoutMs": 6000
+    },
+    {
+      "do": "verifyText",
+      "with": {
+        "text": "私信",
+        "message": "交卷前不在商家半屏页（截图里看不到账号和关注状态）"
+      },
+      "timeoutMs": 4000
+    },
+    {
+      "do": "submitProof",
+      "with": {
+        "taskId": "{task.id}"
+      }
+    }
+  ]
+}

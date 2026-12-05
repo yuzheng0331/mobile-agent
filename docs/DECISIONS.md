@@ -106,3 +106,4 @@
 | 2026-12-05 | 新增找法 `ocrLine`：读出指定区域里那一行字（只识别不检测），配合 `read` 存值 | 微信树是空的，昵称/账号只能 OCR；`ocrText` 只能回答“有没有这段字”，读不出“这里是什么”，切号后的昵称校验缺的就是它 | 用户 | 是 | `core/src/main/kotlin/dev/phoneagent/core/ext/Builtins.kt`、`core/src/test/kotlin/dev/phoneagent/core/OcrLineTest.kt` |
 | 2026-12-05 | 找法加 `rightOf`（树里锚点右边同行的第一个文字节点），与 `leftOf` 成对 | 抖音/微信的版面里经常要“取某个标签旁边那个”，写坐标会漂 | 实测 | 是 | `core/src/main/kotlin/dev/phoneagent/core/ext/Builtins.kt` |
 | 2026-12-05 | 找法加 `ocrCellRight`：OCR 认出锚点后往右偏一格（`cell` 是屏宽比例） | 微信相册是自绘网格、**无障碍树为空**，`rightOf` 找不到「拍摄照片」；它一出现就把最新图片挤到第二格，硬点第一格会点到相机 | 实测 | 是 | `core/src/main/kotlin/dev/phoneagent/core/ext/Builtins.kt`、`packs/wechat-scan-album.json` |
+| 2026-12-05 | 微信「关注」包用 `{"ocrText":"关注","exact":true}` 点关注 | 关注后按钮变成「已关注」，普通包含匹配仍会命中「关注」→ 再点一次就取消关注；`exact` 只匹配整段文字 | 实测 | 是 | `packs/wechat-follow-account.json` |

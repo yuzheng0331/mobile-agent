@@ -1,0 +1,7 @@
+第 1 步 launch：找 0 / 动 546 / 等 907 / 查 3156 ms，SUCCESS
+第 2 步 tap：找 6 / 动 65 / 等 0 / 查 0 ms，SUCCESS
+第 3 步 tap：找 94 / 动 53 / 等 8011 / 查 1916 ms，SUCCESS
+第 4 步 tap：找 4 / 动 53 / 等 1508 / 查 10154 ms，SUCCESS
+第 7 步 tap：找 42 / 动 56 / 等 302 / 查 8057 ms，NO_EFFECT
+第 7 步 tap：找 251 / 动 57 / 等 302 / 查 8840 ms，NO_EFFECT
+END 第 7 步（视频页左下角的商家头像）：操作后没有出现预期的界面

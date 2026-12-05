@@ -56,6 +56,10 @@ object Builtins {
                 override val needs = setOf("ocr")
                 override fun find(frame: Frame, spec: JsonObject, registry: Registry) = ocrText(frame, spec)
             },
+            "ocrAt" to object : Finder {
+                override val needs = setOf("ocr")
+                override fun find(frame: Frame, spec: JsonObject, registry: Registry) = ocrAt(frame, spec)
+            },
         ),
         expectations = mapOf(
             "anyText" to Expectation { frame, arg -> texts(arg).let { (words, region) -> words.any { onScreen(frame, it, region) } } },
@@ -152,6 +156,20 @@ object Builtins {
         val y = hit.bounds.centerY
         if (x !in 0..frame.width) return null
         return Target(Box(x, y, x + 1, y + 1))
+    }
+
+    /** First OCR text match, offset from its center by fractions of the screen width/height. */
+    private fun ocrAt(frame: Frame, spec: JsonObject): Target? {
+        val arg = spec.getValue("ocrAt").jsonObject
+        val want = arg.getValue("text").jsonPrimitive.content.filterNot(Char::isWhitespace)
+        val dx = arg.getValue("dx").jsonPrimitive.double
+        val dy = arg.getValue("dy").jsonPrimitive.double
+        require(want.isNotEmpty() && dx.isFinite() && dy.isFinite()) { "ocrAt needs non-blank text and finite dx/dy" }
+        val hit = ocrHits(frame, null).firstOrNull { want in it.second }?.first ?: return null
+        val x = Math.round(hit.bounds.centerX + dx * frame.width)
+        val y = Math.round(hit.bounds.centerY + dy * frame.height)
+        if (x < 0 || x >= frame.width || y < 0 || y >= frame.height) return null
+        return Target(Box(x.toInt(), y.toInt(), x.toInt() + 1, y.toInt() + 1))
     }
 
     private fun ocrText(frame: Frame, spec: JsonObject): Target? {

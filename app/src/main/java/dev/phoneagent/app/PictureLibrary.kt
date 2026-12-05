@@ -15,7 +15,7 @@ class PictureLibrary(private val context: Context) : MediaLibrary {
         val resolver = context.contentResolver
         val pending = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, displayName)
-            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(MediaStore.Images.Media.MIME_TYPE, if (displayName.endsWith(".png", ignoreCase = true)) "image/png" else "image/jpeg")
             put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/PhoneAgent")
             put(MediaStore.Images.Media.IS_PENDING, 1)
         }

@@ -1,0 +1,198 @@
+{
+  "schemaVersion": 1,
+  "id": "wechat-task",
+  "version": "0.1.0",
+  "author": "phone-agent",
+  "requires": [
+    "com.tencent.mm"
+  ],
+  "needs": [
+    "ocr"
+  ],
+  "steps": [
+    {
+      "do": "launch",
+      "app": "com.tencent.mm",
+      "expect": {
+        "ocrAnyText": "微信"
+      },
+      "timeoutMs": 15000,
+      "maxRetry": 2,
+      "ifMissing": "微信没打开到聊天列表"
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "聊天列表右上角的加号",
+        "find": [
+          {
+            "at": {
+              "left": 0.926,
+              "top": 0.037
+            },
+            "why": "加号是自绘图标，无障碍树里没有文字节点，只能按 dp 贴边点；版面守卫见下一步",
+            "unit": "fraction"
+          }
+        ]
+      },
+      "timeoutMs": 4000,
+      "onStuck": "ignore"
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "加号菜单里的「扫一扫」",
+        "find": [
+          {
+            "at": {
+              "left": 0.835,
+              "top": 0.256
+            },
+            "why": "菜单项文字在自绘面板上，树里读不到；用下一步的「轻触照亮」确认进对了页面",
+            "unit": "fraction"
+          }
+        ]
+      },
+      "expect": {
+        "ocrAnyText": "轻触照亮"
+      },
+      "timeoutMs": 8000,
+      "maxRetry": 2,
+      "ifMissing": "没进扫一扫（加号菜单版面变了？）"
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "扫一扫右下角的相册图标",
+        "find": [
+          {
+            "at": {
+              "left": 0.88,
+              "top": 0.867
+            },
+            "why": "相册是纯图形按钮，树里没有节点；实测中心 (950,2080)px / 1080x2400",
+            "unit": "fraction"
+          }
+        ]
+      },
+      "expect": {
+        "ocrAnyText": "所有图片"
+      },
+      "timeoutMs": 8000,
+      "maxRetry": 2,
+      "ifMissing": "没打开微信相册（版面变了或相册图标失效）"
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "相册里最新那张：认出「拍摄照片」就取它右边一格，否则取第一格",
+        "find": [
+          {
+            "ocrCellRight": {
+              "text": "拍摄照片",
+              "cell": 0.25
+            },
+            "why": "微信相册是自绘网格、无障碍树是空的；「拍摄照片」按钮会占掉第一格，只能靠 OCR 认出它再往右偏一格"
+          },
+          {
+            "at": {
+              "left": 0.131,
+              "top": 0.14
+            },
+            "unit": "fraction",
+            "why": "没有「拍摄照片」时最新一张就在第一格；比例坐标跨机型"
+          }
+        ]
+      },
+      "expect": {
+        "ocrAnyText": "完成"
+      },
+      "timeoutMs": 12000,
+      "maxRetry": 3,
+      "ifMissing": "没选中相册第一格（相册里没有图，或版面变了）",
+      "onStuck": "ignore"
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "预览页的「完成」（没进预览页时找不到就不点，避免点到页面右上角的菜单）",
+        "find": [
+          {
+            "ocrText": "完成",
+            "exact": true
+          }
+        ]
+      },
+      "timeoutMs": 6000,
+      "ifMissing": "没点到「完成」",
+      "onStuck": "ignore",
+      "maxRetry": 1
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "视频页左下角的商家头像",
+        "find": [
+          {
+            "ocrAt": {
+              "text": "评论",
+              "dx": -0.85,
+              "dy": 0.0
+            },
+            "why": "视频页底部操作栏的竖直位置随文案变化（实测两支视频头像 y 分别是 2256 与 2178），写死会错；「评论」总在同一行最右，用它当锚点左移 0.85 屏宽"
+          },
+          {
+            "at": {
+              "left": 0.083,
+              "bottom": 0.026
+            },
+            "why": "视频页无障碍树是空的（1 节点 0 文字），头像纯图形；横向比例 + 从底边量（实测 (90,2256)/1080x2400）",
+            "unit": "fraction"
+          }
+        ]
+      },
+      "expect": {
+        "ocrAnyText": "私信"
+      },
+      "timeoutMs": 8000,
+      "maxRetry": 2,
+      "ifMissing": "点头像后没弹出商家半屏页（版面变了？）"
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "半屏页里的「关注」（已关注时被 exact 挡掉，不会取消关注）",
+        "find": [
+          {
+            "ocrText": "关注",
+            "exact": true
+          }
+        ]
+      },
+      "onStuck": "ignore",
+      "timeoutMs": 5000
+    },
+    {
+      "do": "verifyText",
+      "with": {
+        "text": "已关注",
+        "message": "关注之后没看到「已关注」——可能没点上"
+      },
+      "timeoutMs": 6000
+    },
+    {
+      "do": "verifyText",
+      "with": {
+        "text": "私信",
+        "message": "交卷前不在商家半屏页（截图里看不到账号和关注状态）"
+      },
+      "timeoutMs": 4000
+    },
+    {
+      "do": "submitProof",
+      "with": {
+        "taskId": "{task.id}"
+      }
+    }
+  ]
+}

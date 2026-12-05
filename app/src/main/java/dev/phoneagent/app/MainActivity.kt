@@ -36,6 +36,7 @@ import dev.phoneagent.core.pack.Packs
 import dev.phoneagent.core.pack.validate
 import dev.phoneagent.core.progress.Progress
 import dev.phoneagent.core.quota.parseQuota
+import dev.phoneagent.core.qr.QrCode
 import dev.phoneagent.core.run.Cadence
 import dev.phoneagent.core.run.CadenceParams
 import dev.phoneagent.core.run.Http
@@ -48,6 +49,8 @@ import dev.phoneagent.core.site.Credentials
 import dev.phoneagent.core.site.SiteHttp
 import dev.phoneagent.core.site.taskVariables
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.util.concurrent.Executors
@@ -150,6 +153,10 @@ class MainActivity : Activity() {
             addView(Button(context).apply {
                 text = "微信关注（当前视频页）"
                 setOnClickListener { runScanTask("wechat-follow-account") }
+            })
+            addView(Button(context).apply {
+                text = "微信视频号任务（用当前任务链接）"
+                setOnClickListener { runWechatTask() }
             })
             addView(service)
             addView(inBackground)
@@ -334,6 +341,8 @@ class MainActivity : Activity() {
         run(pack, vars, platform = "微信")
     }
 
+    private fun runWechatTask() = runSiteTask("wechat-task")
+
     private fun runSiteTask(packId: String = "douyin-task") {
         val site = siteHttp ?: return run { status.text = "未登录，没法跑网站任务" }
         val config = SiteConfigStore(this).load() ?: return run { status.text = "未配置站点" }
@@ -346,10 +355,14 @@ class MainActivity : Activity() {
             if (site.current().expiresAtMs <= System.currentTimeMillis()) site.refreshNow()
             var fetched = client.tasks(site.current())
             if (fetched.isFailure && site.refreshNow()) fetched = client.tasks(site.current())
-            // Only tasks this pack can actually run: 抖音 + 有可用链接。微信 image 类没有 url，硬跑会崩。
-            val wantPlatform = if (packId.startsWith("xhs")) "小红书" else "抖音"
+            // 微信任务允许缺链接进入入口校验，明确提示 task.url 缺失。
+            val wantPlatform = when {
+                packId == "wechat-task" -> "微信"
+                packId.startsWith("xhs") -> "小红书"
+                else -> "抖音"
+            }
             val task = fetched.getOrNull()?.firstOrNull {
-                it.status == "active" && it.platform == wantPlatform && !it.linkUrl.isNullOrBlank()
+                it.status == "active" && it.platform == wantPlatform && (packId == "wechat-task" || !it.linkUrl.isNullOrBlank())
             }
             val pack = task?.let {
                 runCatching { Packs.parse(assets.open("$packId.json").bufferedReader().readText()) }.getOrNull()
@@ -380,6 +393,14 @@ class MainActivity : Activity() {
         if (needsTask && "task" !in initial) {
             return run { status.text = "这条包需要一条任务（含链接）：请用下面的按钮跑，或在站点里选一条任务" }
         }
+        val qrUrl = if (pack.id == "wechat-task") {
+            val url = ((initial["task"] as? JsonObject)?.get("url") as? JsonPrimitive)?.content
+            if (url.isNullOrBlank()) {
+                status.text = "微信视频号任务缺少 task.url：请选用带链接的任务"
+                return
+            }
+            url
+        } else null
         val progress = Progress(PrefsProgressStore(applicationContext))
         val startedAt = android.os.SystemClock.uptimeMillis()
         Log.i(TAG, "RUN start ${pack.id} platform=$platform")
@@ -393,94 +414,114 @@ class MainActivity : Activity() {
         val ocr = "ocr" in pack.needs
         device.useOcr(ocr)
         worker.execute {
-            // No role and no shell server: start one over wireless debugging (it also gives the role back).
-            if (background && !Background.hasRole(app) && Shell.server == null) AdbLauncher.start(app)
-            // Neither role nor shell server: run on the main display rather than not at all.
-            val display = if (!background) 0 else Background.display(app, metrics.bounds.width(), metrics.bounds.height() - statusBar, dpi) ?: 0
-            val lines = mutableListOf<String>()
-            if (background && display == 0) lines += "后台运行不可用（${AdbLauncher.problem ?: "没有授权，也没有 shell 服务"}），改在前台跑"
-            // In the background the user may be typing: never take their keyboard away.
-            val fast = ocr && display == 0 && device.useFastCores(true)
-            if (ocr && !fast) lines += if (display != 0) "后台运行：OCR 只能用部分 CPU 核" else "未启用加速：OCR 只能用部分 CPU 核，会慢约 30%"
-            device.display = display
-            device.displayTop = statusBar
-            // 与 Runner 共用同一个 SiteHttp：它刷新后的会话才是最新的，SiteProof 必须读那一份。
-            val proof = if (dryRun?.isChecked == true) {
-                DryProof
-            } else {
-                siteHttp?.let { site ->
-                    SiteConfigStore(app).load()?.let { config ->
-                        SiteProof(
-                            device,
-                            Client(config.base, config.domain, UrlConnectionTransport(), config.anonKey),
-                            site,
-                            progress,
-                            platform,
-                            site.current().userId,
-                        )
+            val pictures = PictureLibrary(app)
+            var qrHandle: String? = null
+            try {
+                if (qrUrl != null) {
+                    qrHandle = pictures.saveImage(
+                        QrPng.render(QrCode.encode(qrUrl)),
+                        "wechat-task-${System.currentTimeMillis()}.png",
+                    ).getOrThrow()
+                }
+                // No role and no shell server: start one over wireless debugging (it also gives the role back).
+                if (background && !Background.hasRole(app) && Shell.server == null) AdbLauncher.start(app)
+                // Neither role nor shell server: run on the main display rather than not at all.
+                val display = if (!background) 0 else Background.display(app, metrics.bounds.width(), metrics.bounds.height() - statusBar, dpi) ?: 0
+                val lines = mutableListOf<String>()
+                if (background && display == 0) lines += "后台运行不可用（${AdbLauncher.problem ?: "没有授权，也没有 shell 服务"}），改在前台跑"
+                // In the background the user may be typing: never take their keyboard away.
+                val fast = ocr && display == 0 && device.useFastCores(true)
+                if (ocr && !fast) lines += if (display != 0) "后台运行：OCR 只能用部分 CPU 核" else "未启用加速：OCR 只能用部分 CPU 核，会慢约 30%"
+                device.display = display
+                device.displayTop = statusBar
+                // 与 Runner 共用同一个 SiteHttp：它刷新后的会话才是最新的，SiteProof 必须读那一份。
+                val proof = if (dryRun?.isChecked == true) {
+                    DryProof
+                } else {
+                    siteHttp?.let { site ->
+                        SiteConfigStore(app).load()?.let { config ->
+                            SiteProof(
+                                device,
+                                Client(config.base, config.domain, UrlConnectionTransport(), config.anonKey),
+                                site,
+                                progress,
+                                platform,
+                                site.current().userId,
+                            )
+                        }
                     }
                 }
-            }
-            // T-021：节奏参数按本机安装 UUID 派生（同一台机器稳定），随机序列仍每轮不同。
-            val cadence = Cadence(CadenceParams(InstallId.of(this)), seed = System.nanoTime(), sleep = Thread::sleep)
-            Log.i(TAG, "RUN begin ${pack.id} at ${startedAt}")
-            traceFile(pack.id, truncate = true)
-            val result = try {
-                Runner(device, http = siteHttp, proof = proof, progress = progress, initial = initial, cadence = cadence, observer = object : RunObserver {
-                    override fun onStep(trace: StepTrace) {
-                        device.hideHint()
-                        val line = timing(trace)
-                        Log.i(TAG, "RUN step ${trace.index} ${trace.outcome} ${trace.findMs + trace.actMs + trace.settleMs + trace.checkMs}ms | $line")
-                        traceFile(line)
-                        runOnUiThread { lines += line; status.text = "运行中：${pack.id}\n" + lines.joinToString("\n") }
-                    }
+                // T-021：节奏参数按本机安装 UUID 派生（同一台机器稳定），随机序列仍每轮不同。
+                val cadence = Cadence(CadenceParams(InstallId.of(this)), seed = System.nanoTime(), sleep = Thread::sleep)
+                Log.i(TAG, "RUN begin ${pack.id} at ${startedAt}")
+                traceFile(pack.id, truncate = true)
+                val result = try {
+                    Runner(device, http = siteHttp, proof = proof, progress = progress, initial = initial, cadence = cadence, observer = object : RunObserver {
+                        override fun onStep(trace: StepTrace) {
+                            device.hideHint()
+                            val line = timing(trace)
+                            Log.i(TAG, "RUN step ${trace.index} ${trace.outcome} ${trace.findMs + trace.actMs + trace.settleMs + trace.checkMs}ms | $line")
+                            traceFile(line)
+                            runOnUiThread { lines += line; status.text = "运行中：${pack.id}\n" + lines.joinToString("\n") }
+                        }
 
-                    // The service's overlay strip: vivo drops toasts while this activity is in the background.
-                    // A dialog on the virtual display can't be seen, let alone closed, by the user.
-                    override fun onStuck(reason: String) {
-                        device.showHint(
-                            if (display != 0) "Phone Agent 后台任务卡住：$reason"
-                            else "Phone Agent：$reason\n如果有弹窗，请手动关掉，关掉后会自动重试（最多等 20 秒）",
-                        )
+                        // The service's overlay strip: vivo drops toasts while this activity is in the background.
+                        // A dialog on the virtual display can't be seen, let alone closed, by the user.
+                        override fun onStuck(reason: String) {
+                            device.showHint(
+                                if (display != 0) "Phone Agent 后台任务卡住：$reason"
+                                else "Phone Agent：$reason\n如果有弹窗，请手动关掉，关掉后会自动重试（最多等 20 秒）",
+                            )
+                        }
+                    }).let { runner ->
+                        try {
+                            runner.run(pack)
+                        } catch (e: Exception) {
+                            Log.e(TAG, "RUN crashed ${pack.id}", e)
+                            runOnUiThread { status.text = "运行出错：${e.message ?: e::class.simpleName}" }
+                            return@execute
+                        }
                     }
-                }).let { runner ->
-                    try {
-                        runner.run(pack)
-                    } catch (e: Exception) {
-                        Log.e(TAG, "RUN crashed ${pack.id}", e)
-                        runOnUiThread { status.text = "运行出错：${e.message ?: e::class.simpleName}" }
-                        return@execute
+                } finally {
+                    device.display = 0
+                    if (Background.owns(display)) Background.release()
+                    // Back to the user's keyboard whatever happened (a crash is covered on the next service start).
+                    if (fast) device.useFastCores(false)
+                }
+                // A required app the user has open on the main display: it left the virtual one (wrong app), or the run
+                // would not start it there (launch failed), as that would take it from the user.
+                traceFile("END ${result.reason ?: "完成"}")
+                val last = result.steps.lastOrNull()
+                val inUse = device.foreground(0).takeIf { display != 0 && it in pack.requires }
+                    ?.let { runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(it, 0)) }.getOrDefault(it) }
+                val reason = result.reason?.let {
+                    when {
+                        inUse != null && last?.outcome == Outcome.WRONG_APP -> "$it（$inUse 在主屏打开了，后台任务没法再操作它）"
+                        inUse != null && last?.outcome == Outcome.ACTION_FAILED && last.action == "launch" -> "$it（$inUse 正在主屏使用，后台任务不会把它拉走；离开它后再试）"
+                        else -> it
                     }
                 }
+                val tookMs = android.os.SystemClock.uptimeMillis() - startedAt
+                Log.i(TAG, "RUN end ${pack.id} ${reason ?: "完成"} total=${tookMs}ms")
+                device.hideHint()
+                // The target app hides this screen, so say why it stopped over it, on the service's overlay
+                // strip: vivo drops toasts from a background app. It goes away by itself.
+                reason?.let {
+                    device.showHint("Phone Agent 已停止：$it")
+                    Handler(Looper.getMainLooper()).postDelayed({ device.hideHint() }, STOP_HINT_MS)
+                }
+                runOnUiThread { status.text = (reason ?: "完成") + "\n" + lines.joinToString("\n") }
+            } catch (e: Exception) {
+                Log.e(TAG, "RUN failed ${pack.id}", e)
+                runOnUiThread { status.text = "运行出错：${e.message ?: e::class.simpleName}" }
             } finally {
-                device.display = 0
-                if (Background.owns(display)) Background.release()
-                // Back to the user's keyboard whatever happened (a crash is covered on the next service start).
-                if (fast) device.useFastCores(false)
-            }
-            // A required app the user has open on the main display: it left the virtual one (wrong app), or the run
-            // would not start it there (launch failed), as that would take it from the user.
-            traceFile("END ${result.reason ?: "完成"}")
-            val last = result.steps.lastOrNull()
-            val inUse = device.foreground(0).takeIf { display != 0 && it in pack.requires }
-                ?.let { runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(it, 0)) }.getOrDefault(it) }
-            val reason = result.reason?.let {
-                when {
-                    inUse != null && last?.outcome == Outcome.WRONG_APP -> "$it（$inUse 在主屏打开了，后台任务没法再操作它）"
-                    inUse != null && last?.outcome == Outcome.ACTION_FAILED && last.action == "launch" -> "$it（$inUse 正在主屏使用，后台任务不会把它拉走；离开它后再试）"
-                    else -> it
+                qrHandle?.let { handle ->
+                    if (!pictures.deleteImage(handle)) {
+                        Log.w(TAG, "临时二维码删除失败")
+                        runOnUiThread { status.append("\n临时二维码删除失败，请在相册中手动删除") }
+                    }
                 }
             }
-            val tookMs = android.os.SystemClock.uptimeMillis() - startedAt
-            Log.i(TAG, "RUN end ${pack.id} ${reason ?: "完成"} total=${tookMs}ms")
-            device.hideHint()
-            // The target app hides this screen, so say why it stopped over it, on the service's overlay
-            // strip: vivo drops toasts from a background app. It goes away by itself.
-            reason?.let {
-                device.showHint("Phone Agent 已停止：$it")
-                Handler(Looper.getMainLooper()).postDelayed({ device.hideHint() }, STOP_HINT_MS)
-            }
-            runOnUiThread { status.text = (reason ?: "完成") + "\n" + lines.joinToString("\n") }
         }
     }
 

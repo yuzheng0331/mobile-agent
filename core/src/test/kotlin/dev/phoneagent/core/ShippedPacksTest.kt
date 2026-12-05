@@ -1,15 +1,29 @@
 package dev.phoneagent.core
 
 import dev.phoneagent.core.pack.Packs
+import dev.phoneagent.core.pack.validate
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertTrue
+import kotlin.test.assertEquals
 
 /**
  * 出厂任务包必须能通过校验：包是在打包时进 APK 的，任何一条不合法都会在真机上变成
  * 「xxx 校验失败」，而单测里看不出来（曾发生过：xhs-task 改了结构但没人校验）。
  */
 class ShippedPacksTest {
+    @Test
+    fun `wechat task preserves scan and follow steps and validates`() {
+        val dir = listOf(File("../packs"), File("packs")).first { it.isDirectory }
+        val scan = Packs.parse(File(dir, "wechat-scan-album.json").readText())
+        val follow = Packs.parse(File(dir, "wechat-follow-account.json").readText())
+        val task = Packs.parse(File(dir, "wechat-task.json").readText())
+        assertEquals(scan.steps.take(6) + follow.steps.drop(1), task.steps)
+        assertEquals(scan.requires, task.requires)
+        assertEquals(scan.needs, task.needs)
+        assertTrue(validate(task).isEmpty(), validate(task).joinToString("\n"))
+    }
+
     @Test
     fun `every shipped pack parses and validates`() {
         val dir = listOf(File("../packs"), File("packs")).firstOrNull { it.isDirectory }

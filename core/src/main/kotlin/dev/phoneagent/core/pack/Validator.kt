@@ -29,7 +29,7 @@ private val ME = Type.Obj(mapOf("id" to STRING))
 /** `task`, what `site.taskVariables` hands a run as `initial` (T-018): always in scope, whether a pack reads it or not. */
 private val TASK = Type.Obj(mapOf(
     "id" to STRING, "name" to STRING, "platform" to STRING, "linkUrl" to STRING, "url" to STRING,
-    "appUrl" to STRING, "commentAccount" to STRING, "wechatAccount" to STRING,
+    "appUrl" to STRING, "commentAccount" to STRING, "wechatAccount" to STRING, "instance" to STRING,
     "actions" to Type.Obj(mapOf("like" to BOOL, "favorite" to BOOL, "follow" to BOOL, "comment" to BOOL)),
 ))
 
@@ -147,8 +147,13 @@ private class Checker(val pack: Pack, val registry: Registry, val problems: Muta
             else check(at) { templateType(text.content, scope) }
         }
         if (step.action == "launch") {
-            (step.with.keys - "url").forEach { problems += "$at: launch's with only takes url" }
+            (step.with.keys - setOf("url", "instance")).forEach { problems += "$at: launch's with only takes url and instance" }
             step.with["url"]?.let { url -> if (url !is JsonPrimitive || !url.isString) problems += "$at: launch needs with.url as a string" }
+            step.with["instance"]?.let { instance ->
+                if (instance !is JsonPrimitive || !instance.isString || instance.content !in setOf("main", "clone")) {
+                    problems += "$at: launch needs with.instance as main or clone"
+                }
+            }
         }
         if (step.action == "submitProof") {
             (step.with.keys - "taskId").forEach { problems += "$at: submitProof's with has no param $it" }

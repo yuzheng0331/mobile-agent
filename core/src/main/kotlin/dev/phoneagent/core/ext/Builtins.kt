@@ -74,7 +74,19 @@ object Builtins {
             },
         ),
         actions = mapOf(
-            "launch" to Action(needsTarget = false) { device, step, _ -> device.launch(step.app!!, step.with["url"]?.jsonPrimitive?.content) },
+            "launch" to Action(needsTarget = false) { device, step, _ ->
+                val launched = device.launch(step.app!!, step.with["url"]?.jsonPrimitive?.content)
+                if (step.with["instance"]?.jsonPrimitive?.content != "clone") launched
+                else {
+                    // A resolver can keep launch() from seeing the requested package in front.
+                    device.awaitSettle(step.timeoutMs)
+                    val frame = device.capture()
+                    val resolver = frame.activityName?.contains("DoubleAppResolver") == true ||
+                        frame.nodes().any { it.text?.contains("选择要使用的应用") == true }
+                    val clone = if (resolver) frame.nodes().firstOrNull { it.text?.startsWith("Ⅱ") == true } else null
+                    clone != null && device.press(Target(clone.bounds, clone), long = false)
+                }
+            },
             "tap" to Action(needsTarget = true) { device, _, target -> device.press(target!!, long = false) },
             "scrollTo" to Action(needsTarget = true) { _, _, _ -> true },
             "read" to Action(needsTarget = true) { _, _, _ -> true },

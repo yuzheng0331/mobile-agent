@@ -545,7 +545,15 @@ class MainActivity : Activity() {
                 Log.i(TAG, "RUN begin ${pack.id} at ${startedAt}")
                 traceFile(pack.id, truncate = true)
                 val result = try {
-                    Runner(device, http = siteHttp, proof = proof, progress = progress, initial = variables, cadence = cadence, observer = object : RunObserver {
+                    val runVariables = variables + ("task" to JsonObject(
+                        ((variables["task"] as? JsonObject)?.toMap() ?: emptyMap()) +
+                            ("instance" to JsonPrimitive(when {
+                                pack.id.endsWith("-container") -> "容器"
+                                pack.id.endsWith("-clone") -> "分身"
+                                else -> "本体"
+                            })),
+                    ))
+                    Runner(device, http = siteHttp, proof = proof, progress = progress, initial = runVariables, cadence = cadence, observer = object : RunObserver {
                         override fun onStep(trace: StepTrace) {
                             device.hideHint()
                             val line = timing(trace)

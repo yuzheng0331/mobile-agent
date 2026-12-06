@@ -90,6 +90,7 @@ class AgentService : AccessibilityService(), Device {
     // Nodes of the last capture, to act on the real node behind a target.
     @Volatile private var lastNodes: Map<UiNode, AccessibilityNodeInfo> = emptyMap()
     @Volatile private var lastDisplayId = 0
+    private val windowActivities = java.util.concurrent.ConcurrentHashMap<Int, Pair<String, String>>()
 
     /**
      * The display runs act on: 0, or background mode's virtual display ([Shell]). Reading, screenshots and
@@ -162,6 +163,11 @@ class AgentService : AccessibilityService(), Device {
     override fun onInterrupt() = Unit
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            val pkg = event.packageName?.toString()
+            val name = event.className?.toString()
+            if (pkg != null && name != null) windowActivities[event.windowId] = pkg to name
+        }
         if (event.packageName == packageName) return
         when (event.eventType) {
             // Not tied to the run's display: a toast from an app on the virtual display doesn't come with its id.
@@ -210,10 +216,17 @@ class AgentService : AccessibilityService(), Device {
         // displayMetrics is the main display's, which is also the coordinate space `bounds` are
         // reported in (shift() already moves the virtual display's into it): `at` anchors to this.
         val metrics = resources.displayMetrics
+        val activeWindow = windowsOnAllDisplays[displayId]?.firstOrNull {
+            if (displayId == 0) it.isActive else it.type == AccessibilityWindowInfo.TYPE_APPLICATION
+        }
+        val activity = activeWindow?.let { window ->
+            windowActivities[window.id]?.takeIf { it.first == foreground(displayId) }?.second
+        }
         return Frame(
             foreground(displayId), tree, recent, displayId, recognizer,
             shooter = { screenshot(displayId) },
             width = metrics.widthPixels, height = metrics.heightPixels, density = metrics.density,
+            activityName = activity,
         )
     }
 

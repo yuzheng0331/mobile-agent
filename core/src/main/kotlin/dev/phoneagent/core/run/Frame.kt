@@ -66,6 +66,7 @@ class Frame(
     val width: Int = 1080,
     val height: Int = 2400,
     val density: Float = 3f,
+    val activityName: String? = null,
 ) {
     /** What the run last acted on (set by the runner), for OCR areas placed around it. */
     var focus: Box? = null

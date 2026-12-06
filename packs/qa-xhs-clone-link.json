@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "id": "qa-xhs-clone-link",
+  "version": "0.0.1",
+  "author": "phone-agent",
+  "requires": [
+    "com.xingin.xhs"
+  ],
+  "needs": [],
+  "steps": [
+    {
+      "do": "launch",
+      "app": "com.xingin.xhs",
+      "url": "xhsdiscover://item/6b0005a7000000002501cfa6",
+      "with": {
+        "instance": "clone"
+      },
+      "expect": {
+        "anyText": [
+          "说点什么",
+          "关注"
+        ]
+      },
+      "timeoutMs": 25000,
+      "maxRetry": 2,
+      "ifMissing": "包没能把链接送进小红书分身"
+    },
+    {
+      "do": "assert",
+      "with": {
+        "expr": "true",
+        "message": "链接已在小红书分身里打开"
+      }
+    }
+  ]
+}

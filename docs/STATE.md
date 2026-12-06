@@ -201,6 +201,8 @@
 
 - **小红书系统分身真机验证（2026-12-06 23:3x）**：用户已给小红书开 vivo 分身，`pm list packages --user 999` 出现 `com.xingin.xhs`。`launch com.xingin.xhs with.instance=clone` → 前台 `u999 com.xingin.xhs/.index.v2.IndexActivityV2`，包内 `END 完成`。分身里是全新安装：隐私协议页（14 节点）→ 通知权限框（标题「Ⅱ·小红书」）→ 登录页（微信/手机号/其他登录方式，16 节点）。**QQ 授权可用**：点「其他登录方式 → QQ登录」唤起 `com.tencent.mobileqq/com.tencent.open.agent.PublicFragmentActivityForOpenSDK`（user 0），账号列表有凤栖/苍梧/凤/浪漫之声/时年——说明系统分身能跨用户调起 QQ OpenSDK，这是容器做不到的。**卡在这一步**：选账号后跳 QQ `LoginActivity`「添加QQ授权账号」要密码，密码不代填，需人工完成一次。
 
+- **系统分身能接链接（2026-12-06 23:4x 实测）**：`xhsdiscover://item/<id>` 发过去会弹 vivo 的「打开方式：小红书 / Ⅱ·小红书」，选分身 → `u999 com.xingin.xhs/com.xingin.matrix.notedetail.NoteDetailActivity`，72 个节点（标题/话题/说点什么/点赞数俱全）。**所以按链接的任务，系统分身做得了**（容器做不了 Intent，但能用剪贴板 —— 见下条）。
+- **容器用剪贴板接链接（2026-12-07 用户实测）**：把链接复制到剪贴板，容器内的小红书会自己识别并跳转。我之前只测了三种 Intent 就断言“容器不能接链接”，结论过宽。**待实现**：`clipboard` 动作（写剪贴板），流程改成「任务链接 → 写剪贴板 → 切到容器 App → 等它自己弹跳转」。
 ## 下一步
 
 0. 评论链路：把 `xhs-comment` 也改成「先读当前昵称 → 记账 → 再切号」，与 `xhs-task` 一致。

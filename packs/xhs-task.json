@@ -23,7 +23,10 @@
       },
       "timeoutMs": 15000,
       "maxRetry": 2,
-      "ifMissing": "小红书没打开到首页"
+      "ifMissing": "小红书没打开到首页",
+      "with": {
+        "instance": "{task.inst}"
+      }
     },
     {
       "do": "tap",
@@ -76,7 +79,8 @@
           "do": "launch",
           "app": "com.xingin.xhs",
           "with": {
-            "url": "{task.appUrl}"
+            "url": "{task.appUrl}",
+            "instance": "{task.inst}"
           },
           "expect": {
             "anyText": [
@@ -335,7 +339,8 @@
               "do": "launch",
               "app": "com.xingin.xhs",
               "with": {
-                "url": "{task.appUrl}"
+                "url": "{task.appUrl}",
+                "instance": "{task.inst}"
               },
               "expect": {
                 "anyText": [

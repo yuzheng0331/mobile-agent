@@ -205,6 +205,8 @@
 - **容器用剪贴板接链接（2026-12-07 用户实测）**：把链接复制到剪贴板，容器内的小红书会自己识别并跳转。我之前只测了三种 Intent 就断言“容器不能接链接”，结论过宽。**待实现**：`clipboard` 动作（写剪贴板），流程改成「任务链接 → 写剪贴板 → 切到容器 App → 等它自己弹跳转」。
 - **R3 的 6 个号全自动已具备（2026-12-07 00:4x）**：① 本体：`xhs-task` 原有能力；② **系统分身**：`launch` + `with.url=xhsdiscover://item/<id>` + `with.instance=clone`，包内真机 `END 完成`，落在 `u999 com.xingin.xhs/...NoteDetailActivity`；③ 剪贴板：`clipboard` 动作写入成功（22ms），探针读到长度 13 与写入一致（不打印内容）。**下一步**：把 `xhs-task` 复制出分身版（加 `with.instance=clone`）、进度表键加实例后缀、再把「本体 3 + 分身 3」串成一轮轮转。
 
+- **分身跑任务的两个卡点（2026-12-07 03:5x）**：① 分身里 `resource-id` 全部混淆 → 主包按 id 读昵称失败（`第 4 步 read MISSING`），已建 `xhs-task-clone`（`needs:["ocr"]` + `ocrLine` 读昵称区域）；② 但该包引用 `{task.appUrl}`/`{task.id}`，从调试列表跑会被「这条包需要一条任务」拦住——**只能由站点任务触发**，而站点按钮目前固定编辑 `xhs-task`（主包）。**下一步（App 改动，派 Codex）**：勾选「跑分身」时，`跑一条小红书互动任务` 走 `xhs-task-clone`；否则走 `xhs-task`。
+
 ## 下一步
 
 0. 评论链路：把 `xhs-comment` 也改成「先读当前昵称 → 记账 → 再切号」，与 `xhs-task` 一致。

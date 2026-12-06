@@ -6,6 +6,8 @@ import dev.phoneagent.core.pack.validate
 import dev.phoneagent.core.run.Box
 import dev.phoneagent.core.run.Device
 import dev.phoneagent.core.run.Frame
+import dev.phoneagent.core.run.Outcome
+import dev.phoneagent.core.run.Runner
 import dev.phoneagent.core.run.Target
 import dev.phoneagent.core.run.UiNode
 import kotlin.test.*
@@ -93,5 +95,71 @@ class LaunchInstanceTest {
     @Test fun `task instance is in validation scope`() {
         val pack = Packs.parse("""{"schemaVersion":1,"id":"t","requires":[],"steps":[{"let":{"label":"task.instance"}}]}""")
         assertEquals(emptyList(), validate(pack))
+    }
+
+    @Test fun `task inst is in let and instance validation scope`() {
+        val pack = Packs.parse("""{"schemaVersion":1,"id":"t","requires":["test.app"],"steps":[
+            {"let":{"inst":"task.inst"}},
+            {"do":"launch","app":"test.app","with":{"instance":"{task.inst}"}}
+        ]}""")
+        assertEquals(emptyList(), validate(pack))
+    }
+
+    private fun templatePack(value: String) = Packs.parse("""{"schemaVersion":1,"id":"t","requires":["test.app"],"steps":[
+        {"let":{"inst":"$value"}},
+        {"do":"launch","app":"test.app","with":{"instance":"{inst}","url":"https://example.test"}}
+    ]}""")
+
+    @Test fun `template clone selects clone after launch is blocked`() {
+        val device = InstanceDevice(frame(), launched = false)
+        val pack = templatePack("'clone'")
+        assertEquals(emptyList(), validate(pack))
+        assertTrue(Runner(device).run(pack).ok)
+        assertEquals(clone, device.hit?.node)
+        assertEquals(listOf("launch:test.app:https://example.test", "settle", "capture", "press:false"), device.calls)
+    }
+
+    @Test fun `template main preserves launch result without selecting clone`() {
+        val pack = templatePack("'main'")
+        assertEquals(emptyList(), validate(pack))
+        for (launched in listOf(true, false)) {
+            val device = InstanceDevice(frame(), launched = launched)
+            assertEquals(launched, Runner(device).run(pack).ok)
+            assertEquals(listOf("launch:test.app:https://example.test"), device.calls)
+            assertNull(device.hit)
+        }
+    }
+
+    @Test fun `invalid filled instance fails with actual value and never launches`() {
+        for (value in listOf("'other'", "''", "42", "true")) {
+            val pack = templatePack(value)
+            assertEquals(emptyList(), validate(pack))
+            val device = InstanceDevice(frame())
+            val result = Runner(device).run(pack)
+            assertFalse(result.ok)
+            assertEquals(Outcome.ACTION_FAILED, result.steps.single().outcome)
+            assertTrue(result.reason!!.contains("实际值："), result.reason)
+            assertTrue(result.reason!!.contains(value.replace("'", "")), result.reason)
+            assertEquals(emptyList(), device.calls)
+        }
+    }
+
+    @Test fun `literal clone still works through runner`() {
+        val device = InstanceDevice(frame(), launched = false)
+        assertTrue(Runner(device).run(pack(cloneWith)).ok)
+        assertEquals(clone, device.hit?.node)
+        assertEquals(listOf("launch:test.app:https://example.test", "settle", "capture", "press:false"), device.calls)
+    }
+
+    @Test fun `validator accepts task path and mixed instance templates`() {
+        for (value in listOf("{task.instance}", "prefix-{task.instance}")) {
+            assertEquals(emptyList(), validate(pack(""","with":{"instance":"$value"}""")))
+        }
+    }
+
+    @Test fun `validator checks instance template variables and syntax`() {
+        for (value in listOf("{missing}", "{task.missing}", "{}", "{inst", "inst}", "{ }")) {
+            assertTrue(validate(pack(""","with":{"instance":"$value"}""")).isNotEmpty(), value)
+        }
     }
 }

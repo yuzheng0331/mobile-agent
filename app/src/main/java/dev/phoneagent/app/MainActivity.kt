@@ -63,6 +63,7 @@ class MainActivity : Activity() {
     private lateinit var service: TextView
     private lateinit var status: TextView
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private lateinit var runOnClone: CheckBox
     private lateinit var inBackground: CheckBox
     private lateinit var loginStatus: TextView
 
@@ -215,6 +216,14 @@ class MainActivity : Activity() {
             })
             addView(service)
             addView(inBackground)
+            addView(CheckBox(context).apply {
+                text = "跑分身"
+                isChecked = commentAccounts.getBoolean("runOnClone", false)
+                setOnCheckedChangeListener { _, on ->
+                    commentAccounts.edit().putBoolean("runOnClone", on).apply()
+                }
+                runOnClone = this
+            })
         addView(CheckBox(context).apply {
             text = "测试模式（不写网站：不上传、不提交）"
             isChecked = true
@@ -497,6 +506,7 @@ class MainActivity : Activity() {
         val metrics = windowManager.maximumWindowMetrics
         val statusBar = metrics.windowInsets.getInsets(WindowInsets.Type.statusBars()).top
         val background = inBackground.isChecked
+        val instance = if (pack.id.endsWith("-clone") || runOnClone.isChecked) "clone" else "main"
         val app = applicationContext
         val dpi = resources.displayMetrics.densityDpi
         status.text = "运行中：${pack.id}"
@@ -547,6 +557,7 @@ class MainActivity : Activity() {
                 val result = try {
                     val runVariables = variables + ("task" to JsonObject(
                         ((variables["task"] as? JsonObject)?.toMap() ?: emptyMap()) +
+                            ("inst" to JsonPrimitive(instance)) + // task.inst controls launch; task.instance remains the progress label.
                             ("instance" to JsonPrimitive(when {
                                 pack.id.endsWith("-container") -> "容器"
                                 pack.id.endsWith("-clone") -> "分身"

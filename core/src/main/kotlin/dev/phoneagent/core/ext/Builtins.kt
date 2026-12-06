@@ -75,6 +75,7 @@ object Builtins {
         ),
         actions = mapOf(
             "launch" to Action(needsTarget = false) { device, step, _ ->
+                if (launchInstanceError(step) != null) return@Action false
                 val launched = device.launch(step.app!!, step.with["url"]?.jsonPrimitive?.content)
                 if (step.with["instance"]?.jsonPrimitive?.content != "clone") launched
                 else {
@@ -120,6 +121,13 @@ object Builtins {
         // http: site calls (`do: "http"`), run by the Runner through its Http; see the security review in next-phase-design-review 2.3.
         capabilities = setOf("ocr", "http"),
     )
+
+    // Runner fills with before actions run; reject invalid results before launching anything.
+    internal fun launchInstanceError(step: Step): String? {
+        val instance = step.with["instance"] ?: return null
+        return if (instance is JsonPrimitive && instance.isString && instance.content in setOf("main", "clone")) null
+        else "launch with.instance 必须为 main 或 clone，实际值：$instance"
+    }
 
     /**
      * The first chat-list row (from the screenshot, for an empty tree) whose name, read by OCR

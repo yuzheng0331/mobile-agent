@@ -523,7 +523,11 @@ class Runner(
             Outcome.WRONG_APP -> "前台不是任务包允许操作的 App，已停止"
             Outcome.NO_EFFECT -> "操作后没有出现预期的界面"
             // The only way `type` reports failure: `at` gives a point with no node to write into.
-            Outcome.ACTION_FAILED -> if (step.action == "type") "坐标目标不能输入" else "操作没有执行成功"
+            Outcome.ACTION_FAILED -> when (step.action) {
+                "launch" -> Builtins.launchInstanceError(step) ?: "操作没有执行成功"
+                "type" -> "坐标目标不能输入"
+                else -> "操作没有执行成功"
+            }
             Outcome.SITE_AUTH -> "网站登录已过期，请重新登录"
             Outcome.SITE_DENIED -> "网站说没有权限"
             Outcome.SITE_BUSY -> "网站说请求太频繁，稍后再试"

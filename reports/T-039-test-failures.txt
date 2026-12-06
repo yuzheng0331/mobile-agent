@@ -1,0 +1,12 @@
+dev.phoneagent.core.CoreTest / shipped packs validate()
+kotlinx.serialization.json.internal.JsonDecodingException: Unexpected JSON token at offset 251: Encountered an unknown key 'url' at path: $.steps[0].app
+Use 'ignoreUnknownKeys = true' in 'Json {}' builder to ignore unknown keys.
+JSON input: .....p": "com.xingin.xhs",
+      "url": "xhsdiscover://item/6b00.....
+
+dev.phoneagent.core.ShippedPacksTest / every shipped pack parses and validates()
+org.opentest4j.AssertionFailedError: 以下任务包不合法：
+qa-xhs-clone-link.json: Unexpected JSON token at offset 251: Encountered an unknown key 'url' at path: $.steps[0].app
+Use 'ignoreUnknownKeys = true' in 'Json {}' builder to ignore unknown keys.
+JSON input: .....p": "com.xingin.xhs",
+      "url": "xhsdiscover://item/6b00.....

@@ -2,6 +2,7 @@ package dev.phoneagent.app
 
 import android.app.ActivityOptions
 import android.content.BroadcastReceiver
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
@@ -21,6 +22,7 @@ import dev.phoneagent.core.run.Target
  * accessibility service what it can do on one display. Logs counts, sizes and results, never text.
  *
  * adb shell am broadcast -n dev.phoneagent.app/.DisplayProbeReceiver --ei display <id> --es do <what> ...
+ *   clip                          current clipboard text length only (requires foreground read access)
  *   windows                       every display's windows: type, package, node count
  *   shot                          one screenshot of the display: size, time, mean brightness
  *   ocr --es label <label>        whole-display OCR: how many boxes, and where the boxes containing <label> are
@@ -53,6 +55,11 @@ class DisplayProbeReceiver : BroadcastReceiver() {
 
     private fun probe(service: AgentService, display: Int, intent: Intent) {
         when (val what = intent.getStringExtra("do")) {
+            "clip" -> {
+                val clip = service.getSystemService(ClipboardManager::class.java).primaryClip
+                val length = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).text?.length ?: 0 else 0
+                Log.i(TAG, "clipboard length=$length")
+            }
             "windows" -> {
                 val all = service.windowsOnAllDisplays
                 for (i in 0 until all.size()) {

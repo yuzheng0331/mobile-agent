@@ -203,6 +203,8 @@
 
 - **系统分身能接链接（2026-12-06 23:4x 实测）**：`xhsdiscover://item/<id>` 发过去会弹 vivo 的「打开方式：小红书 / Ⅱ·小红书」，选分身 → `u999 com.xingin.xhs/com.xingin.matrix.notedetail.NoteDetailActivity`，72 个节点（标题/话题/说点什么/点赞数俱全）。**所以按链接的任务，系统分身做得了**（容器做不了 Intent，但能用剪贴板 —— 见下条）。
 - **容器用剪贴板接链接（2026-12-07 用户实测）**：把链接复制到剪贴板，容器内的小红书会自己识别并跳转。我之前只测了三种 Intent 就断言“容器不能接链接”，结论过宽。**待实现**：`clipboard` 动作（写剪贴板），流程改成「任务链接 → 写剪贴板 → 切到容器 App → 等它自己弹跳转」。
+- **R3 的 6 个号全自动已具备（2026-12-07 00:4x）**：① 本体：`xhs-task` 原有能力；② **系统分身**：`launch` + `with.url=xhsdiscover://item/<id>` + `with.instance=clone`，包内真机 `END 完成`，落在 `u999 com.xingin.xhs/...NoteDetailActivity`；③ 剪贴板：`clipboard` 动作写入成功（22ms），探针读到长度 13 与写入一致（不打印内容）。**下一步**：把 `xhs-task` 复制出分身版（加 `with.instance=clone`）、进度表键加实例后缀、再把「本体 3 + 分身 3」串成一轮轮转。
+
 ## 下一步
 
 0. 评论链路：把 `xhs-comment` 也改成「先读当前昵称 → 记账 → 再切号」，与 `xhs-task` 一致。

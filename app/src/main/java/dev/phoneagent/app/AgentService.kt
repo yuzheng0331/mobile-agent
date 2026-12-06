@@ -6,6 +6,8 @@ import android.provider.Settings
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.accessibilityservice.GestureDescription
@@ -407,6 +409,12 @@ class AgentService : AccessibilityService(), Device {
         if (node?.performAction(action) == true) return true
         return gesture(bounds.exactCenterX(), bounds.exactCenterY(), lastDisplayId, if (long) LONG_PRESS_MS else TAP_MS)
     }
+
+    // Android 10+ permits background writes but restricts reads: copy before switching to the target app.
+    override fun setClipboard(text: String): Boolean = runCatching {
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("", text))
+        true
+    }.getOrDefault(false)
 
     override fun type(target: Target, text: String): Boolean {
         val info = target.node?.let { lastNodes[it] } ?: return false

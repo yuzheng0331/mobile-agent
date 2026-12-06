@@ -141,9 +141,9 @@ private class Checker(val pack: Pack, val registry: Registry, val problems: Muta
         if (step.action == "launch" && step.app !in pack.requires) {
             problems += "$at: launches ${step.app}, which is not in requires"
         }
-        if (step.action == "type") {
+        if (step.action == "type" || step.action == "clipboard") {
             val text = step.with["text"]
-            if (text !is JsonPrimitive || !text.isString) problems += "$at: type needs with.text as a string"
+            if (text !is JsonPrimitive || !text.isString) problems += "$at: ${step.action} needs with.text as a string"
             else check(at) { templateType(text.content, scope) }
         }
         if (step.action == "launch") {
@@ -262,8 +262,8 @@ private fun misplaced(step: Step): List<String> = buildList {
     }
     // `save` also reads a screen step's hit node now (T-009): misplaced only outside any `do` step.
     if (step.action == null && step.save != null) add("save")
-    // `type` is the one other action with a `with`: its text (`{"text": "..."}`).
-    if (step.action != "http" && step.action != "type" && step.action != "launch" && step.action != "collect" && step.action != "submitProof" && step.action != "swipe" && step.action != "scrollTo" && step.action != "wait" && step.action != "assert" && step.action != "verifyText" && step.action != "progressGuard" && step.action != "progressDone" && step.with.isNotEmpty()) add("with")
+    // Text actions accept `with.text`; the other actions below have their own parameters.
+    if (step.action != "http" && step.action != "type" && step.action != "clipboard" && step.action != "launch" && step.action != "collect" && step.action != "submitProof" && step.action != "swipe" && step.action != "scrollTo" && step.action != "wait" && step.action != "assert" && step.action != "verifyText" && step.action != "progressGuard" && step.action != "progressDone" && step.with.isNotEmpty()) add("with")
     if (step.cond == null && step.then != null) add("then")
     if (step.forEach == null) {
         listOf("as" to step.item, "key" to step.key, "max" to step.max.takeUnless { step.action == "scrollTo" }, "body" to step.body).filter { it.second != null }.forEach { add(it.first) }

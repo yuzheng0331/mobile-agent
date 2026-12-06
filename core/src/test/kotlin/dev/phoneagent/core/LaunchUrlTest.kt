@@ -22,6 +22,7 @@ private class LaunchSpyDevice : Device {
     override fun press(target: Target, long: Boolean) = true
     override fun swipe(from: Box, to: Box, durationMs: Long) = true
     override fun type(target: Target, text: String) = true
+    override fun setClipboard(text: String): Boolean = error("unexpected clipboard")
     override fun back() = true
     override fun awaitSettle(timeoutMs: Long) = true
     override fun nowMs() = 0L

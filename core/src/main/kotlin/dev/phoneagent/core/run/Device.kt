@@ -27,6 +27,9 @@ interface Device : Perception {
     /** Writes [text] into [target]'s control (`ACTION_SET_TEXT`); false if the target has no editable node. */
     fun type(target: Target, text: String): Boolean
 
+    /** Writes text to the system clipboard. */
+    fun setClipboard(text: String): Boolean
+
     fun back(): Boolean
 
     /** Blocks until UI events have been quiet for a short window, or [timeoutMs] passes. */

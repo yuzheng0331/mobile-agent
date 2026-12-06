@@ -92,6 +92,7 @@ object Builtins {
             "read" to Action(needsTarget = true) { _, _, _ -> true },
             "long" to Action(needsTarget = true) { device, _, target -> device.press(target!!, long = true) },
             "type" to Action(needsTarget = true) { device, step, target -> device.type(target!!, step.with.getValue("text").jsonPrimitive.content) },
+            "clipboard" to Action(needsTarget = false) { device, step, _ -> device.setClipboard(step.with.getValue("text").jsonPrimitive.content) },
             "back" to Action(needsTarget = false) { device, _, _ -> device.back() },
             "swipe" to Action(needsTarget = false) { device, step, _ ->
                 val frame = device.capture()

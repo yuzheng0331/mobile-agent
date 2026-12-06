@@ -47,6 +47,7 @@ class FakeDevice(vararg frames: Frame, private val actionsChangeScreen: Boolean 
         typed += text
         return act("type")
     }
+    override fun setClipboard(text: String) = act("clipboard")
     override fun back() = act("back")
     override fun swipe(from: Box, to: Box, durationMs: Long) = act("swipe")
     override fun nowMs() = now
@@ -481,6 +482,7 @@ class CoreTest {
             override fun press(target: Target, long: Boolean) = true
             override fun swipe(from: Box, to: Box, durationMs: Long) = true
             override fun type(target: Target, text: String) = true
+            override fun setClipboard(text: String): Boolean = error("unexpected clipboard")
             override fun back() = true
             override fun nowMs() = now
             override fun awaitSettle(timeoutMs: Long) = true.also { now += minOf(300, timeoutMs) }
@@ -508,6 +510,7 @@ class CoreTest {
             override fun press(target: Target, long: Boolean) = true
             override fun swipe(from: Box, to: Box, durationMs: Long) = true
             override fun type(target: Target, text: String) = true
+            override fun setClipboard(text: String): Boolean = error("unexpected clipboard")
             override fun back() = true
             override fun nowMs() = now
             override fun awaitSettle(timeoutMs: Long) = true.also { now += minOf(300, timeoutMs) }

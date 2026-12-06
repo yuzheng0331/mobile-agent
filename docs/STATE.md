@@ -199,6 +199,8 @@
 
 - **分身实例启动能力（2026-12-06 20:4x 真机验证）**：`{"do":"launch","app":…,"with":{"instance":"clone"}}` 会处理双开选择器并点「Ⅱ·夸克」，结果前台是 `u999 com.quark.browser/...BrowserActivity`、进程只有 `u999_a330`。两个新坑记录：① 分身**首次启动**会弹系统权限框（标题就是「Ⅱ·夸克」请求发送通知），包要能点掉；② 选择器每次启动都会出现（除非系统记住了选择），所以 `instance=clone` 必须每次都走这条分支。隔离确认：`instance` 缺省时行为不变（T-038 的 9 条用例覆盖），普通用户路线不受影响。
 
+- **小红书系统分身真机验证（2026-12-06 23:3x）**：用户已给小红书开 vivo 分身，`pm list packages --user 999` 出现 `com.xingin.xhs`。`launch com.xingin.xhs with.instance=clone` → 前台 `u999 com.xingin.xhs/.index.v2.IndexActivityV2`，包内 `END 完成`。分身里是全新安装：隐私协议页（14 节点）→ 通知权限框（标题「Ⅱ·小红书」）→ 登录页（微信/手机号/其他登录方式，16 节点）。**QQ 授权可用**：点「其他登录方式 → QQ登录」唤起 `com.tencent.mobileqq/com.tencent.open.agent.PublicFragmentActivityForOpenSDK`（user 0），账号列表有凤栖/苍梧/凤/浪漫之声/时年——说明系统分身能跨用户调起 QQ OpenSDK，这是容器做不到的。**卡在这一步**：选账号后跳 QQ `LoginActivity`「添加QQ授权账号」要密码，密码不代填，需人工完成一次。
+
 ## 下一步
 
 0. 评论链路：把 `xhs-comment` 也改成「先读当前昵称 → 记账 → 再切号」，与 `xhs-task` 一致。

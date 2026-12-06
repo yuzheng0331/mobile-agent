@@ -1,0 +1,11 @@
+FORCE_STOP_EXIT_CODE=0
+Starting: Intent { cmp=dev.phoneagent.app/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: dev.phoneagent.app/.MainActivity
+TotalTime: 768
+WaitTime: 786
+Complete
+START_EXIT_CODE=0
+5294
+    topResumedActivity=ActivityRecord{597b8e3 u0 dev.phoneagent.app/.MainActivity t1048 d0}

@@ -96,7 +96,7 @@ class MainActivity : Activity() {
         }
         val xhsTaskButton = Button(this).apply {
             text = "跑一条小红书互动任务"
-            setOnClickListener { runSiteTask("xhs-task") }
+            setOnClickListener { runSiteTask(if (runOnClone.isChecked) "xhs-task-clone" else "xhs-task") }
         }
         fun refreshPacks() {
             val xhsVisibility = if (skipXhs) View.GONE else View.VISIBLE

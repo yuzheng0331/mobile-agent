@@ -2,6 +2,7 @@ package dev.phoneagent.core.ext
 
 import dev.phoneagent.core.pack.Step
 import dev.phoneagent.core.run.Box
+import dev.phoneagent.core.run.Device
 import dev.phoneagent.core.run.Frame
 import dev.phoneagent.core.run.Target
 import dev.phoneagent.core.run.TextHit
@@ -80,12 +81,11 @@ object Builtins {
                 if (step.with["instance"]?.jsonPrimitive?.content != "clone") launched
                 else {
                     // A resolver can keep launch() from seeing the requested package in front.
-                    device.awaitSettle(step.timeoutMs)
-                    val frame = device.capture()
-                    val resolver = frame.activityName?.contains("DoubleAppResolver") == true ||
-                        frame.nodes().any { it.text?.contains("选择要使用的应用") == true }
-                    val clone = if (resolver) frame.nodes().firstOrNull { it.text?.startsWith("Ⅱ") == true } else null
-                    clone != null && device.press(Target(clone.bounds, clone), long = false)
+                    val frame = pollFrame(device, 3000, ::isCloneResolver) ?: return@Action false
+                    val clone = frame.nodes().firstOrNull { it.text?.startsWith("Ⅱ") == true }
+                        ?: return@Action false
+                    device.press(Target(clone.bounds, clone), long = false) &&
+                        pollFrame(device, 1500) { !isCloneResolver(it) } != null
                 }
             },
             "tap" to Action(needsTarget = true) { device, _, target -> device.press(target!!, long = false) },
@@ -121,6 +121,25 @@ object Builtins {
         // http: site calls (`do: "http"`), run by the Runner through its Http; see the security review in next-phase-design-review 2.3.
         capabilities = setOf("ocr", "http"),
     )
+
+    private fun isCloneResolver(frame: Frame): Boolean =
+        frame.activityName?.contains("DoubleAppResolver") == true || frame.nodes().any { node ->
+            node.text?.let { text ->
+                listOf("选择要使用的应用", "打开方式", "Open with").any { it in text }
+            } == true
+        }
+
+    private fun pollFrame(device: Device, timeoutMs: Long, matches: (Frame) -> Boolean): Frame? {
+        val deadline = device.nowMs() + timeoutMs
+        while (true) {
+            val frame = device.capture()
+            if (matches(frame)) return frame
+            val remaining = deadline - device.nowMs()
+            if (remaining <= 0) return null
+            // Poll even when accessibility events are quiet: the resolver can appear late.
+            Thread.sleep(minOf(150L, remaining))
+        }
+    }
 
     // Runner fills with before actions run; reject invalid results before launching anything.
     internal fun launchInstanceError(step: Step): String? {

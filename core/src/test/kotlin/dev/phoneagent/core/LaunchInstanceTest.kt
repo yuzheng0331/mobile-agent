@@ -13,13 +13,17 @@ import dev.phoneagent.core.run.UiNode
 import kotlin.test.*
 
 private class InstanceDevice(val frame: Frame, val launched: Boolean = true, val pressed: Boolean = true) : Device {
+    var screen: ((Long) -> Frame)? = null
+    var afterPress: Frame = Frame("test.app", UiNode())
+    private var startedAt = nowMs()
     val calls = mutableListOf<String>()
     var hit: Target? = null
     override fun launch(packageName: String, url: String?): Boolean {
+        startedAt = nowMs()
         calls += "launch:$packageName:$url"
         return launched
     }
-    override fun capture(displayId: Int): Frame { calls += "capture"; return frame }
+    override fun capture(displayId: Int): Frame { calls += "capture"; return if (hit != null && pressed) afterPress else screen?.invoke(nowMs() - startedAt) ?: frame }
     override fun awaitSettle(timeoutMs: Long): Boolean { calls += "settle"; return true }
     override fun press(target: Target, long: Boolean): Boolean {
         calls += "press:$long"; hit = target; return pressed
@@ -28,7 +32,7 @@ private class InstanceDevice(val frame: Frame, val launched: Boolean = true, val
     override fun type(target: Target, text: String) = error("unexpected type")
     override fun setClipboard(text: String): Boolean = error("unexpected clipboard")
     override fun back() = error("unexpected back")
-    override fun nowMs() = 0L
+    override fun nowMs() = System.nanoTime() / 1_000_000
 }
 
 class LaunchInstanceTest {
@@ -49,7 +53,44 @@ class LaunchInstanceTest {
         val device = InstanceDevice(frame(), launched = false)
         assertTrue(run(device, cloneWith))
         assertEquals(clone, device.hit?.node)
-        assertEquals(listOf("launch:test.app:https://example.test", "settle", "capture", "press:false"), device.calls)
+        assertEquals(listOf("launch:test.app:https://example.test", "capture", "press:false", "capture"), device.calls)
+    }
+
+    @Test fun `open with titles select xhs clone`() {
+        for (title in listOf("打开方式", "Open with")) {
+            val option = UiNode(text = "Ⅱ·小红书", bounds = clone.bounds)
+            val device = InstanceDevice(Frame("resolver.app", UiNode(children = listOf(
+                UiNode(text = title), UiNode(text = "小红书"), option,
+            ))))
+            assertTrue(run(device, cloneWith), title)
+            assertEquals(option, device.hit?.node)
+        }
+    }
+
+    @Test fun `resolver appearing after 500 ms is selected`() {
+        val device = InstanceDevice(frame()).apply {
+            screen = { elapsed -> if (elapsed < 500) Frame("test.app", UiNode()) else frame() }
+        }
+        val start = device.nowMs()
+        assertTrue(run(device, cloneWith))
+        assertTrue(device.nowMs() - start >= 500)
+        assertEquals(clone, device.hit?.node)
+    }
+
+    @Test fun `absent resolver fails after three seconds`() {
+        val device = InstanceDevice(Frame("test.app", UiNode()))
+        val start = device.nowMs()
+        assertFalse(run(device, cloneWith))
+        assertTrue(device.nowMs() - start in 3000..4500)
+        assertNull(device.hit)
+    }
+
+    @Test fun `successful press with resolver still visible fails after confirmation timeout`() {
+        val device = InstanceDevice(frame()).apply { afterPress = frame() }
+        val start = device.nowMs()
+        assertFalse(run(device, cloneWith))
+        assertTrue(device.nowMs() - start in 1500..3000)
+        assertEquals(1, device.calls.count { it == "press:false" })
     }
 
     @Test fun `activity identifies resolver without title`() {
@@ -116,7 +157,7 @@ class LaunchInstanceTest {
         assertEquals(emptyList(), validate(pack))
         assertTrue(Runner(device).run(pack).ok)
         assertEquals(clone, device.hit?.node)
-        assertEquals(listOf("launch:test.app:https://example.test", "settle", "capture", "press:false"), device.calls)
+        assertEquals(listOf("launch:test.app:https://example.test", "capture", "press:false", "capture"), device.calls)
     }
 
     @Test fun `template main preserves launch result without selecting clone`() {
@@ -148,7 +189,7 @@ class LaunchInstanceTest {
         val device = InstanceDevice(frame(), launched = false)
         assertTrue(Runner(device).run(pack(cloneWith)).ok)
         assertEquals(clone, device.hit?.node)
-        assertEquals(listOf("launch:test.app:https://example.test", "settle", "capture", "press:false"), device.calls)
+        assertEquals(listOf("launch:test.app:https://example.test", "capture", "press:false", "capture"), device.calls)
     }
 
     @Test fun `validator accepts task path and mixed instance templates`() {

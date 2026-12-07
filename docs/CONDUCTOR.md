@@ -27,12 +27,16 @@ agy 可选模型（`agy models` 实测）：
 
 ### 哪张卡派哪条通道
 
+**模型强度序（用户 2026-12-07 校正）**：`hydrogen < neon < carbon`；orchestrator 是路由层，按其自选执行。
+所以“更强”不等于“更贵的那档”，别把 neon 排在 carbon 前面。
+
 | 档 | 默认通道 | 备选 |
 |---|---|---|
-| T1 微改 | agy `gemini-4-neon-low` | Codex `low` |
-| T2 新能力 | agy `gemini-4-carbon-medium` | Codex `medium` |
-| T3 结构性 | agy `claude-opus-5-5-high` 或 `gemini-4-neon-high` | Codex `high` |
-| **Android 专项**（Gradle / 无障碍 / 真机调试） | **Codex**（有 android-skills） | agy `neon-high` |
+| T1 微改 | agy `gemini-4-neon-low` | `gemini-4-hydrogen-low`、Codex `low` |
+| T2 新能力 | agy `gemini-4-carbon-medium` | agy `gemini-4-neon-high`、Codex `medium` |
+| T3 结构性 | agy `gemini-4-carbon-high` 或 `claude-opus-5-5-high` | Codex `high` |
+| **Android 专项** | agy `carbon-high`（已装 `android-skills` 1.0.17，33 个 skill） | Codex `high` |
+| **知识密集**（平台机制、Android 版本行为、API 现状） | agy `carbon-high` 出「研究单」 | 我实测复核 |
 
 - `xhigh` / `max` 只在我说「这单要最高」时用。
 - 卡片、验收、回执格式不变；回执仍写 `reports/T-xxx.md`。

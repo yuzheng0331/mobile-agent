@@ -79,11 +79,11 @@ class LaunchInstanceTest {
         assertEquals(clone, device.hit?.node)
     }
 
-    @Test fun `absent resolver fails after three seconds`() {
+    @Test fun `absent resolver fails after the short poll window`() {
         val device = InstanceDevice(Frame("test.app", UiNode()))
         val start = device.nowMs()
         assertFalse(run(device, cloneWith))
-        assertTrue(device.nowMs() - start in 3000..4500)
+        assertTrue(device.nowMs() - start in 1200..2700)
         assertNull(device.hit)
     }
 
@@ -162,6 +162,16 @@ class LaunchInstanceTest {
             assertFalse(run(missingMainByActivity, with), "$with:missingMainByActivity")
             assertNull(missingMainByActivity.hit)
         }
+    }
+
+    @Test fun `main selects non-prefixed node when resolver appears after 1200 ms`() {
+        val device = InstanceDevice(frame(), launched = false).apply {
+            screen = { elapsed -> if (elapsed < 600) Frame("test.app", UiNode()) else frame() }
+        }
+        val start = device.nowMs()
+        assertTrue(run(device, mainWith))
+        assertTrue(device.nowMs() - start >= 600)
+        assertEquals(main, device.hit?.node)
     }
 
     @Test fun `default and main without resolver click nothing and preserve launch result`() {

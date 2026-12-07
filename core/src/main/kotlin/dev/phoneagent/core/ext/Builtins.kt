@@ -80,7 +80,7 @@ object Builtins {
                 val wantClone = step.with["instance"]?.jsonPrimitive?.content == "clone"
                 val launched = device.launch(step.app!!, step.with["url"]?.jsonPrimitive?.content)
                 // A resolver can keep launch() from seeing the requested package in front, or appear shortly after.
-                val frame = pollFrame(device, if (wantClone) 3000 else 800, ::isCloneResolver)
+                val frame = pollFrame(device, 1200, ::isCloneResolver)
                     ?: return@Action if (wantClone) false else launched
                 val option = selectResolverOption(frame, wantClone) ?: return@Action false
                 device.press(Target(option.bounds, option), long = false) &&
@@ -263,19 +263,25 @@ object Builtins {
      * 锚点右边、同一行的第一个节点（`leftOf` 的镜像）。
      * 用在微信相册（`{"rightOf": "拍摄照片"}`）及小红书切号箭头（`{"rightOf": {"desc": "头像"}, "clickable": true, "allowBlank": true}`）。
      */
-    private fun rightOf(frame: Frame, spec: JsonObject, registry: Registry): Target? {
-        val value = spec.getValue("rightOf")
+    private fun rightOf(frame: Frame, spec: JsonObject, registry: Registry): Target? =
+        beside("rightOf", right = true, frame, spec, registry)
+
+    private fun leftOf(frame: Frame, spec: JsonObject, registry: Registry): Target? =
+        beside("leftOf", right = false, frame, spec, registry)
+
+    private fun beside(name: String, right: Boolean, frame: Frame, spec: JsonObject, registry: Registry): Target? {
+        val value = spec.getValue(name)
         val onlyClickable = spec["clickable"]?.jsonPrimitive?.boolean == true
         val allowBlank = spec["allowBlank"]?.jsonPrimitive?.boolean == true
         val onlyBlank = spec["blank"]?.jsonPrimitive?.boolean == true
         val overlap = spec["overlap"]?.jsonPrimitive?.boolean == true
         val wantClass = spec["class"]?.let {
-            require(it is JsonPrimitive && it.isString && it.content.isNotBlank()) { "rightOf class needs non-blank text" }
+            require(it is JsonPrimitive && it.isString && it.content.isNotBlank()) { "$name class needs non-blank text" }
             it.content
         }
         val anchor = when (value) {
             is JsonPrimitive -> {
-                require(value.isString && value.content.isNotBlank()) { "rightOf needs non-blank text" }
+                require(value.isString && value.content.isNotBlank()) { "$name needs non-blank text" }
                 frame.nodes().firstOrNull {
                     it.text?.contains(value.content) == true || it.desc?.contains(value.content) == true
                 }
@@ -283,15 +289,15 @@ object Builtins {
             is JsonObject -> {
                 val key = value.keys.firstOrNull()
                 require(key in anchorFields && value.keys.count { it in anchorFields } == 1) {
-                    "rightOf object needs one of text, desc, id"
+                    "$name object needs one of text, desc, id"
                 }
                 val want = value.getValue(key!!)
                 require(want is JsonPrimitive && want.isString && want.content.isNotBlank()) {
-                    "rightOf.$key needs non-blank text"
+                    "$name.$key needs non-blank text"
                 }
                 registry.find(frame, value)?.node
             }
-            else -> throw IllegalArgumentException("rightOf needs non-blank text or an anchor object")
+            else -> throw IllegalArgumentException("$name needs non-blank text or an anchor object")
         } ?: return null
         return frame.nodes().filter {
             it !== anchor &&
@@ -300,22 +306,8 @@ object Builtins {
                 (wantClass == null || it.className?.endsWith(wantClass, ignoreCase = true) == true) &&
                 (if (overlap) anchor.bounds.top < it.bounds.bottom && it.bounds.top < anchor.bounds.bottom
                 else anchor.bounds.centerY in it.bounds.top..it.bounds.bottom) &&
-                it.bounds.left >= anchor.bounds.right
-        }.minByOrNull { it.bounds.left - anchor.bounds.right }
-            ?.let { Target(it.bounds, it) }
-    }
-
-    private fun leftOf(frame: Frame, spec: JsonObject, registry: Registry): Target? {
-        val value = spec.getValue("leftOf")
-        require(value is JsonPrimitive && value.isString && value.content.isNotBlank()) { "leftOf needs non-blank text" }
-        val anchor = frame.nodes().firstOrNull {
-            it.text?.contains(value.content) == true || it.desc?.contains(value.content) == true
-        } ?: return null
-        return frame.nodes().filter {
-            it !== anchor && !it.text.isNullOrBlank() &&
-                anchor.bounds.centerY in it.bounds.top..it.bounds.bottom &&
-                it.bounds.right <= anchor.bounds.left
-        }.minByOrNull { anchor.bounds.left - it.bounds.right }
+                (if (right) it.bounds.left >= anchor.bounds.right else it.bounds.right <= anchor.bounds.left)
+        }.minByOrNull { if (right) it.bounds.left - anchor.bounds.right else anchor.bounds.left - it.bounds.right }
             ?.let { Target(it.bounds, it) }
     }
 

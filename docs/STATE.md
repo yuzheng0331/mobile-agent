@@ -219,6 +219,8 @@
 
 - **切号定位定案（2026-12-08 00:2x 真机）**：一击版与两步链版都落在 `ChangeAccountDialogActivity`。关键判据是 **class**（箭头是 ViewGroup、昵称是 TextView、二维码是 ImageView）——几何（谁右边/纵向重叠）单独用会点错。冒烟包 `qa-arrow.json`（一击）、`qa-chain.json`（两步链）留作回归。**下一步**：用新的昵称/箭头找法整条跑一次 `xhs-task`（站点任务），确认第 4 步读昵称、第 9 步切号全过。
 
+- **xhs-task 整条首次跑通（2026-12-08 05:2x）**：`END 完成` —— back→launch→我→读昵称→进笔记→scrollTo→submitProof→切号→下一轮，一轮走完。关键修复：`launch` 选择器窗口 1.2s（实测 1s 内出现）、箭头改一击版（`rightOf desc=头像 + class=ViewGroup`，不依赖昵称）、滚动改 `minImages:2`。**待定**：`minImages` 会把表情/@ 图标算成头像，条件易提前满足（首次 0ms 通过），是否收紧（例如只数带 clickable 或无 desc 的、或限定在输入行区域）等user决定。
+
 ## 下一步
 
 0. 评论链路：把 `xhs-comment` 也改成「先读当前昵称 → 记账 → 再切号」，与 `xhs-task` 一致。

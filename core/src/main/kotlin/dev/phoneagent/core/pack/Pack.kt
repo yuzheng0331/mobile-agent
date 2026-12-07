@@ -52,7 +52,11 @@ data class Step(
 
 /** `find` entries are tried in order, cheapest first; each is `{"<finder>": arg, ...options}`. */
 @Serializable
-data class TargetSpec(val intent: String, val find: List<JsonObject>)
+data class TargetSpec(
+    val intent: String? = null,
+    val find: List<JsonObject> = emptyList(),
+    val minImages: Int? = null,
+)
 
 object Packs {
     const val SCHEMA_VERSION = 1

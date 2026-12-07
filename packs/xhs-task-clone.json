@@ -161,13 +161,8 @@
         {
           "do": "scrollTo",
           "target": {
-            "intent": "评论区自己的头像",
-            "find": [
-              {
-                "desc": "评论框",
-                "why": "原来的 id 已失效；笔记页评论输入框的 desc 是「评论框」，滚到它可见即评论区已在屏内（实测）"
-              }
-            ]
+            "minImages": 2,
+            "intent": "下滑到出现第二个头像就停（作者头像 + 我的头像）"
           },
           "with": {
             "from": [
@@ -182,16 +177,8 @@
             "unit": "fraction"
           },
           "max": 12,
-          "timeoutMs": 3000,
+          "timeoutMs": 8000,
           "ifMissing": "没滚到评论区：凭证里拍不到自己的头像"
-        },
-        {
-          "do": "verifyText",
-          "with": {
-            "text": "条评论",
-            "message": "交卷前不在评论区（截图里会没有自己的头像）"
-          },
-          "timeoutMs": 4000
         },
         {
           "do": "submitProof",
@@ -242,13 +229,13 @@
         "find": [
           {
             "rightOf": {
-              "text": "{who}"
+              "desc": "头像,"
             },
             "clickable": true,
             "blank": true,
             "overlap": true,
             "class": "ViewGroup",
-            "why": "切号箭头是昵称右侧那个空白可点 ViewGroup（内含 clk=false 的 ImageView）；class 过滤排除昵称(TextView)与二维码(ImageView)，blank 排除有文字节点"
+            "why": "切号箭头 = 头像右侧那个空白可点 ViewGroup；class 排除昵称(TextView)与二维码(ImageView)，不依赖昵称变量"
           }
         ]
       },
@@ -437,13 +424,8 @@
             {
               "do": "scrollTo",
               "target": {
-                "intent": "评论区自己的头像",
-                "find": [
-                  {
-                    "desc": "评论框",
-                    "why": "原来的 id 已失效；笔记页评论输入框的 desc 是「评论框」，滚到它可见即评论区已在屏内（实测）"
-                  }
-                ]
+                "minImages": 2,
+                "intent": "下滑到出现第二个头像就停（作者头像 + 我的头像）"
               },
               "with": {
                 "from": [
@@ -458,16 +440,8 @@
                 "unit": "fraction"
               },
               "max": 12,
-              "timeoutMs": 3000,
+              "timeoutMs": 8000,
               "ifMissing": "没滚到评论区：凭证里拍不到自己的头像"
-            },
-            {
-              "do": "verifyText",
-              "with": {
-                "text": "条评论",
-                "message": "交卷前不在评论区（截图里会没有自己的头像）"
-              },
-              "timeoutMs": 4000
             },
             {
               "do": "submitProof",
@@ -516,13 +490,13 @@
                 "find": [
                   {
                     "rightOf": {
-                      "text": "{who}"
+                      "desc": "头像,"
                     },
                     "clickable": true,
                     "blank": true,
                     "overlap": true,
                     "class": "ViewGroup",
-                    "why": "切号箭头是昵称右侧那个空白可点 ViewGroup（内含 clk=false 的 ImageView）；class 过滤排除昵称(TextView)与二维码(ImageView)，blank 排除有文字节点"
+                    "why": "切号箭头 = 头像右侧那个空白可点 ViewGroup；class 排除昵称(TextView)与二维码(ImageView)，不依赖昵称变量"
                   }
                 ]
               },

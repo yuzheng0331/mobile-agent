@@ -32,6 +32,14 @@ private const val USER_WAIT_MS = 20_000L
  * 循环会一直转，用户看到的是“目标 App 卡住不动”。宁可报错，也不让机器人在手机上磨。
  */
 private const val STEP_DEADLINE_MS = 60_000L
+private const val DEFAULT_SCROLL_MAX = 200
+
+private val DEFAULT_SCROLL_WITH = mapOf(
+    "from" to JsonArray(listOf(JsonPrimitive(0.5), JsonPrimitive(0.75))),
+    "to" to JsonArray(listOf(JsonPrimitive(0.5), JsonPrimitive(0.5))),
+    "ms" to JsonPrimitive(400L),
+    "unit" to JsonPrimitive("fraction"),
+)
 
 private val ACTIONS_WITH_CADENCE = setOf("tap", "long", "type", "swipe", "submitProof")
 
@@ -354,6 +362,34 @@ class Runner(
 
         if (step.action == "scrollTo") {
             settled = null
+            val minImages = step.target?.minImages
+            if (minImages != null) {
+                val deadline = device.nowMs() + minOf(step.timeoutMs, STEP_DEADLINE_MS)
+                val maxSteps = step.max ?: DEFAULT_SCROLL_MAX
+                val swipeStep = if (step.with.isEmpty()) step.copy(with = DEFAULT_SCROLL_WITH) else step
+                while (true) {
+                    var start = device.nowMs()
+                    val frame = capture()
+                    lastSeen = frame
+                    if (frame.packageName !in allowed) return trace(Outcome.WRONG_APP)
+                    val enough = countBlankImages(frame) >= minImages
+                    findMs += device.nowMs() - start
+                    if (enough) {
+                        settled = frame
+                        return trace(Outcome.SUCCESS)
+                    }
+                    if (attempts >= maxSteps || device.nowMs() >= deadline) return trace(Outcome.MISSING)
+                    attempts++
+                    start = device.nowMs()
+                    val done = registry.actions.getValue("swipe").perform(device, swipeStep, null)
+                    actMs += device.nowMs() - start
+                    if (!done) return trace(Outcome.ACTION_FAILED)
+                    start = device.nowMs()
+                    val remaining = deadline - start
+                    if (remaining > 0) device.awaitSettle(minOf(step.timeoutMs, remaining))
+                    settleMs += device.nowMs() - start
+                }
+            }
             val deadline = device.nowMs() + STEP_DEADLINE_MS
             while (true) {
                 if (device.nowMs() > deadline) return trace(Outcome.MISSING)
@@ -505,6 +541,11 @@ class Runner(
     private fun readsScreenshot(step: Step) =
         step.target!!.find.all { spec -> registry.finders[spec.keys.first()]?.needs?.isNotEmpty() == true }
 
+    private fun countBlankImages(frame: Frame): Int = frame.nodes().count {
+        it.className?.endsWith("ImageView", ignoreCase = true) == true &&
+            it.text.isNullOrBlank() && it.desc.isNullOrBlank()
+    }
+
     private fun findTarget(step: Step, frame: Frame): IndexedValue<Target>? =
         step.target!!.find.withIndex().firstNotNullOfOrNull { (i, spec) ->
             registry.find(frame, spec)?.let { IndexedValue(i, it) }
@@ -517,7 +558,7 @@ class Runner(
         }
 
     private fun reason(where: String, step: Step, vars: Map<String, JsonElement>, outcome: Outcome, detail: String?): String {
-        val what = step.target?.intent ?: step.call ?: step.action
+        val what = step.target?.intent?.takeIf(String::isNotEmpty) ?: step.call ?: step.action
         val why = when (outcome) {
             Outcome.MISSING -> step.ifMissing?.let { failureText(JsonPrimitive(it), vars) } ?: "找不到目标"
             Outcome.WRONG_APP -> "前台不是任务包允许操作的 App，已停止"

@@ -161,7 +161,8 @@ private class Checker(val pack: Pack, val registry: Registry, val problems: Muta
             val taskId = step.with["taskId"]
             if (taskId !is JsonPrimitive || !taskId.isString) problems += "$at: submitProof needs with.taskId as a string"
         }
-                if (step.action == "swipe" || step.action == "scrollTo") {
+        val minImagesScroll = step.action == "scrollTo" && step.target?.minImages != null
+        if (step.action == "swipe" || (step.action == "scrollTo" && (!minImagesScroll || step.with.isNotEmpty()))) {
             (step.with.keys - setOf("from", "to", "ms", "unit")).forEach { problems += "$at: ${step.action}'s with has no param $it" }
             val unit = step.with["unit"]
             if (unit != null && (unit !is JsonPrimitive || !unit.isString || unit.content !in setOf("dp", "fraction"))) {
@@ -182,7 +183,9 @@ private class Checker(val pack: Pack, val registry: Registry, val problems: Muta
                 problems += "$at: ${step.action} needs with.ms as a positive integer"
             }
         }
-        if (step.action == "scrollTo" && (step.max == null || step.max <= 0)) problems += "$at: scrollTo needs a max above 0"
+        if (step.action == "scrollTo" && if (minImagesScroll) (step.max != null && step.max <= 0) else (step.max == null || step.max <= 0)) {
+            problems += "$at: scrollTo needs a max above 0"
+        }
         if (step.action == "collect") {
             if (step.save == null) problems += "$at: collect needs save"
             (step.with.keys - setOf("exclude", "name")).forEach { problems += "$at: collect's with has no param $it" }
@@ -201,8 +204,15 @@ private class Checker(val pack: Pack, val registry: Registry, val problems: Muta
         (step.target?.find.orEmpty() + listOfNotNull(step.expect)).flatMap(::strings)
             .forEach { text -> check(at) { templateType(text, scope) } }
         step.target?.let { target ->
-            if (target.find.isEmpty()) problems += "$at: target has no finders"
-            target.find.forEach { checkFinder(it, registry, pack.needs, at, problems) }
+            if (target.minImages != null) {
+                if (step.action != "scrollTo") problems += "$at: minImages is only for scrollTo"
+                if (target.minImages <= 0) problems += "$at: minImages must be above 0"
+                if (target.find.isNotEmpty()) problems += "$at: target cannot have both minImages and find"
+            } else {
+                if (target.intent == null) problems += "$at: target needs intent"
+                if (target.find.isEmpty()) problems += "$at: target has no finders"
+                target.find.forEach { checkFinder(it, registry, pack.needs, at, problems) }
+            }
         }
         step.expect?.forEach { (name, arg) ->
             val expectation = registry.expectations[name]

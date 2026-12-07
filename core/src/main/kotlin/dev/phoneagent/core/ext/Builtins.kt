@@ -77,16 +77,14 @@ object Builtins {
         actions = mapOf(
             "launch" to Action(needsTarget = false) { device, step, _ ->
                 if (launchInstanceError(step) != null) return@Action false
+                val wantClone = step.with["instance"]?.jsonPrimitive?.content == "clone"
                 val launched = device.launch(step.app!!, step.with["url"]?.jsonPrimitive?.content)
-                if (step.with["instance"]?.jsonPrimitive?.content != "clone") launched
-                else {
-                    // A resolver can keep launch() from seeing the requested package in front.
-                    val frame = pollFrame(device, 3000, ::isCloneResolver) ?: return@Action false
-                    val clone = frame.nodes().firstOrNull { it.text?.startsWith("Ⅱ") == true }
-                        ?: return@Action false
-                    device.press(Target(clone.bounds, clone), long = false) &&
-                        pollFrame(device, 1500) { !isCloneResolver(it) } != null
-                }
+                // A resolver can keep launch() from seeing the requested package in front, or appear shortly after.
+                val frame = pollFrame(device, if (wantClone) 3000 else 800, ::isCloneResolver)
+                    ?: return@Action if (wantClone) false else launched
+                val option = selectResolverOption(frame, wantClone) ?: return@Action false
+                device.press(Target(option.bounds, option), long = false) &&
+                    pollFrame(device, 1500) { !isCloneResolver(it) } != null
             },
             "tap" to Action(needsTarget = true) { device, _, target -> device.press(target!!, long = false) },
             "scrollTo" to Action(needsTarget = true) { _, _, _ -> true },
@@ -122,22 +120,40 @@ object Builtins {
         capabilities = setOf("ocr", "http"),
     )
 
+    private val RESOLVER_TITLES = listOf("选择要使用的应用", "打开方式", "Open with")
+    private val RESOLVER_CONTROLS = setOf("取消", "Cancel", "始终", "Always", "仅此一次", "Just once")
+
     private fun isCloneResolver(frame: Frame): Boolean =
         frame.activityName?.contains("DoubleAppResolver") == true || frame.nodes().any { node ->
-            node.text?.let { text ->
-                listOf("选择要使用的应用", "打开方式", "Open with").any { it in text }
-            } == true
+            node.text?.let { text -> RESOLVER_TITLES.any { it in text } } == true
         }
+
+    private fun selectResolverOption(frame: Frame, wantClone: Boolean): UiNode? {
+        if (wantClone) return frame.nodes().firstOrNull { it.text?.startsWith("Ⅱ") == true }
+        val cloneLabel = frame.nodes().firstNotNullOfOrNull { node ->
+            node.text?.takeIf { it.startsWith("Ⅱ") }
+                ?.removePrefix("Ⅱ")?.trimStart('·', '•', '.', '-', ' ')?.trim()?.takeIf { it.isNotEmpty() }
+        }
+        if (cloneLabel != null) {
+            frame.nodes().firstOrNull { it.text?.trim() == cloneLabel }?.let { return it }
+        }
+        return frame.nodes().firstOrNull { node ->
+            val text = node.text?.trim()?.takeIf { it.isNotEmpty() } ?: return@firstOrNull false
+            !text.startsWith("Ⅱ") && RESOLVER_TITLES.none { it in text } && text !in RESOLVER_CONTROLS
+        }
+    }
 
     private fun pollFrame(device: Device, timeoutMs: Long, matches: (Frame) -> Boolean): Frame? {
         val deadline = device.nowMs() + timeoutMs
         while (true) {
             val frame = device.capture()
             if (matches(frame)) return frame
-            val remaining = deadline - device.nowMs()
+            val before = device.nowMs()
+            val remaining = deadline - before
             if (remaining <= 0) return null
             // Poll even when accessibility events are quiet: the resolver can appear late.
             Thread.sleep(minOf(150L, remaining))
+            if (device.nowMs() <= before) return null
         }
     }
 

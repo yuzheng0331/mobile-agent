@@ -215,6 +215,8 @@
 
 - **id 依赖已清除（2026-12-07 05:4x）**：三个小红书包里 5 处切号箭头从**比例坐标改成树点击** —— `{"rightOf": {"desc": "头像"}, "clickable": true, "allowBlank": true}`（T-046，agy 落地，5 条用例）。昵称改 `desc="头像"` + 断言用 `in`；评论滚动目标改 `desc="评论框"`；夹具 `CommentAccountTest` 同步改成 desc 节点。`core:test` 250 项全绿。**待真机验**：`packs/qa-arrow.json`（进我页 → 树点击箭头 → 期望出现「小红书号」），多次触发都没让运行真正启动（App 未在前台/点到了桌面），需一次干净的复跑。
 
+- **小红书锚点全部真机通过（2026-12-07 22:1x）**：`qa-arrow` 包两条路径都 `END 完成`——默认（main）自动关选择器进本体、`instance=clone` 进分身；第 3 步 `rightOf(desc=头像, clickable, allowBlank)` 命中切号箭头（main 554ms / clone 361ms）。**坐标已从三个包里全部移除**。顺带修掉一个环境坑：我曾经把我们的 App 也装进 user 999，导致每次 `am start` 都弹双开选择器、App 永远起不来——已 `pm uninstall --user 999 dev.phoneagent.app` 移除。`packs/qa-arrow.json` 留作冒烟包。
+
 ## 下一步
 
 0. 评论链路：把 `xhs-comment` 也改成「先读当前昵称 → 记账 → 再切号」，与 `xhs-task` 一致。

@@ -36,14 +36,16 @@ private class InstanceDevice(val frame: Frame, val launched: Boolean = true, val
 }
 
 class LaunchInstanceTest {
-    private val clone = UiNode(text = "Ⅱ·夸克", bounds = Box(10, 20, 100, 80))
+    private val main = UiNode(text = "夸克", bounds = Box(10, 20, 100, 80))
+    private val clone = UiNode(text = "Ⅱ·夸克", bounds = Box(110, 20, 200, 80))
     private fun pack(with: String = "") = Packs.parse("""{"schemaVersion":1,"id":"t","requires":["test.app"],"steps":[{"do":"launch","app":"test.app"$with}]}""")
     private fun run(device: InstanceDevice, with: String = ""): Boolean =
         Builtins.registry.actions.getValue("launch").perform(device, pack(with).steps.single(), null)
+    private val mainWith = ""","with":{"instance":"main"}"""
     private val cloneWith = ""","with":{"instance":"clone","url":"https://example.test"}"""
-    private fun frame(title: Boolean = true, activity: String? = null, option: Boolean = true) = Frame(
+    private fun frame(title: Boolean = true, activity: String? = null, option: Boolean = true, mainOption: Boolean = true) = Frame(
         "resolver.app", UiNode(children = listOfNotNull(
-            UiNode(text = "夸克"),
+            if (mainOption) main else null,
             if (title) UiNode(text = "选择要使用的应用：") else null,
             if (option) clone else null,
         )), activityName = activity,
@@ -115,11 +117,60 @@ class LaunchInstanceTest {
         assertFalse(run(InstanceDevice(frame(), pressed = false), cloneWith))
     }
 
-    @Test fun `default and main only call launch and preserve result`() {
-        for (with in listOf("", ""","with":{"instance":"main"}""")) for (result in listOf(true, false)) {
-            val device = InstanceDevice(frame(), launched = result)
-            assertEquals(result, run(device, with))
-            assertEquals(listOf("launch:test.app:null"), device.calls)
+    @Test fun `default and main select non-prefixed node when resolver appears`() {
+        for (with in listOf("", mainWith)) {
+            val device = InstanceDevice(frame(), launched = false)
+            assertTrue(run(device, with), with)
+            assertEquals(main, device.hit?.node)
+            assertEquals(listOf("launch:test.app:null", "capture", "press:false", "capture"), device.calls)
+        }
+    }
+
+    @Test fun `default and main select non-prefixed option under open with titles and activity`() {
+        for (with in listOf("", mainWith)) {
+            for (title in listOf("打开方式", "Open with")) {
+                val mainXhs = UiNode(text = "小红书", bounds = main.bounds)
+                val cloneXhs = UiNode(text = "Ⅱ·小红书", bounds = clone.bounds)
+                val device = InstanceDevice(Frame("resolver.app", UiNode(children = listOf(
+                    UiNode(text = title), mainXhs, cloneXhs, UiNode(text = "取消"),
+                ))), launched = false)
+                assertTrue(run(device, with), "$with:$title")
+                assertEquals(mainXhs, device.hit?.node)
+            }
+            val byActivity = InstanceDevice(frame(title = false, activity = "com.android.intentresolver.DoubleAppResolverActivity"), launched = false)
+            assertTrue(run(byActivity, with), "$with:activity")
+            assertEquals(main, byActivity.hit?.node)
+        }
+    }
+
+    @Test fun `default and main handle delayed resolver and fail when main option is missing`() {
+        for (with in listOf("", mainWith)) {
+            val delayed = InstanceDevice(frame(), launched = true).apply {
+                screen = { elapsed -> if (elapsed < 500) Frame("test.app", UiNode()) else frame() }
+            }
+            assertTrue(run(delayed, with), "$with:delayed")
+            assertEquals(main, delayed.hit?.node)
+
+            val missingMain = InstanceDevice(frame(mainOption = false), launched = true)
+            assertFalse(run(missingMain, with), "$with:missingMain")
+            assertNull(missingMain.hit)
+
+            val missingMainByActivity = InstanceDevice(
+                frame(title = false, activity = "com.android.intentresolver.DoubleAppResolverActivity", mainOption = false),
+                launched = false,
+            )
+            assertFalse(run(missingMainByActivity, with), "$with:missingMainByActivity")
+            assertNull(missingMainByActivity.hit)
+        }
+    }
+
+    @Test fun `default and main without resolver click nothing and preserve launch result`() {
+        for (with in listOf("", mainWith)) for (result in listOf(true, false)) {
+            val device = InstanceDevice(Frame("test.app", UiNode()), launched = result)
+            assertEquals(result, run(device, with), "$with:$result")
+            assertNull(device.hit)
+            assertEquals("launch:test.app:null", device.calls.first())
+            assertTrue(device.calls.none { it.startsWith("press:") })
         }
     }
 
@@ -160,13 +211,18 @@ class LaunchInstanceTest {
         assertEquals(listOf("launch:test.app:https://example.test", "capture", "press:false", "capture"), device.calls)
     }
 
-    @Test fun `template main preserves launch result without selecting clone`() {
+    @Test fun `template main selects main on resolver and preserves launch result without resolver`() {
         val pack = templatePack("'main'")
         assertEquals(emptyList(), validate(pack))
+        val onResolver = InstanceDevice(frame(), launched = false)
+        assertTrue(Runner(onResolver).run(pack).ok)
+        assertEquals(main, onResolver.hit?.node)
+        assertEquals(listOf("launch:test.app:https://example.test", "capture", "press:false", "capture"), onResolver.calls)
+
         for (launched in listOf(true, false)) {
-            val device = InstanceDevice(frame(), launched = launched)
+            val device = InstanceDevice(Frame("test.app", UiNode()), launched = launched)
             assertEquals(launched, Runner(device).run(pack).ok)
-            assertEquals(listOf("launch:test.app:https://example.test"), device.calls)
+            assertEquals("launch:test.app:https://example.test", device.calls.first())
             assertNull(device.hit)
         }
     }

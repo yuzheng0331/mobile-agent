@@ -16,9 +16,10 @@
           "我"
         ]
       },
-      "timeoutMs": 20000,
+      "timeoutMs": 25000,
       "maxRetry": 2,
-      "ifMissing": "小红书没起来"
+      "ifMissing": "小红书没起来",
+      "with": {}
     },
     {
       "do": "tap",

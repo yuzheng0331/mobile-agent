@@ -102,7 +102,7 @@ def check_pack_fields() -> None:
 
 def check_kt_refs() -> None:
     search_roots = [ROOT / "core/src", ROOT / "app/src"]
-    for md in (ARCH, CLAUDE, DOCS / "CONDUCTOR.md", DOCS / "STATE.md"):
+    for md in (ARCH, CLAUDE, DOCS / "STATE.md"):
         text = read(md)
         for name in sorted(set(re.findall(r"([A-Za-z][A-Za-z0-9]+\.kt)", text))):
             if not any(p.name == name for root in search_roots for p in root.rglob(name)):

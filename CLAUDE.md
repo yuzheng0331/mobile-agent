@@ -4,7 +4,7 @@
 
 ## 开工顺序（每次都做）
 
-1. `docs/CONDUCTOR.md`：角色（主控写卡/判定/文档，**落地交 Codex CLI**）、分档 T1/T2/T3、检查表 F0–F10。
+1. **本文件**已含角色、通道、分档、研究单规则（原 `docs/CONDUCTOR.md` 已并入并删除）。
 2. `docs/STATE.md` 的「下一步」「未决与风险」。
 3. 动代码前看 `docs/ARCHITECTURE.md` 对应章节（定位优先级：界面树 → OCR；坐标最后手段且必须写 `why`）。
 
@@ -13,7 +13,64 @@
 ## 协作
 
 - 单人项目：不开分支和 PR。**提交等用户说**。
-- 子智能体分工（谁落地、谁审查）见 `docs/CONDUCTOR.md` §1；2026-11-22 起因 Claude Code 被 suspend，落地临时由 Codex 承担。
+### 角色与通道（原 CONDUCTOR §1，2026-12-07 并入本文件）
+
+| 角色 | 干什么 | 不干什么 |
+|---|---|---|
+| 主控（我） | 写卡、判 PASS/FAIL、维护文档、跨模块一致性、真机验证 | 不写实现（T1 微改除外）、不改别人的产出 |
+| **Codex** | 落地：改代码、跑测试、写回执 | 不做跨文件重构决策；不改 `docs/` |
+| **Antigravity（agy）** | 落地 + 研究单：Gemini 4 / Claude 系，已装 `android-skills` | 同上 |
+
+**两条落地通道**（都实测可用）：
+
+```powershell
+# Codex
+codex exec --skip-git-repo-check -m gpt-6.1-sol -c model_reasoning_effort="<low|medium|high>" -c service_tier="default" --sandbox workspace-write "<卡>"
+# Antigravity（长 prompt 用 Get-Content 管道喂）
+agy --model <模型> --print "<卡>" --dangerously-skip-permissions
+```
+
+模型强度序（用户校正）：`hydrogen < neon < carbon`；orchestrator 是路由层。
+
+| 档 | 默认 | 备选 |
+|---|---|---|
+| T1 微改（≤30 行、单文件） | agy `gemini-4-neon-low` | Codex `low` |
+| T2 新能力 | agy `gemini-4-carbon-medium` | agy `neon-high`、Codex `medium` |
+| T3 结构性（跨模块/改不变量/改包格式） | agy `carbon-high` 或 `claude-opus-5-5-high` | Codex `high` |
+| 研究单（外部世界知识） | agy `carbon-high` | — |
+
+`xhigh`/`max` 只在用户说「要最高」时用。**失败转移**：agy 超时/拒答/没改文件 → 同一张卡原样转 Codex。
+
+### 例外：主控可以直接做的改动
+
+调试回路里的小改：只改 `packs/*.json`，或单文件 ≤30 行、不碰 core/app 逻辑、不碰不变量。
+**T2/T3 与任何 Kotlin 改动仍派 Codex/agy。**
+
+### 分档与卡片
+
+| 档 | 触发 | 交付物 |
+|---|---|---|
+| T1 | ≤30 行、单文件、不碰不变量 | 一句话 + 目标文件 + 跑测试 |
+| T2 | 单模块、新函数或新字段 | 任务卡 ≤15 行贴在委派里 |
+| T3 | 跨模块 / 改不变量 / 改包格式 | `specs/T-xxx.md` ≤40 行，含验收命令 |
+
+卡片只写「什么叫通过」：验收必须是**一条命令 + 机器判据**。优先级、取舍、边界由主控定，不写进卡。
+
+### 事实分层与研究单（2026-12-07）
+
+| 层 | 例子 | 谁负责 |
+|---|---|---|
+| 代码 / 设备 / 日志事实 | Kotlin 结构、真机行为、日志 | 主控 |
+| 外部世界知识 | 平台规则、Android 版本行为、API 现状 | **agy 研究单** |
+| 判断与验收 | PASS/FAIL、合并决定 | 主控 |
+
+**强制触发**：主控说出「通常 / 应该 / 我记得 / 一般来讲 / 大概是」时，先停手、派研究单、结论标 `[推测]`，
+做一次最小实验才升 `[已证实]`。研究单产出写 `reports/R-xxx.md`，≤10 行，每条带标签。
+
+### 判定与收尾
+
+- 只看三样：断言输出、退出码、回执单行。回执出现「符合预期/大致/应该没问题」= FAIL。
+- 收尾改 `docs/STATE.md` 的「下一步」；`docs/DECISIONS.md` 只追加且必须填「落点」，落点文件要在同一次提交里。
 
 ## 构建与测试
 
@@ -114,8 +171,8 @@
 
 ## 文档
 
-- 地图 `docs/INDEX.md`，现状 `docs/STATE.md`，理由 `docs/DECISIONS.md`；主控规程 `docs/CONDUCTOR.md`（子智能体读不到，正常）。
-- 子智能体不改 `docs/` 和 `specs/`，回执写 `reports/`。读到 `docs/research/`、`DECISIONS.md`、`CONDUCTOR.md` 被拒是设计，不是故障。
+- 地图 `docs/INDEX.md`，现状 `docs/STATE.md`，理由 `docs/DECISIONS.md`；主控规程已并入本文件。
+- 子智能体不改 `docs/` 和 `specs/`，回执写 `reports/`。读到 `docs/research/`、`DECISIONS.md` 被拒是设计，不是故障。
 
 ## 隐私
 

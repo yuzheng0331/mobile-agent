@@ -8,7 +8,6 @@
 | [docs/ARCHITECTURE.md](ARCHITECTURE.md) | 所有 agent | 设计现状：结构、任务包格式、运行时、扩展点 | 只描述现状，不写进度和理由 |
 | [docs/DECISIONS.md](DECISIONS.md) | 所有 agent（只读） | 为什么这么定：理由、依据、可逆性 | **只追加，不改旧条目** |
 | [docs/STATE.md](STATE.md) | 所有 agent | 现在到哪了：里程碑现状、未决、下一步 | 每次收尾覆盖更新 |
-| [docs/CONDUCTOR.md](CONDUCTOR.md) | **只主控** | 流程：分档、委派自检、判定、收尾、越界红线 | 主控自己改；不给子智能体 |
 | [specs/CARD.md](../specs/CARD.md) | 主控 | T2 任务卡模板与 15 行自检 | 改了模板同步改 CONDUCTOR §2 |
 | [core/CLAUDE.md](../core/CLAUDE.md) | 动 core 的 agent | core 子包、依赖方向、测试特例 | 随代码 |
 | [app/CLAUDE.md](../app/CLAUDE.md) | 动 app 的 agent | 后台模式、虚拟屏、OCR 资产 | 随代码 |
@@ -26,7 +25,6 @@
 
 `CLAUDE.md` > 模块 `CLAUDE.md` > `ARCHITECTURE.md`（现状） > `README.md`（对外）
 
-`CONDUCTOR.md` 只约束主控，与其他文件不冲突。
 
 ## 不在这张表里的 md
 

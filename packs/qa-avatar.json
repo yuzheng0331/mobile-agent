@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 1,
+  "id": "qa-avatar",
+  "version": "0.0.1",
+  "author": "phone-agent",
+  "requires": [
+    "com.xingin.xhs"
+  ],
+  "needs": [],
+  "steps": [
+    {
+      "do": "launch",
+      "app": "com.xingin.xhs",
+      "with": {
+        "url": "xhsdiscover://item/6b160bdf000000000c00fc64",
+        "instance": "main"
+      },
+      "expect": {
+        "anyText": [
+          "说点什么"
+        ]
+      },
+      "timeoutMs": 25000,
+      "maxRetry": 2,
+      "ifMissing": "没打开任务笔记"
+    },
+    {
+      "do": "scrollTo",
+      "target": {
+        "intent": "下滑到「我的头像」可见就停",
+        "find": [
+          {
+            "leftOf": {
+              "text": "让大家听到你的声音"
+            },
+            "class": "ImageView",
+            "blank": true,
+            "overlap": true,
+            "why": "评论提示「让大家听到你的声音」左边的无字 ImageView"
+          },
+          {
+            "leftOf": {
+              "text": "爱评论的人运气都不差"
+            },
+            "class": "ImageView",
+            "blank": true,
+            "overlap": true,
+            "why": "评论提示「爱评论的人运气都不差」左边的无字 ImageView"
+          },
+          {
+            "leftOf": {
+              "text": "有话要说，快来评论"
+            },
+            "class": "ImageView",
+            "blank": true,
+            "overlap": true,
+            "why": "评论提示「有话要说，快来评论」左边的无字 ImageView"
+          },
+          {
+            "leftOf": {
+              "text": "留下你的想法吧"
+            },
+            "class": "ImageView",
+            "blank": true,
+            "overlap": true,
+            "why": "评论提示「留下你的想法吧」左边的无字 ImageView"
+          }
+        ]
+      },
+      "timeoutMs": 8000,
+      "ifMissing": "没找到我的头像（四种提示都没命中）",
+      "with": {
+        "from": [
+          0.5,
+          0.72
+        ],
+        "to": [
+          0.5,
+          0.57
+        ],
+        "ms": 400,
+        "unit": "fraction"
+      },
+      "max": 8
+    },
+    {
+      "do": "assert",
+      "with": {
+        "expr": "true",
+        "message": "已滚到我的头像可见"
+      }
+    }
+  ]
+}

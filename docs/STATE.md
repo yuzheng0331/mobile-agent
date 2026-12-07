@@ -211,6 +211,8 @@
 
 - **研究单 R-001 回来了（2026-12-07 21:1x，agy carbon-high，611s）**：`0_resource_name_obfuscated` 是 **AAPT2 编译期资源名折叠**（AGP `enableResourceOptimizations` / `--collapse-resource-names`）的常量，**不是 vivo 改包**（改 arsc 会破坏 v2/v3 签名校验）。分身与本体共用同一 `codePath` 与原签名（分身里能做签名校验的 QQ 授权可作旁证）。**最可能的解释**：本体那次读到明文 id 是 **2026-11-20 的样本**，而分身观测在 12-06/07——期间小红书升级过，所以现在**本体可能也已经混淆**。若成立，主包按 id 读昵称在两边都会失败，`xhs-task` 要整体改成 desc/OCR。**待复核（设备离线）**：① 同一时刻 dump 本体「我」页看 id 是否也混淆；② `pm path --user 0/999` 是否同一 APK；③ 报告 §三 给了 4 步非 root 验证命令。
 
+- **R2 生产包已失效（2026-12-07 22:4x 实测，重要）**：小红书 9.57.0 把 resource-id 折叠成 `0_resource_name_obfuscated`，**本体和分身一样**（本体 152 节点只剩 3 个 id）。`xhs-task`/`xhs-comment` 里 4 处 id 定位全部失效 → 普通用户的小红书任务从 12-05 起就跑不通。可用锚点：`desc='头像,<昵称>'`、文本昵称、`我/首页/消息` tab 的 desc。**修复方向**：昵称改用 `desc` 前缀 + `in` 判断（表达式已支持 string in string），切号行与滚动目标改用文本/desc；不一定需要全包开 OCR。`xhs-task-clone` 的“分包”理由随之作废。
+
 ## 下一步
 
 0. 评论链路：把 `xhs-comment` 也改成「先读当前昵称 → 记账 → 再切号」，与 `xhs-task` 一致。

@@ -225,6 +225,8 @@
   `{"leftOf": {"text": "<提示>"}, "class": "ImageView", "blank": true, "overlap": true}`
   正文里的表情是文字（`❤️`、`[偷笑R]`），不会产生 ImageView；但界面图标（点赞/收藏/评论/抢首评/表情/@）都是空白 ImageView，所以**不能靠数个数判断**（`minImages` 已因此降级为备用，不再用于交卷前判定）。
 
+- **我的头像定位已真机验证（2026-12-08 08:2x）**：`qa-avatar` 冒烟包（launch 任务笔记 → scrollTo 我的头像）`END 完成`，找法 = 四条提示文案任一句左边那个无字 ImageView（`leftOf` + class=ImageView + blank + overlap）。`minImages` 计数法降级为备用——它会被界面图标满足，证明不了「看到我的头像」。另：切号「没成功」是假象——进度表里 `小红书|凤栖/凤/苍梧` 三个号都已 `uploaded`，循环按设计跳过。
+
 ## 下一步
 
 0. 评论链路：把 `xhs-comment` 也改成「先读当前昵称 → 记账 → 再切号」，与 `xhs-task` 一致。

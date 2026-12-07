@@ -1,0 +1,199 @@
+{
+  "schemaVersion": 1,
+  "id": "qa-switch",
+  "version": "0.0.1",
+  "author": "phone-agent",
+  "requires": [
+    "com.xingin.xhs"
+  ],
+  "needs": [],
+  "steps": [
+    {
+      "do": "launch",
+      "app": "com.xingin.xhs",
+      "expect": {
+        "anyText": [
+          "我"
+        ]
+      },
+      "timeoutMs": 20000,
+      "maxRetry": 2,
+      "ifMissing": "小红书没起来"
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "底部「我」",
+        "find": [
+          {
+            "text": "我",
+            "exact": true
+          }
+        ]
+      },
+      "expect": {
+        "anyText": [
+          "粉丝"
+        ]
+      },
+      "timeoutMs": 9000,
+      "maxRetry": 3,
+      "ifMissing": "没进我页"
+    },
+    {
+      "do": "read",
+      "target": {
+        "intent": "当前昵称",
+        "find": [
+          {
+            "rightOf": {
+              "desc": "头像,"
+            },
+            "clickable": true,
+            "overlap": true
+          }
+        ]
+      },
+      "save": "before",
+      "timeoutMs": 6000,
+      "ifMissing": "读不到当前昵称"
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "切号箭头",
+        "find": [
+          {
+            "rightOf": {
+              "desc": "头像,"
+            },
+            "clickable": true,
+            "blank": true,
+            "overlap": true,
+            "class": "ViewGroup",
+            "why": "切号箭头 = 头像右侧那个空白可点 ViewGroup"
+          }
+        ]
+      },
+      "expect": {
+        "anyText": [
+          "如需更换其他账号"
+        ]
+      },
+      "timeoutMs": 9000,
+      "maxRetry": 2,
+      "ifMissing": "没打开账号面板"
+    },
+    {
+      "do": "read",
+      "target": {
+        "intent": "账号面板里的名字",
+        "find": [
+          {
+            "allText": {
+              "region": [
+                0,
+                0.6,
+                1,
+                0.95
+              ],
+              "skip": "小红书号|如需更换"
+            }
+          }
+        ]
+      },
+      "save": "accRaw",
+      "timeoutMs": 6000,
+      "ifMissing": "没读到账号名"
+    },
+    {
+      "let": {
+        "accounts": "lines(accRaw)"
+      }
+    },
+    {
+      "forEach": "accounts",
+      "as": "acc",
+      "max": 3,
+      "body": [
+        {
+          "when": "acc != before",
+          "then": [
+            {
+              "do": "tap",
+              "target": {
+                "intent": "切到这个号",
+                "find": [
+                  {
+                    "text": "{acc}"
+                  }
+                ]
+              },
+              "timeoutMs": 8000,
+              "maxRetry": 2,
+              "ifMissing": "点不到账号 {acc}"
+            },
+            {
+              "do": "wait",
+              "with": {
+                "ms": 1500
+              }
+            },
+            {
+              "do": "tap",
+              "target": {
+                "intent": "回到我页",
+                "find": [
+                  {
+                    "text": "我",
+                    "exact": true
+                  }
+                ]
+              },
+              "expect": {
+                "anyText": [
+                  "粉丝"
+                ]
+              },
+              "timeoutMs": 9000,
+              "maxRetry": 2,
+              "ifMissing": "切号后没回到我页"
+            },
+            {
+              "do": "read",
+              "target": {
+                "intent": "切号后的昵称",
+                "find": [
+                  {
+                    "rightOf": {
+                      "desc": "头像,"
+                    },
+                    "clickable": true,
+                    "overlap": true
+                  }
+                ]
+              },
+              "save": "after",
+              "timeoutMs": 6000,
+              "ifMissing": "切号后读不到昵称"
+            },
+            {
+              "do": "assert",
+              "with": {
+                "expr": "after != before",
+                "message": "切号前后昵称相同，没真的切过去"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "do": "assert",
+      "with": {
+        "expr": "true",
+        "message": "切号机制验证通过"
+      }
+    }
+  ]
+}

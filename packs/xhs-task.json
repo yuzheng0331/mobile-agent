@@ -156,8 +156,45 @@
         {
           "do": "scrollTo",
           "target": {
-            "minImages": 2,
-            "intent": "下滑到出现第二个头像就停（作者头像 + 我的头像）"
+            "intent": "下滑到「我的头像」可见就停（第二个头像）",
+            "find": [
+              {
+                "leftOf": {
+                  "text": "让大家听到你的声音"
+                },
+                "class": "ImageView",
+                "blank": true,
+                "overlap": true,
+                "why": "我的头像 = 评论输入行提示「让大家听到你的声音」左边那个无字 ImageView（提示文案共四种，见 docs/STATE.md）"
+              },
+              {
+                "leftOf": {
+                  "text": "爱评论的人运气都不差"
+                },
+                "class": "ImageView",
+                "blank": true,
+                "overlap": true,
+                "why": "我的头像 = 评论输入行提示「爱评论的人运气都不差」左边那个无字 ImageView（提示文案共四种，见 docs/STATE.md）"
+              },
+              {
+                "leftOf": {
+                  "text": "有话要说，快来评论"
+                },
+                "class": "ImageView",
+                "blank": true,
+                "overlap": true,
+                "why": "我的头像 = 评论输入行提示「有话要说，快来评论」左边那个无字 ImageView（提示文案共四种，见 docs/STATE.md）"
+              },
+              {
+                "leftOf": {
+                  "text": "留下你的想法吧"
+                },
+                "class": "ImageView",
+                "blank": true,
+                "overlap": true,
+                "why": "我的头像 = 评论输入行提示「留下你的想法吧」左边那个无字 ImageView（提示文案共四种，见 docs/STATE.md）"
+              }
+            ]
           },
           "with": {
             "from": [
@@ -416,8 +453,45 @@
             {
               "do": "scrollTo",
               "target": {
-                "minImages": 2,
-                "intent": "下滑到出现第二个头像就停（作者头像 + 我的头像）"
+                "intent": "下滑到「我的头像」可见就停（第二个头像）",
+                "find": [
+                  {
+                    "leftOf": {
+                      "text": "让大家听到你的声音"
+                    },
+                    "class": "ImageView",
+                    "blank": true,
+                    "overlap": true,
+                    "why": "我的头像 = 评论输入行提示「让大家听到你的声音」左边那个无字 ImageView（提示文案共四种，见 docs/STATE.md）"
+                  },
+                  {
+                    "leftOf": {
+                      "text": "爱评论的人运气都不差"
+                    },
+                    "class": "ImageView",
+                    "blank": true,
+                    "overlap": true,
+                    "why": "我的头像 = 评论输入行提示「爱评论的人运气都不差」左边那个无字 ImageView（提示文案共四种，见 docs/STATE.md）"
+                  },
+                  {
+                    "leftOf": {
+                      "text": "有话要说，快来评论"
+                    },
+                    "class": "ImageView",
+                    "blank": true,
+                    "overlap": true,
+                    "why": "我的头像 = 评论输入行提示「有话要说，快来评论」左边那个无字 ImageView（提示文案共四种，见 docs/STATE.md）"
+                  },
+                  {
+                    "leftOf": {
+                      "text": "留下你的想法吧"
+                    },
+                    "class": "ImageView",
+                    "blank": true,
+                    "overlap": true,
+                    "why": "我的头像 = 评论输入行提示「留下你的想法吧」左边那个无字 ImageView（提示文案共四种，见 docs/STATE.md）"
+                  }
+                ]
               },
               "with": {
                 "from": [

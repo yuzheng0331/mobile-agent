@@ -73,7 +73,7 @@ class CommentAccountTest {
             val fake = FakeDevice(Frame(pack.requires.first(), UiNode(children = listOf(
                 UiNode(text = "第一个号", clickable = true, bounds = Box(0, 0, 200, 100)),
                 UiNode(text = "指定评论号", clickable = true, bounds = Box(0, 100, 200, 200)),
-                UiNode(text = "指定评论号", id = "profile_new_page_avatar_card_nickname", bounds = Box(0, 300, 200, 360)),
+                UiNode(text = "指定评论号", desc = "头像,指定评论号", bounds = Box(0, 300, 200, 360)),
                 UiNode(text = "切换账号", bounds = Box(200, 300, 400, 360)),
             ))))
             val pressed = mutableListOf<String?>()

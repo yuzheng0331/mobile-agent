@@ -241,19 +241,40 @@ object Builtins {
         hit?.let { Target(it.bounds, it) }
     }
 
-    /** Nearest text node left of the first text/description anchor, across its vertical center. */
+    private val anchorFields = setOf("text", "desc", "id")
+
     /**
-     * 锚点右边、同一行的第一个文字节点（`leftOf` 的镜像）。
-     * 用在微信相册：第一格出现「拍摄照片」时，最新一张图就在它右边。
+     * 锚点右边、同一行的第一个节点（`leftOf` 的镜像）。
+     * 用在微信相册（`{"rightOf": "拍摄照片"}`）及小红书切号箭头（`{"rightOf": {"desc": "头像"}, "clickable": true, "allowBlank": true}`）。
      */
     private fun rightOf(frame: Frame, spec: JsonObject, registry: Registry): Target? {
         val value = spec.getValue("rightOf")
-        require(value is JsonPrimitive && value.isString && value.content.isNotBlank()) { "rightOf needs non-blank text" }
-        val anchor = frame.nodes().firstOrNull {
-            it.text?.contains(value.content) == true || it.desc?.contains(value.content) == true
+        val onlyClickable = spec["clickable"]?.jsonPrimitive?.boolean == true
+        val allowBlank = spec["allowBlank"]?.jsonPrimitive?.boolean == true
+        val anchor = when (value) {
+            is JsonPrimitive -> {
+                require(value.isString && value.content.isNotBlank()) { "rightOf needs non-blank text" }
+                frame.nodes().firstOrNull {
+                    it.text?.contains(value.content) == true || it.desc?.contains(value.content) == true
+                }
+            }
+            is JsonObject -> {
+                val key = value.keys.firstOrNull()
+                require(key in anchorFields && value.keys.count { it in anchorFields } == 1) {
+                    "rightOf object needs one of text, desc, id"
+                }
+                val want = value.getValue(key!!)
+                require(want is JsonPrimitive && want.isString && want.content.isNotBlank()) {
+                    "rightOf.$key needs non-blank text"
+                }
+                registry.find(frame, value)?.node
+            }
+            else -> throw IllegalArgumentException("rightOf needs non-blank text or an anchor object")
         } ?: return null
         return frame.nodes().filter {
-            it !== anchor && !it.text.isNullOrBlank() &&
+            it !== anchor &&
+                (allowBlank || !it.text.isNullOrBlank()) &&
+                (!onlyClickable || it.clickable) &&
                 anchor.bounds.centerY in it.bounds.top..it.bounds.bottom &&
                 it.bounds.left >= anchor.bounds.right
         }.minByOrNull { it.bounds.left - anchor.bounds.right }

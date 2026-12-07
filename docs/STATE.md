@@ -213,6 +213,8 @@
 
 - **R2 生产包已失效（2026-12-07 22:4x 实测，重要）**：小红书 9.57.0 把 resource-id 折叠成 `0_resource_name_obfuscated`，**本体和分身一样**（本体 152 节点只剩 3 个 id）。`xhs-task`/`xhs-comment` 里 4 处 id 定位全部失效 → 普通用户的小红书任务从 12-05 起就跑不通。可用锚点：`desc='头像,<昵称>'`、文本昵称、`我/首页/消息` tab 的 desc。**修复方向**：昵称改用 `desc` 前缀 + `in` 判断（表达式已支持 string in string），切号行与滚动目标改用文本/desc；不一定需要全包开 OCR。`xhs-task-clone` 的“分包”理由随之作废。
 
+- **id 依赖已清除（2026-12-07 05:4x）**：三个小红书包里 5 处切号箭头从**比例坐标改成树点击** —— `{"rightOf": {"desc": "头像"}, "clickable": true, "allowBlank": true}`（T-046，agy 落地，5 条用例）。昵称改 `desc="头像"` + 断言用 `in`；评论滚动目标改 `desc="评论框"`；夹具 `CommentAccountTest` 同步改成 desc 节点。`core:test` 250 项全绿。**待真机验**：`packs/qa-arrow.json`（进我页 → 树点击箭头 → 期望出现「小红书号」），多次触发都没让运行真正启动（App 未在前台/点到了桌面），需一次干净的复跑。
+
 ## 下一步
 
 0. 评论链路：把 `xhs-comment` 也改成「先读当前昵称 → 记账 → 再切号」，与 `xhs-task` 一致。

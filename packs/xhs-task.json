@@ -232,12 +232,12 @@
         "intent": "账号名称右边的小箭头（resource-id: changeAccountLayout）",
         "find": [
           {
-            "at": {
-              "left": 0.483,
-              "top": 0.154
+            "rightOf": {
+              "desc": "头像"
             },
-            "unit": "fraction",
-            "why": "原来的 id 已失效；切号箭头是昵称右侧那个可点 ViewGroup，实测 (522,357)px / 1080x2319"
+            "clickable": true,
+            "allowBlank": true,
+            "why": "切号箭头是头像右侧那个没有文字的 ViewGroup；按 desc 锚点取它右边的可点节点（T-046）"
           }
         ]
       },
@@ -497,12 +497,12 @@
                 "intent": "账号名称右边的小箭头",
                 "find": [
                   {
-                    "at": {
-                      "left": 0.483,
-                      "top": 0.154
+                    "rightOf": {
+                      "desc": "头像"
                     },
-                    "unit": "fraction",
-                    "why": "原来的 id 已失效；切号箭头是昵称右侧那个可点 ViewGroup，实测 (522,357)px / 1080x2319"
+                    "clickable": true,
+                    "allowBlank": true,
+                    "why": "切号箭头是头像右侧那个没有文字的 ViewGroup；按 desc 锚点取它右边的可点节点（T-046）"
                   }
                 ]
               },

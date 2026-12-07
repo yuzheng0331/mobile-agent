@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "id": "qa-arrow",
+  "version": "0.0.1",
+  "author": "phone-agent",
+  "requires": [
+    "com.xingin.xhs"
+  ],
+  "needs": [],
+  "steps": [
+    {
+      "do": "launch",
+      "app": "com.xingin.xhs",
+      "expect": {
+        "anyText": [
+          "我"
+        ]
+      },
+      "timeoutMs": 20000,
+      "maxRetry": 2,
+      "ifMissing": "小红书没起来"
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "底部「我」",
+        "find": [
+          {
+            "text": "我",
+            "exact": true
+          }
+        ]
+      },
+      "timeoutMs": 8000,
+      "maxRetry": 2,
+      "ifMissing": "没进我页"
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "头像右边的切号箭头（树点击，无文字）",
+        "find": [
+          {
+            "rightOf": {
+              "desc": "头像"
+            },
+            "clickable": true,
+            "allowBlank": true,
+            "why": "箭头是没有文字的 ViewGroup；按 desc=头像 锚点取它右边的可点节点"
+          }
+        ]
+      },
+      "expect": {
+        "anyText": [
+          "小红书号"
+        ]
+      },
+      "timeoutMs": 8000,
+      "maxRetry": 2,
+      "ifMissing": "没打开切号面板"
+    },
+    {
+      "do": "assert",
+      "with": {
+        "expr": "true",
+        "message": "树点击打开切号面板成功"
+      }
+    }
+  ]
+}

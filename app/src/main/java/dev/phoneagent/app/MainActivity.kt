@@ -642,7 +642,8 @@ class MainActivity : Activity() {
     }
 
     private fun timing(it: StepTrace) =
-        "第 ${it.index + 1} 步 ${it.action}：找 ${it.findMs} / 动 ${it.actMs} / 等 ${it.settleMs} / 查 ${it.checkMs} ms，${it.outcome}"
+        if (it.note != null) "第 ${it.index + 1} 步 ${it.action}：${it.note}"
+        else "第 ${it.index + 1} 步 ${it.action}：找 ${it.findMs} / 动 ${it.actMs} / 等 ${it.settleMs} / 查 ${it.checkMs} ms，${it.outcome}"
 
     /** Every `*.json` asset, parsed and validated; a broken pack shows its problems instead of a button. */
     private fun loadPacks(): List<Triple<String, Pack?, List<String>>> =

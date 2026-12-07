@@ -6,7 +6,10 @@ import dev.phoneagent.core.progress.ProgressStore
 import dev.phoneagent.core.run.Runner
 import kotlin.test.Test
 import dev.phoneagent.core.run.Frame
+import dev.phoneagent.core.run.RunObserver
+import dev.phoneagent.core.run.StepTrace
 import dev.phoneagent.core.run.UiNode
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -67,5 +70,46 @@ class ProgressGuardTest {
         ]"""))
         assertTrue(result.ok, result.reason)
         assertFalse(result.ok && false)
+    }
+
+    @Test
+    fun `progressGuard records trace note when key is constructible`() {
+        val store = MemoryStore()
+        val progress = Progress(store)
+        val observed = mutableListOf<StepTrace>()
+        val run = Runner(FakeDevice(FRAME, actionsChangeScreen = false), observer = RunObserver { observed += it }, progress = progress)
+
+        val steps = """[
+            {"do":"progressGuard","with":{"platform":"小红书","account":"苍梧","task":"946b5715"},"save":"d1"},
+            {"do":"progressDone","with":{"platform":"小红书","account":"苍梧","task":"946b5715"}},
+            {"do":"progressGuard","with":{"platform":"小红书","account":"苍梧","task":"946b5715"},"save":"d2"}
+        ]"""
+        val result = run.run(pack(steps))
+        assertTrue(result.ok, result.reason)
+        assertEquals(2, result.steps.size)
+        assertEquals(result.steps, observed)
+        assertEquals("progressGuard", result.steps[0].action)
+        assertEquals("key=小红书|苍梧|946b5715 done=false", result.steps[0].note)
+        assertEquals("progressGuard", result.steps[1].action)
+        assertEquals("key=小红书|苍梧|946b5715 done=true", result.steps[1].note)
+    }
+
+    @Test
+    fun `progressGuard records trace note with key=null when key cannot be constructed`() {
+        val observed = mutableListOf<StepTrace>()
+        val run = Runner(FakeDevice(FRAME, actionsChangeScreen = false), observer = RunObserver { observed += it })
+
+        val steps = """[
+            {"do":"progressGuard","with":{"platform":"小红书","account":"","task":"946b5715"},"save":"d1"},
+            {"do":"progressGuard","with":{"platform":"小红书"},"save":"d2"}
+        ]"""
+        val result = run.run(pack(steps))
+        assertTrue(result.ok, result.reason)
+        assertEquals(2, result.steps.size)
+        assertEquals(result.steps, observed)
+        assertEquals("progressGuard", result.steps[0].action)
+        assertEquals("key=null done=false", result.steps[0].note)
+        assertEquals("progressGuard", result.steps[1].action)
+        assertEquals("key=null done=false", result.steps[1].note)
     }
 }

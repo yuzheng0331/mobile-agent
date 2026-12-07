@@ -64,6 +64,7 @@ data class StepTrace(
     val checkMs: Long,
     val attempts: Int,
     val outcome: Outcome,
+    val note: String? = null,
 )
 
 /** [reason]: why the run stopped, null if it finished. [skipped]: the failures the pack said to skip. */
@@ -194,7 +195,11 @@ class Runner(
             step.action == "progressGuard" -> {
                 // 查重：这条 (平台, 账号, 任务) 已经做过吗？结果写进 step.save，包用 `when: "!done"` 决定要不要做。
                 val key = progressKey(step, vars)
-                if (step.save != null && key != null) vars = vars + (step.save to JsonPrimitive(progress?.isDone(key) == true))
+                val done = key != null && progress?.isDone(key) == true
+                if (step.save != null && key != null) vars = vars + (step.save to JsonPrimitive(done))
+                val trace = StepTrace(index, "progressGuard", null, null, 0, 0, 0, 0, 0, Outcome.SUCCESS, "key=${key?.serialize() ?: "null"} done=$done")
+                traces += trace
+                observer.onStep(trace)
                 null
             }
             step.action == "progressDone" -> {

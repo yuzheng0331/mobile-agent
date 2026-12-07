@@ -78,13 +78,17 @@ object Builtins {
             "launch" to Action(needsTarget = false) { device, step, _ ->
                 if (launchInstanceError(step) != null) return@Action false
                 val wantClone = step.with["instance"]?.jsonPrimitive?.content == "clone"
-                val launched = device.launch(step.app!!, step.with["url"]?.jsonPrimitive?.content)
-                // A resolver can keep launch() from seeing the requested package in front, or appear shortly after.
-                val frame = pollFrame(device, 1200, ::isCloneResolver)
-                    ?: return@Action if (wantClone) false else launched
-                val option = selectResolverOption(frame, wantClone) ?: return@Action false
-                device.press(Target(option.bounds, option), long = false) &&
-                    pollFrame(device, 1500) { !isCloneResolver(it) } != null
+                val url = step.with["url"]?.jsonPrimitive?.content
+                fun attempt(): Boolean {
+                    val launched = device.launch(step.app!!, url)
+                    // A resolver can keep launch() from seeing the requested package in front, or appear shortly after.
+                    val frame = pollFrame(device, 1200, ::isCloneResolver)
+                        ?: return if (wantClone) false else launched
+                    val option = selectResolverOption(frame, wantClone) ?: return false
+                    return device.press(Target(option.bounds, option), long = false) &&
+                        pollFrame(device, 1500) { !isCloneResolver(it) } != null
+                }
+                attempt() || attempt()
             },
             "tap" to Action(needsTarget = true) { device, _, target -> device.press(target!!, long = false) },
             "scrollTo" to Action(needsTarget = true) { _, _, _ -> true },

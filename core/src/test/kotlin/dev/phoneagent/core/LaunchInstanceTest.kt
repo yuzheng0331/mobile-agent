@@ -83,7 +83,7 @@ class LaunchInstanceTest {
         val device = InstanceDevice(Frame("test.app", UiNode()))
         val start = device.nowMs()
         assertFalse(run(device, cloneWith))
-        assertTrue(device.nowMs() - start in 1200..2700)
+        assertTrue(device.nowMs() - start in 2400..4500)
         assertNull(device.hit)
     }
 
@@ -91,8 +91,8 @@ class LaunchInstanceTest {
         val device = InstanceDevice(frame()).apply { afterPress = frame() }
         val start = device.nowMs()
         assertFalse(run(device, cloneWith))
-        assertTrue(device.nowMs() - start in 1500..3000)
-        assertEquals(1, device.calls.count { it == "press:false" })
+        assertTrue(device.nowMs() - start in 3000..4500)
+        assertEquals(2, device.calls.count { it == "press:false" })
     }
 
     @Test fun `activity identifies resolver without title`() {
@@ -268,5 +268,36 @@ class LaunchInstanceTest {
         for (value in listOf("{missing}", "{task.missing}", "{}", "{inst", "inst}", "{ }")) {
             assertTrue(validate(pack(""","with":{"instance":"$value"}""")).isNotEmpty(), value)
         }
+    }
+
+    @Test fun `retries once when resolver appears on second launch`() {
+        val device = InstanceDevice(Frame("test.app", UiNode()), launched = false).apply {
+            screen = {
+                val launches = calls.count { it.startsWith("launch:") }
+                if (launches >= 2) frame() else Frame("test.app", UiNode())
+            }
+        }
+        assertTrue(run(device, cloneWith))
+        assertEquals(2, device.calls.count { it.startsWith("launch:") })
+        assertEquals(clone, device.hit?.node)
+    }
+
+    @Test fun `fails when resolver is absent or option missing on both attempts`() {
+        val absent = InstanceDevice(Frame("test.app", UiNode()), launched = false)
+        assertFalse(run(absent, cloneWith))
+        assertEquals(2, absent.calls.count { it.startsWith("launch:") })
+        assertNull(absent.hit)
+
+        val missingOption = InstanceDevice(frame(option = false), launched = false)
+        assertFalse(run(missingOption, cloneWith))
+        assertEquals(2, missingOption.calls.count { it.startsWith("launch:") })
+        assertNull(missingOption.hit)
+    }
+
+    @Test fun `does not relaunch when first attempt succeeds`() {
+        val device = InstanceDevice(frame(), launched = false)
+        assertTrue(run(device, cloneWith))
+        assertEquals(1, device.calls.count { it.startsWith("launch:") })
+        assertEquals(clone, device.hit?.node)
     }
 }

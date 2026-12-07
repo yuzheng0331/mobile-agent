@@ -267,6 +267,12 @@ object Builtins {
         val value = spec.getValue("rightOf")
         val onlyClickable = spec["clickable"]?.jsonPrimitive?.boolean == true
         val allowBlank = spec["allowBlank"]?.jsonPrimitive?.boolean == true
+        val onlyBlank = spec["blank"]?.jsonPrimitive?.boolean == true
+        val overlap = spec["overlap"]?.jsonPrimitive?.boolean == true
+        val wantClass = spec["class"]?.let {
+            require(it is JsonPrimitive && it.isString && it.content.isNotBlank()) { "rightOf class needs non-blank text" }
+            it.content
+        }
         val anchor = when (value) {
             is JsonPrimitive -> {
                 require(value.isString && value.content.isNotBlank()) { "rightOf needs non-blank text" }
@@ -289,9 +295,11 @@ object Builtins {
         } ?: return null
         return frame.nodes().filter {
             it !== anchor &&
-                (allowBlank || !it.text.isNullOrBlank()) &&
+                (if (onlyBlank) it.text.isNullOrBlank() && it.desc.isNullOrBlank() else (allowBlank || !it.text.isNullOrBlank())) &&
                 (!onlyClickable || it.clickable) &&
-                anchor.bounds.centerY in it.bounds.top..it.bounds.bottom &&
+                (wantClass == null || it.className?.endsWith(wantClass, ignoreCase = true) == true) &&
+                (if (overlap) anchor.bounds.top < it.bounds.bottom && it.bounds.top < anchor.bounds.bottom
+                else anchor.bounds.centerY in it.bounds.top..it.bounds.bottom) &&
                 it.bounds.left >= anchor.bounds.right
         }.minByOrNull { it.bounds.left - anchor.bounds.right }
             ?.let { Target(it.bounds, it) }

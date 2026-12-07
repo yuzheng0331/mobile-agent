@@ -242,11 +242,13 @@
         "find": [
           {
             "rightOf": {
-              "desc": "头像"
+              "text": "{who}"
             },
             "clickable": true,
-            "allowBlank": true,
-            "why": "切号箭头是头像右侧那个没有文字的 ViewGroup；按 desc 锚点取它右边的可点节点（T-046）"
+            "blank": true,
+            "overlap": true,
+            "class": "ViewGroup",
+            "why": "切号箭头是昵称右侧那个空白可点 ViewGroup（内含 clk=false 的 ImageView）；class 过滤排除昵称(TextView)与二维码(ImageView)，blank 排除有文字节点"
           }
         ]
       },
@@ -514,11 +516,13 @@
                 "find": [
                   {
                     "rightOf": {
-                      "desc": "头像"
+                      "text": "{who}"
                     },
                     "clickable": true,
-                    "allowBlank": true,
-                    "why": "切号箭头是头像右侧那个没有文字的 ViewGroup；按 desc 锚点取它右边的可点节点（T-046）"
+                    "blank": true,
+                    "overlap": true,
+                    "class": "ViewGroup",
+                    "why": "切号箭头是昵称右侧那个空白可点 ViewGroup（内含 clk=false 的 ImageView）；class 过滤排除昵称(TextView)与二维码(ImageView)，blank 排除有文字节点"
                   }
                 ]
               },

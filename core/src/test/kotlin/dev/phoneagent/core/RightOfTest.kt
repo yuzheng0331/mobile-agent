@@ -128,4 +128,115 @@ class RightOfTest {
             assertEquals(1, errors(bad).size, bad)
         }
     }
+
+    @Test
+    fun `blank true selects blank arrow over closer clickable nickname`() {
+        val avatar = UiNode(desc = "头像,苍梧", bounds = Box(48, 280, 240, 440))
+        val nickname = UiNode(text = "苍梧", clickable = true, bounds = Box(264, 320, 480, 390))
+        val descOnly = UiNode(desc = "更多", clickable = true, bounds = Box(485, 330, 495, 384))
+        val arrow = UiNode(className = "android.view.ViewGroup", clickable = true, bounds = Box(500, 330, 544, 384))
+
+        val target = find(
+            """{"rightOf":{"desc":"头像"},"clickable":true,"blank":true}""",
+            avatar, nickname, descOnly, arrow,
+        )
+        assertEquals(arrow, target?.node)
+        assertEquals(arrow.bounds, target?.bounds)
+    }
+
+    @Test
+    fun `blank true returns null when no blank candidate exists`() {
+        val avatar = UiNode(desc = "头像,苍梧", bounds = Box(48, 280, 240, 440))
+        val nickname = UiNode(text = "苍梧", clickable = true, bounds = Box(264, 320, 480, 390))
+        val descOnly = UiNode(desc = "切号", clickable = true, bounds = Box(500, 330, 544, 384))
+
+        assertNull(
+            find("""{"rightOf":{"desc":"头像"},"clickable":true,"blank":true}""", avatar, nickname, descOnly),
+        )
+    }
+
+    @Test
+    fun `omitting blank still selects closer clickable nickname`() {
+        val avatar = UiNode(desc = "头像,苍梧", bounds = Box(48, 280, 240, 440))
+        val nickname = UiNode(text = "苍梧", clickable = true, bounds = Box(264, 320, 480, 390))
+        val arrow = UiNode(className = "android.view.ViewGroup", clickable = true, bounds = Box(500, 330, 544, 384))
+
+        val target = find(
+            """{"rightOf":{"desc":"头像"},"clickable":true,"allowBlank":true}""",
+            avatar, nickname, arrow,
+        )
+        assertEquals(nickname, target?.node)
+    }
+
+    @Test
+    fun `overlap true matches when vertical ranges intersect even if anchor centerY is outside`() {
+        val avatar = UiNode(desc = "头像,苍梧", bounds = Box(48, 324, 240, 468))
+        val arrow = UiNode(className = "android.view.ViewGroup", clickable = true, bounds = Box(500, 327, 544, 387))
+
+        val target = find(
+            """{"rightOf":{"desc":"头像"},"clickable":true,"blank":true,"overlap":true}""",
+            avatar, arrow,
+        )
+        assertEquals(arrow, target?.node)
+        assertEquals(arrow.bounds, target?.bounds)
+
+        // Default (overlap omitted / false): anchor.centerY (396) is outside 327..387 -> MISSING.
+        assertNull(
+            find("""{"rightOf":{"desc":"头像"},"clickable":true,"blank":true}""", avatar, arrow),
+        )
+    }
+
+    @Test
+    fun `overlap true returns null when vertical ranges do not intersect`() {
+        val avatar = UiNode(desc = "头像,苍梧", bounds = Box(48, 324, 240, 468))
+        val above = UiNode(clickable = true, bounds = Box(500, 200, 544, 324))
+        val below = UiNode(clickable = true, bounds = Box(500, 468, 544, 520))
+
+        assertNull(
+            find("""{"rightOf":{"desc":"头像"},"clickable":true,"blank":true,"overlap":true}""", avatar, above, below),
+        )
+    }
+
+    @Test
+    fun `class filter selects ViewGroup over closer TextView on the same row`() {
+        val avatar = UiNode(desc = "头像,苍梧", bounds = Box(48, 300, 240, 440))
+        val nickname = UiNode(text = "苍梧", className = "android.widget.TextView", clickable = true, bounds = Box(264, 320, 480, 390))
+        val qr = UiNode(className = "android.widget.ImageView", clickable = true, bounds = Box(490, 330, 520, 384))
+        val arrow = UiNode(className = "android.view.ViewGroup", clickable = true, bounds = Box(540, 330, 584, 384))
+
+        val target = find(
+            """{"rightOf":{"desc":"头像"},"clickable":true,"allowBlank":true,"class":"ViewGroup"}""",
+            avatar, nickname, qr, arrow,
+        )
+        assertEquals(arrow, target?.node)
+        assertEquals(arrow.bounds, target?.bounds)
+    }
+
+    @Test
+    fun `class filter matches className suffix case-insensitively`() {
+        val avatar = UiNode(desc = "头像,苍梧", bounds = Box(48, 300, 240, 440))
+        val nickname = UiNode(text = "苍梧", className = "android.widget.TextView", clickable = true, bounds = Box(264, 320, 480, 390))
+        val arrow = UiNode(className = "android.view.ViewGroup", clickable = true, bounds = Box(540, 330, 584, 384))
+
+        assertEquals(
+            nickname,
+            find("""{"rightOf":{"desc":"头像"},"clickable":true,"class":"TextView"}""", avatar, nickname, arrow)?.node,
+        )
+        assertEquals(
+            nickname,
+            find("""{"rightOf":{"desc":"头像"},"clickable":true,"class":"textview"}""", avatar, nickname, arrow)?.node,
+        )
+    }
+
+    @Test
+    fun `omitting class keeps existing behavior`() {
+        val avatar = UiNode(desc = "头像,苍梧", bounds = Box(48, 300, 240, 440))
+        val nickname = UiNode(text = "苍梧", className = "android.widget.TextView", clickable = true, bounds = Box(264, 320, 480, 390))
+        val arrow = UiNode(className = "android.view.ViewGroup", clickable = true, bounds = Box(540, 330, 584, 384))
+
+        assertEquals(
+            nickname,
+            find("""{"rightOf":{"desc":"头像"},"clickable":true,"allowBlank":true}""", avatar, nickname, arrow)?.node,
+        )
+    }
 }

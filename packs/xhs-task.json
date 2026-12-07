@@ -55,8 +55,12 @@
         "intent": "个人页昵称＝当前登录的号",
         "find": [
           {
-            "desc": "头像",
-            "why": "小红书 9.57.0 起 resource-id 全混淆；昵称挂在头像的 desc 上（实测 `头像,苍梧`）"
+            "rightOf": {
+              "desc": "头像,"
+            },
+            "clickable": true,
+            "overlap": true,
+            "why": "昵称是头像右侧第一个有文字的可点节点；用 overlap 兼容头像框与昵称纵向范围不完全重合的情况"
           }
         ]
       },
@@ -233,11 +237,13 @@
         "find": [
           {
             "rightOf": {
-              "desc": "头像"
+              "text": "{who}"
             },
             "clickable": true,
-            "allowBlank": true,
-            "why": "切号箭头是头像右侧那个没有文字的 ViewGroup；按 desc 锚点取它右边的可点节点（T-046）"
+            "blank": true,
+            "overlap": true,
+            "class": "ViewGroup",
+            "why": "切号箭头是昵称右侧那个空白可点 ViewGroup（内含 clk=false 的 ImageView）；class 过滤排除昵称(TextView)与二维码(ImageView)，blank 排除有文字节点"
           }
         ]
       },
@@ -322,8 +328,12 @@
                 "intent": "切号后个人页昵称",
                 "find": [
                   {
-                    "desc": "头像",
-                    "why": "小红书 9.57.0 起 resource-id 全混淆；昵称挂在头像的 desc 上（实测 `头像,苍梧`）"
+                    "rightOf": {
+                      "desc": "头像,"
+                    },
+                    "clickable": true,
+                    "overlap": true,
+                    "why": "昵称是头像右侧第一个有文字的可点节点；用 overlap 兼容头像框与昵称纵向范围不完全重合的情况"
                   }
                 ]
               },
@@ -498,11 +508,13 @@
                 "find": [
                   {
                     "rightOf": {
-                      "desc": "头像"
+                      "text": "{who}"
                     },
                     "clickable": true,
-                    "allowBlank": true,
-                    "why": "切号箭头是头像右侧那个没有文字的 ViewGroup；按 desc 锚点取它右边的可点节点（T-046）"
+                    "blank": true,
+                    "overlap": true,
+                    "class": "ViewGroup",
+                    "why": "切号箭头是昵称右侧那个空白可点 ViewGroup（内含 clk=false 的 ImageView）；class 过滤排除昵称(TextView)与二维码(ImageView)，blank 排除有文字节点"
                   }
                 ]
               },

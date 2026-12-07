@@ -217,6 +217,8 @@
 
 - **小红书锚点全部真机通过（2026-12-07 22:1x）**：`qa-arrow` 包两条路径都 `END 完成`——默认（main）自动关选择器进本体、`instance=clone` 进分身；第 3 步 `rightOf(desc=头像, clickable, allowBlank)` 命中切号箭头（main 554ms / clone 361ms）。**坐标已从三个包里全部移除**。顺带修掉一个环境坑：我曾经把我们的 App 也装进 user 999，导致每次 `am start` 都弹双开选择器、App 永远起不来——已 `pm uninstall --user 999 dev.phoneagent.app` 移除。`packs/qa-arrow.json` 留作冒烟包。
 
+- **切号定位定案（2026-12-08 00:2x 真机）**：一击版与两步链版都落在 `ChangeAccountDialogActivity`。关键判据是 **class**（箭头是 ViewGroup、昵称是 TextView、二维码是 ImageView）——几何（谁右边/纵向重叠）单独用会点错。冒烟包 `qa-arrow.json`（一击）、`qa-chain.json`（两步链）留作回归。**下一步**：用新的昵称/箭头找法整条跑一次 `xhs-task`（站点任务），确认第 4 步读昵称、第 9 步切号全过。
+
 ## 下一步
 
 0. 评论链路：把 `xhs-comment` 也改成「先读当前昵称 → 记账 → 再切号」，与 `xhs-task` 一致。

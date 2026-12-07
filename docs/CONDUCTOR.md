@@ -14,6 +14,32 @@
 
 **2026-11-22 起临时换位**：Claude Code 账号被 suspend，落地改由 Codex 承担；审查改由 DeepSeek 子代理或我自审顶上。Claude Code 恢复后可换回，见 `DECISIONS.md` 同日那条。
 
+### 落地通道（2026-12-07 起两条）
+
+| 通道 | 怎么调 | 现状 |
+|---|---|---|
+| **Codex** | `codex exec --skip-git-repo-check -m gpt-6.1-sol -c model_reasoning_effort=… --sandbox workspace-write` | 带 `android-skills` 插件 + 4 个 MCP（headroom / node_repl / prompts_chat / rea） |
+| **Antigravity（agy）** | `agy --model <模型> --print "<任务>" --dangerously-skip-permissions` | 同一台机器、同样 4 个 MCP；**插件 0 个**；已实测能改文件（hello→world，24.7s） |
+
+agy 可选模型（`agy models` 实测）：
+`gemini-4-neon-{low,medium,high,xhigh}`、`gemini-4-carbon-{low,medium,high}`、`gemini-4-hydrogen-{low,medium,high,xhigh}`、
+`gemini-pro-orchestrator{,-neon,-argon}`、`claude-opus-5-5-{low,medium,high}`、`claude-sonnet-5-5-{low,medium,high}`。
+
+### 哪张卡派哪条通道
+
+| 档 | 默认通道 | 备选 |
+|---|---|---|
+| T1 微改 | agy `gemini-4-neon-low` | Codex `low` |
+| T2 新能力 | agy `gemini-4-carbon-medium` | Codex `medium` |
+| T3 结构性 | agy `claude-opus-5-5-high` 或 `gemini-4-neon-high` | Codex `high` |
+| **Android 专项**（Gradle / 无障碍 / 真机调试） | **Codex**（有 android-skills） | agy `neon-high` |
+
+- `xhigh` / `max` 只在我说「这单要最高」时用。
+- 卡片、验收、回执格式不变；回执仍写 `reports/T-xxx.md`。
+- **失败转移**：agy 超时 / 拒答 / 没改文件 → **同一张卡原样**转 Codex，不重写卡、不降档。
+- **首次对拍（bake-off）**：同一张卡两条通道各跑一次，比四项——测试是否通过 / diff 行数 / 墙钟时间 / 是否拒答——据此定默认通道。
+  在拍出结果前，**T3 仍默认 Codex**。
+
 **派活方式（2026-11-22 实测）**：DSH 的 `subagent_codex` 通道当前一律报 `product-error`（连“回复 ok”都失败），**能用的是 CLI**：
 
 ```powershell

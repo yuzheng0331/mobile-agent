@@ -1,9 +1,15 @@
 package dev.phoneagent.core
 
 import dev.phoneagent.core.pack.Packs
+import dev.phoneagent.core.pack.Step
+import dev.phoneagent.core.pack.validate
 import dev.phoneagent.core.progress.Progress
 import dev.phoneagent.core.progress.ProgressStore
 import dev.phoneagent.core.run.Runner
+import java.io.File
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlin.test.Test
 import dev.phoneagent.core.run.Frame
 import dev.phoneagent.core.run.RunObserver
@@ -111,5 +117,53 @@ class ProgressGuardTest {
         assertEquals("key=null done=false", result.steps[0].note)
         assertEquals("progressGuard", result.steps[1].action)
         assertEquals("key=null done=false", result.steps[1].note)
+    }
+
+    @Test
+    fun `progressGuard and progressDone isolate same account across instances via template`() {
+        val store = MemoryStore()
+        val progress = Progress(store)
+        val pack = pack("""[
+            {"do":"progressGuard","with":{"platform":"小红书","instance":"{task.inst}","account":"苍梧","task":"946b5715"},"save":"d1"},
+            {"do":"assert","with":{"expr":"!d1","message":"首次不应算做过"}},
+            {"do":"progressDone","with":{"platform":"小红书","instance":"{task.inst}","account":"苍梧","task":"946b5715"}},
+            {"do":"progressGuard","with":{"platform":"小红书","instance":"{task.inst}","account":"苍梧","task":"946b5715"},"save":"d2"},
+            {"do":"assert","with":{"expr":"d2","message":"当前实例记过后应算做过"}}
+        ]""")
+
+        val mainRun = Runner(
+            FakeDevice(FRAME, actionsChangeScreen = false),
+            progress = progress,
+            initial = mapOf("task" to buildJsonObject { put("inst", "main") }),
+        ).run(pack)
+        assertTrue(mainRun.ok, mainRun.reason)
+        assertEquals("key=小红书|main|苍梧|946b5715 done=false", mainRun.steps[0].note)
+        assertEquals("key=小红书|main|苍梧|946b5715 done=true", mainRun.steps[1].note)
+
+        val cloneRun = Runner(
+            FakeDevice(FRAME, actionsChangeScreen = false),
+            progress = progress,
+            initial = mapOf("task" to buildJsonObject { put("inst", "clone") }),
+        ).run(pack)
+        assertTrue(cloneRun.ok, cloneRun.reason)
+        assertEquals("key=小红书|clone|苍梧|946b5715 done=false", cloneRun.steps[0].note)
+        assertEquals("key=小红书|clone|苍梧|946b5715 done=true", cloneRun.steps[1].note)
+        assertEquals(setOf("小红书|main|苍梧|946b5715", "小红书|clone|苍梧|946b5715"), store.saved.keys)
+    }
+
+    @Test
+    fun `xhs-task pack validates and passes task inst to progress steps`() {
+        val dir = listOf(File("../packs"), File("packs")).first { it.isDirectory }
+        val xhsTask = Packs.parse(File(dir, "xhs-task.json").readText())
+        assertEquals(emptyList(), validate(xhsTask))
+
+        fun allSteps(steps: List<Step>): List<Step> = steps.flatMap { step ->
+            listOf(step) + allSteps(step.then.orEmpty()) + allSteps(step.body.orEmpty())
+        }
+        val progressSteps = allSteps(xhsTask.steps).filter { it.action == "progressGuard" || it.action == "progressDone" }
+        assertEquals(4, progressSteps.size)
+        progressSteps.forEach { step ->
+            assertEquals(JsonPrimitive("{task.inst}"), step.with["instance"])
+        }
     }
 }

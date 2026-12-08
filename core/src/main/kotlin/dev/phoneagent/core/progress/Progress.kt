@@ -1,9 +1,25 @@
 package dev.phoneagent.core.progress
 
-/** 一条进度：(平台, 账号, 任务)。 */
-data class ProgressKey(val platform: String, val account: String, val taskId: String) {
-    /** 序列化成 map 的键：`platform + "|" + account + "|" + taskId`，账号/任务里的 `|` 换成 `_` 以免串键。 */
-    fun serialize(): String = "$platform|${account.replace("|", "_")}|${taskId.replace("|", "_")}"
+/** 一条进度：(平台, 账号, 任务, 实例)。 */
+data class ProgressKey(
+    val platform: String,
+    val account: String,
+    val taskId: String,
+    val instance: String = "",
+) {
+    /**
+     * 序列化成 map 的键：
+     * - `instance` 为空时：`platform|account|taskId`（兼容旧键）；
+     * - `instance` 非空时：`platform|instance|account|taskId`。
+     * 字段里的 `|`、`·` 换成 `_` 以免串键。
+     */
+    fun serialize(): String {
+        val parts = if (instance.isBlank()) listOf(platform, account, taskId)
+        else listOf(platform, instance, account, taskId)
+        return parts.joinToString("|", transform = ::escape)
+    }
+
+    private fun escape(value: String): String = value.replace("|", "_").replace("·", "_")
 }
 
 /** 持久化：Android 侧用 SharedPreferences 存一段 JSON，测试用内存。 */

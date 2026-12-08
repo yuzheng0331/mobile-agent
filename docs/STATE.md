@@ -239,6 +239,12 @@
 
 - **实例接口已铺好（2026-12-08 21:4x，T-057）**：`core` 新增 `Instance` / `InstanceCatalog`，`Runner` 接受可选实例目录，`launch` 支持 `main|clone|auto` 选路（`auto` 本体优先；`clone` 无分身时失败并给出「无法跑分身，可以只跑本体」），枚举为空或目录为 null 时完全走旧的系统选择器路径。`Validator` 接受 `auto`。290 条测试（新增 10 条）。**未做**：App 侧 `LauncherApps` 真实枚举与 `Device.launchInstance` 直启；进度键加实例维度。ARCHITECTURE 新增 §3.5 记录模型与选路规则。
 
+- **三段实例实现全部落地并真机验证（2026-12-08 23:0x）**：
+  ① T-058：`LauncherAppsCatalog` 枚举 —— 真机输出 `[main(serial 0, 本体), u10(serial 10, 分身)]`；`launchInstance` 直启非分身 App 成功（410ms）。**真机反例**：vivo 上直启**分身**仍被拦成 `DoubleAppResolverActivity`，研究单 R-002 说的「直启可绕过选择器」在 vivo 不成立。
+  ② T-059：进度键加实例维度（`platform·instance·account·task`，缺省兼容旧键）+ 直启后复用选择器处理。303 条测试。
+  ③ 真机两路验证：`qa-inst-clone` → key 含 `clone`、前台 `u999`；`qa-inst-main` → key 含 `main`、前台 `u0`。
+  **观察**：launch 耗时约 11.8s（直启 + 选择器轮询 + 重试），后续可优化。冒烟包 `qa-inst-clone` / `qa-inst-main` 保留。
+
 ## 下一步
 
 0. 评论链路：把 `xhs-comment` 也改成「先读当前昵称 → 记账 → 再切号」，与 `xhs-task` 一致。

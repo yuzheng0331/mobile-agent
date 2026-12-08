@@ -72,6 +72,7 @@
       "do": "progressGuard",
       "with": {
         "platform": "小红书",
+        "instance": "{task.inst}",
         "account": "{who}",
         "task": "{task.id}"
       },
@@ -222,6 +223,7 @@
           "do": "progressDone",
           "with": {
             "platform": "小红书",
+            "instance": "{task.inst}",
             "account": "{who}",
             "task": "{task.id}"
           }
@@ -317,6 +319,7 @@
           "do": "progressGuard",
           "with": {
             "platform": "小红书",
+            "instance": "{task.inst}",
             "account": "{acc}",
             "task": "{task.id}"
           },
@@ -519,6 +522,7 @@
               "do": "progressDone",
               "with": {
                 "platform": "小红书",
+                "instance": "{task.inst}",
                 "account": "{acc}",
                 "task": "{task.id}"
               }

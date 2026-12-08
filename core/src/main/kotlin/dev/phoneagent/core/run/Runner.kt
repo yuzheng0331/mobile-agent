@@ -13,6 +13,7 @@ import dev.phoneagent.core.pack.eval
 import dev.phoneagent.core.pack.fill
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.JsonPrimitive
@@ -240,13 +241,15 @@ class Runner(
      * A failure the pack says it can live with. `ignore` is for "already done" (a toggle that must
      * not be re-run): nothing is reported. `skip` is for a real miss the user should hear about.
      */
-    /** 从 `with` 里填出 (平台, 账号, 任务)；缺一项就返回 null，调用方当作“无可查”。 */
+    /** 从 `with` 里填出 (平台, 账号, 任务, 实例)；缺前三项任一项就返回 null，调用方当作“无可查”，instance 缺省为空。 */
     private fun progressKey(step: Step, vars: Map<String, JsonElement>): ProgressKey? {
         val platform = step.with["platform"]?.let { fill(it, vars).jsonPrimitive.content } ?: return null
         val account = step.with["account"]?.let { fill(it, vars).jsonPrimitive.content } ?: return null
         val task = step.with["task"]?.let { fill(it, vars).jsonPrimitive.content } ?: return null
         if (platform.isBlank() || account.isBlank() || task.isBlank()) return null
-        return ProgressKey(platform, account, task)
+        val instance = step.with["instance"]?.let { fill(it, vars) as? JsonPrimitive }
+            ?.takeUnless { it is JsonNull }?.content?.trim().orEmpty()
+        return ProgressKey(platform, account, task, instance)
     }
 
     private fun skip(step: Step, failure: String) = when (step.onStuck) {
@@ -495,7 +498,8 @@ class Runner(
             settled = null
             var start = device.nowMs()
             val done = if (selectedInstance != null) {
-                device.launchInstance(step.app!!, selectedInstance, step.with["url"]?.jsonPrimitive?.content)
+                val launched = device.launchInstance(step.app!!, selectedInstance, step.with["url"]?.jsonPrimitive?.content)
+                Builtins.resolveCloneAfterLaunch(device, selectedInstance.clone, launched)
             } else {
                 action.perform(device, step, hit?.value)
             }

@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "id": "qa-inst-clone",
+  "version": "0.0.1",
+  "author": "phone-agent",
+  "requires": [
+    "com.xingin.xhs"
+  ],
+  "needs": [],
+  "steps": [
+    {
+      "do": "progressGuard",
+      "with": {
+        "platform": "小红书",
+        "account": "冒烟",
+        "task": "qa-instance",
+        "instance": "clone"
+      },
+      "save": "done"
+    },
+    {
+      "do": "launch",
+      "app": "com.xingin.xhs",
+      "with": {
+        "instance": "clone"
+      },
+      "expect": {
+        "anyText": [
+          "我"
+        ]
+      },
+      "timeoutMs": 25000,
+      "maxRetry": 2,
+      "ifMissing": "没起来（instance=clone）"
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "底部「我」",
+        "find": [
+          {
+            "text": "我",
+            "exact": true
+          }
+        ]
+      },
+      "expect": {
+        "anyText": [
+          "粉丝"
+        ]
+      },
+      "timeoutMs": 9000,
+      "maxRetry": 2,
+      "ifMissing": "没进我页"
+    },
+    {
+      "do": "read",
+      "target": {
+        "intent": "当前昵称",
+        "find": [
+          {
+            "rightOf": {
+              "desc": "头像,"
+            },
+            "clickable": true,
+            "overlap": true
+          }
+        ]
+      },
+      "save": "who",
+      "timeoutMs": 6000,
+      "ifMissing": "读不到昵称"
+    },
+    {
+      "do": "assert",
+      "with": {
+        "expr": "who != \"\"",
+        "message": "实例可达"
+      }
+    }
+  ]
+}

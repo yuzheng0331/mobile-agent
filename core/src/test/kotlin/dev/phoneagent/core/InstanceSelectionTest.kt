@@ -6,6 +6,7 @@ import dev.phoneagent.core.ext.Registry
 import dev.phoneagent.core.pack.Packs
 import dev.phoneagent.core.pack.Step
 import dev.phoneagent.core.pack.validate
+import dev.phoneagent.core.run.Box
 import dev.phoneagent.core.run.Device
 import dev.phoneagent.core.run.Frame
 import dev.phoneagent.core.run.Instance
@@ -13,6 +14,7 @@ import dev.phoneagent.core.run.InstanceCatalog
 import dev.phoneagent.core.run.Outcome
 import dev.phoneagent.core.run.RunResult
 import dev.phoneagent.core.run.Runner
+import dev.phoneagent.core.run.Target
 import dev.phoneagent.core.run.UiNode
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -216,5 +218,117 @@ class InstanceSelectionTest {
         assertTrue(result.ok)
         assertTrue(legacyCalls.isEmpty())
         assertEquals(listOf(DirectCall("test.app", main, "https://example.test")), directCalls)
+    }
+
+    private fun resolverFrame(includeClone: Boolean = true, includeMain: Boolean = true): Frame {
+        val mainOption = UiNode(text = "小红书", bounds = Box(10, 20, 100, 80))
+        val cloneOption = UiNode(text = "Ⅱ·小红书", bounds = Box(110, 20, 200, 80))
+        return Frame(
+            "com.android.intentresolver",
+            UiNode(children = listOfNotNull(
+                if (includeMain) mainOption else null,
+                if (includeClone) cloneOption else null,
+            )),
+            activityName = "com.android.intentresolver/.DoubleAppResolverActivity",
+        )
+    }
+
+    private class DirectResolverDevice(
+        private val directResult: Boolean,
+        private val frameAt: (elapsedMs: Long, pressCount: Int) -> Frame,
+        private val pressResult: (attempt: Int) -> Boolean = { true },
+    ) : Device {
+        val directCalls = mutableListOf<DirectCall>()
+        val pressedNodes = mutableListOf<UiNode?>()
+        private var launchedAt = nowMs()
+        override fun launch(packageName: String, url: String?): Boolean = error("unexpected legacy launch")
+        override fun launchInstance(pkg: String, instance: Instance, url: String?): Boolean {
+            launchedAt = nowMs()
+            directCalls += DirectCall(pkg, instance, url)
+            return directResult
+        }
+        override fun capture(displayId: Int): Frame = frameAt(nowMs() - launchedAt, pressedNodes.size)
+        override fun awaitSettle(timeoutMs: Long): Boolean = true
+        override fun press(target: Target, long: Boolean): Boolean {
+            pressedNodes += target.node
+            return pressResult(pressedNodes.size)
+        }
+        override fun swipe(from: Box, to: Box, durationMs: Long): Boolean = error("unexpected swipe")
+        override fun type(target: Target, text: String): Boolean = error("unexpected type")
+        override fun setClipboard(text: String): Boolean = error("unexpected clipboard")
+        override fun back(): Boolean = error("unexpected back")
+        override fun nowMs(): Long = System.nanoTime() / 1_000_000
+    }
+
+    @Test fun `launchInstance handles vivo clone resolver after direct launch succeeds`() {
+        val after = Frame("test.app", UiNode(children = listOf(UiNode(text = "首页"))))
+        for ((want, expectedLabel, expectedInst) in listOf(
+            Triple("clone", "Ⅱ·小红书", clone),
+            Triple("main", "小红书", main),
+        )) {
+            val device = DirectResolverDevice(
+                directResult = true,
+                frameAt = { _, presses -> if (presses > 0) after else resolverFrame() },
+            )
+            val result = Runner(device, Builtins.registry, instances = Catalog(listOf(main, clone))).run(pack(want))
+            assertTrue(result.ok, "$want: ${result.reason}")
+            assertEquals(listOf(DirectCall("test.app", expectedInst, "https://example.test")), device.directCalls)
+            assertEquals(listOf(expectedLabel), device.pressedNodes.map { it?.text })
+        }
+    }
+
+    @Test fun `launchInstance handles vivo clone resolver when direct launch returns false`() {
+        val after = Frame("test.app", UiNode(children = listOf(UiNode(text = "首页"))))
+        val device = DirectResolverDevice(
+            directResult = false,
+            frameAt = { _, presses -> if (presses > 0) after else resolverFrame() },
+        )
+        val result = Runner(device, Builtins.registry, instances = Catalog(listOf(main, clone))).run(pack("clone"))
+        assertTrue(result.ok, result.reason)
+        assertEquals(listOf(DirectCall("test.app", clone, "https://example.test")), device.directCalls)
+        assertEquals(listOf("Ⅱ·小红书"), device.pressedNodes.map { it?.text })
+    }
+
+    @Test fun `launchInstance handles delayed vivo resolver within 1200 ms window`() {
+        val waiting = Frame("test.app", UiNode())
+        val after = Frame("test.app", UiNode(children = listOf(UiNode(text = "首页"))))
+        val device = DirectResolverDevice(
+            directResult = true,
+            frameAt = { elapsed, presses ->
+                when {
+                    presses > 0 -> after
+                    elapsed >= 400 -> resolverFrame()
+                    else -> waiting
+                }
+            },
+        )
+        val result = Runner(device, Builtins.registry, instances = Catalog(listOf(main, clone))).run(pack("clone"))
+        assertTrue(result.ok, result.reason)
+        assertEquals(listOf("Ⅱ·小红书"), device.pressedNodes.map { it?.text })
+    }
+
+    @Test fun `launchInstance retries resolver once when first attempt fails`() {
+        val after = Frame("test.app", UiNode(children = listOf(UiNode(text = "首页"))))
+        val device = DirectResolverDevice(
+            directResult = true,
+            frameAt = { _, presses -> if (presses >= 2) after else resolverFrame() },
+            pressResult = { attempt -> attempt >= 2 },
+        )
+        val result = Runner(device, Builtins.registry, instances = Catalog(listOf(main, clone))).run(pack("clone"))
+        assertTrue(result.ok, result.reason)
+        assertEquals(listOf(DirectCall("test.app", clone, "https://example.test")), device.directCalls)
+        assertEquals(listOf("Ⅱ·小红书", "Ⅱ·小红书"), device.pressedNodes.map { it?.text })
+    }
+
+    @Test fun `launchInstance fails when resolver cannot be dismissed on both attempts`() {
+        val device = DirectResolverDevice(
+            directResult = true,
+            frameAt = { _, _ -> resolverFrame(includeClone = false) },
+        )
+        val result = Runner(device, Builtins.registry, instances = Catalog(listOf(main, clone))).run(pack("clone"))
+        assertFalse(result.ok)
+        assertEquals(Outcome.ACTION_FAILED, result.steps.single().outcome)
+        assertEquals(emptyList(), device.pressedNodes)
+        assertEquals(listOf(DirectCall("test.app", clone, "https://example.test")), device.directCalls)
     }
 }

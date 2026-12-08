@@ -82,11 +82,8 @@ object Builtins {
                 fun attempt(): Boolean {
                     val launched = device.launch(step.app!!, url)
                     // A resolver can keep launch() from seeing the requested package in front, or appear shortly after.
-                    val frame = pollFrame(device, 1200, ::isCloneResolver)
-                        ?: return if (wantClone) false else launched
-                    val option = selectResolverOption(frame, wantClone) ?: return false
-                    return device.press(Target(option.bounds, option), long = false) &&
-                        pollFrame(device, 1500) { !isCloneResolver(it) } != null
+                    return resolveCloneResolverOnce(device, wantClone)
+                        ?: if (wantClone) false else launched
                 }
                 attempt() || attempt()
             },
@@ -160,6 +157,25 @@ object Builtins {
             if (device.nowMs() <= before) return null
         }
     }
+
+    private fun resolveCloneResolverOnce(device: Device, wantClone: Boolean): Boolean? {
+        val frame = pollFrame(device, 1200, ::isCloneResolver) ?: return null
+        val option = selectResolverOption(frame, wantClone) ?: return false
+        return device.press(Target(option.bounds, option), long = false) &&
+            pollFrame(device, 1500) { !isCloneResolver(it) } != null
+    }
+
+    /**
+     * Reuses the existing resolver handling after [Device.launchInstance]: if a resolver appears
+     * (e.g. vivo intercepting a clone launch), clicks the matching option with one retry; if no
+     * resolver appears, preserves [launched].
+     */
+    internal fun resolveCloneAfterLaunch(device: Device, wantClone: Boolean, launched: Boolean): Boolean =
+        when (resolveCloneResolverOnce(device, wantClone)) {
+            true -> true
+            null -> launched
+            false -> resolveCloneResolverOnce(device, wantClone) == true
+        }
 
     // Runner fills with before actions run; reject invalid results before launching anything.
     internal fun launchInstanceError(step: Step): String? {

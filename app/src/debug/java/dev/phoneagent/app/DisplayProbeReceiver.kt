@@ -35,6 +35,16 @@ import dev.phoneagent.core.run.Target
  */
 class DisplayProbeReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.getStringExtra("do") == "instances") {
+            val pkg = intent.getStringExtra("pkg") ?: "com.xingin.xhs"
+            val result = runCatching { LauncherAppsCatalog(context.applicationContext).list(pkg) }
+            result.onSuccess { list ->
+                Log.i(TAG, "instances pkg=$pkg count=${list.size} items=$list")
+            }.onFailure { e ->
+                Log.i(TAG, "instances pkg=$pkg error=$e")
+            }
+            return
+        }
         val service = AgentService.instance
         if (service == null) {
             Log.i(TAG, "accessibility service not connected")
@@ -185,6 +195,23 @@ class DisplayProbeReceiver : BroadcastReceiver() {
                 val li = service.packageManager.getLaunchIntentForPackage(pkg)
                 Log.i(TAG, "launch probe pkg=$pkg component=${li?.component} type=${li?.type} action=${li?.action}")
                 Log.i(TAG, "launch probe result=${service.launch(pkg, null)} foreground0=${service.foreground(0)}")
+            }
+            "launchInstance" -> {
+                val pkg = intent.getStringExtra("pkg") ?: "com.xingin.xhs"
+                val want = intent.getStringExtra("instance") ?: "main"
+                val url = intent.getStringExtra("url")
+                val list = LauncherAppsCatalog(service.applicationContext).list(pkg)
+                val selected = when (want) {
+                    "clone" -> list.firstOrNull { it.clone }
+                    "auto" -> list.firstOrNull { !it.clone } ?: list.firstOrNull()
+                    else -> list.firstOrNull { !it.clone }
+                }
+                if (selected == null) {
+                    Log.i(TAG, "launchInstance probe pkg=$pkg want=$want selected=null list=$list")
+                } else {
+                    val ok = service.launchInstance(pkg, selected, url)
+                    Log.i(TAG, "launchInstance probe pkg=$pkg want=$want selected=$selected url=$url result=$ok foreground0=${service.foreground(0)}")
+                }
             }
             else -> Log.i(TAG, "unknown probe: $what")
         }

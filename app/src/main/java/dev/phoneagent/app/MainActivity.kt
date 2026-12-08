@@ -574,7 +574,7 @@ class MainActivity : Activity() {
                                 else -> "本体"
                             })),
                     ))
-                    Runner(device, http = siteHttp, proof = proof, progress = progress, initial = runVariables, cadence = cadence, observer = object : RunObserver {
+                    Runner(device, http = siteHttp, proof = proof, progress = progress, instances = LauncherAppsCatalog(app), initial = runVariables, cadence = cadence, observer = object : RunObserver {
                         override fun onStep(trace: StepTrace) {
                             device.hideHint()
                             val line = timing(trace)

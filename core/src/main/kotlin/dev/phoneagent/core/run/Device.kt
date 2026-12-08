@@ -19,6 +19,9 @@ interface Device : Perception {
     /** [url] (if given): `Intent(ACTION_VIEW, Uri.parse(url))` scoped to [packageName], instead of its launch intent. */
     fun launch(packageName: String, url: String? = null): Boolean
 
+    /** Launches a specific [instance] directly via its profile/activity; falls back to [launch] by default. */
+    fun launchInstance(pkg: String, instance: Instance, url: String? = null): Boolean = launch(pkg, url)
+
     fun press(target: Target, long: Boolean): Boolean
 
     /** Swipes between pixel points in main-screen coordinates; returns once the gesture is over. */

@@ -313,11 +313,17 @@ class Runner(
             with = step.with.mapValues { fill(it.value, vars) },
         )
         var selectionError: String? = null
-        if (filled.action == "launch" && instances != null) {
+        var selectedInstance: Instance? = null
+        val catalog = instances
+        if (filled.action == "launch" && catalog != null) {
             val requested = filled.with["instance"] ?: JsonPrimitive("main")
             if (requested is JsonPrimitive && requested.isString && requested.content in setOf("main", "clone", "auto")) {
-                val available = instances.list(filled.app!!)
-                if (available.isNotEmpty()) {
+                val available = runCatching { catalog.list(filled.app!!) }.getOrNull()
+                if (available.isNullOrEmpty()) {
+                    if (requested.content == "clone") {
+                        selectionError = "无法跑分身，可以只跑本体"
+                    }
+                } else {
                     val selected = when (requested.content) {
                         "clone" -> available.firstOrNull { it.clone }
                         "auto" -> available.firstOrNull { !it.clone } ?: available.first()
@@ -326,7 +332,7 @@ class Runner(
                     if (selected == null) {
                         selectionError = if (requested.content == "clone") "无法跑分身，可以只跑本体" else "找不到本体实例"
                     } else {
-                        // T-057 only routes through the existing launcher; direct instance launch comes later.
+                        selectedInstance = selected
                         filled = filled.copy(
                             target = (filled.target ?: TargetSpec()).copy(
                                 intent = listOfNotNull(filled.target?.intent, selected.label).joinToString(" · "),
@@ -339,7 +345,7 @@ class Runner(
         }
         var trace = if (selectionError != null) {
             StepTrace(index, filled.action!!, null, null, 0, 0, 0, 0, 0, Outcome.ACTION_FAILED)
-        } else runStep(index, filled, pack.requires + pack.needs, screen)
+        } else runStep(index, filled, pack.requires + pack.needs, screen, selectedInstance)
         // `ignore` is for "already done" (a toggle that must not run twice): not a failure, no trace
         // line, no question to the user — the run just moves on.
         if (trace.outcome != Outcome.SUCCESS && filled.onStuck == "ignore") return null to null
@@ -357,7 +363,7 @@ class Runner(
                 return null to reason(where, filled, vars, trace.outcome, null)
             }
             device.awaitSettle(filled.timeoutMs)
-            trace = runStep(index, filled, pack.requires + pack.needs, screen)
+            trace = runStep(index, filled, pack.requires + pack.needs, screen, selectedInstance)
         }
         // What runStep found passes through a private field, never through StepTrace (I3): read it
         // once, right here, and clear it. A coordinate target (no node) has nothing to save
@@ -383,7 +389,7 @@ class Runner(
         return null to reason(where, filled, vars, trace.outcome, if (noValue) "坐标没有文字可读" else null)
     }
 
-    private fun runStep(index: Int, step: Step, allowed: List<String>, screen: JsonObject?): StepTrace {
+    private fun runStep(index: Int, step: Step, allowed: List<String>, screen: JsonObject?, selectedInstance: Instance? = null): StepTrace {
         val action = registry.actions.getValue(step.action!!)
         var hit: IndexedValue<Target>? = null
         var attempts = 0
@@ -488,7 +494,11 @@ class Runner(
             attempts++
             settled = null
             var start = device.nowMs()
-            val done = action.perform(device, step, hit?.value)
+            val done = if (selectedInstance != null) {
+                device.launchInstance(step.app!!, selectedInstance, step.with["url"]?.jsonPrimitive?.content)
+            } else {
+                action.perform(device, step, hit?.value)
+            }
             if (done && step.action != "read") acted = hit?.value?.bounds ?: acted
             actMs += device.nowMs() - start
             // A target that moved or vanished before the action lands (e.g. a new chat message): find it again.

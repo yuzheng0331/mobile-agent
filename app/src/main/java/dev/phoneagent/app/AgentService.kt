@@ -9,6 +9,7 @@ import android.content.ComponentName
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
 import android.accessibilityservice.GestureDescription
 import android.app.ActivityOptions
@@ -24,6 +25,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.os.UserHandle
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -35,6 +37,7 @@ import android.widget.TextView
 import dev.phoneagent.core.run.Box
 import dev.phoneagent.core.run.Device
 import dev.phoneagent.core.run.Frame
+import dev.phoneagent.core.run.Instance
 import dev.phoneagent.core.run.Target
 import dev.phoneagent.core.ocr.PpOcr
 import dev.phoneagent.core.run.Pixels
@@ -336,6 +339,84 @@ class AgentService : AccessibilityService(), Device {
             if (!started) return false
         }
         // Only report success once the app is really in front: vivo may hold it behind a jump-confirm dialog.
+        return awaitForeground(packageName, display)
+    }
+
+    private fun startMainActivitySafely(
+        launcherApps: LauncherApps,
+        component: ComponentName,
+        profile: UserHandle,
+        options: Bundle?,
+    ): Boolean = try {
+        launcherApps.startMainActivity(component, profile, null, options)
+        true
+    } catch (e: ActivityNotFoundException) {
+        Log.w("PhoneAgent", "launchInstance: no activity for $component", e)
+        false
+    } catch (e: SecurityException) {
+        Log.w("PhoneAgent", "launchInstance: refused $component", e)
+        false
+    } catch (e: Exception) {
+        Log.w("PhoneAgent", "launchInstance: failed $component", e)
+        false
+    }
+
+    private fun startInstanceMain(
+        launcherApps: LauncherApps,
+        pkg: String,
+        component: ComponentName,
+        profile: UserHandle,
+        display: Int,
+    ): Boolean {
+        val options = if (display == 0) null else ActivityOptions.makeBasic().setLaunchDisplayId(display).toBundle()
+        val wasForeground = foreground(display) == pkg
+        if (display == 0) {
+            repeat(2) {
+                if (!startMainActivitySafely(launcherApps, component, profile, null)) return false
+                if (wasForeground) {
+                    awaitSettle(LAUNCH_POLL_MS)
+                    if (foreground(0) == pkg) return true
+                }
+                val deadline = nowMs() + 1_500L
+                while (true) {
+                    if (foreground(0) == pkg) return true
+                    val remaining = deadline - nowMs()
+                    if (remaining <= 0) break
+                    Thread.sleep(minOf(150L, remaining))
+                }
+            }
+            return awaitForeground(pkg, 0)
+        } else {
+            if (!startMainActivitySafely(launcherApps, component, profile, options)) return false
+            if (wasForeground) awaitSettle(LAUNCH_POLL_MS)
+            return awaitForeground(pkg, display)
+        }
+    }
+
+    override fun launchInstance(pkg: String, instance: Instance, url: String?): Boolean {
+        val display = display
+        Log.i(
+            "PhoneAgent",
+            "launchInstance pkg=$pkg id=${instance.id} serial=${instance.userSerial} clone=${instance.clone} activity=${instance.activity} url=$url display=$display fg0=${foreground(0)}",
+        )
+        if (display != 0 && foreground(0) == pkg) return false
+        val launcherApps = getSystemService(LauncherApps::class.java) ?: return false
+        val profile = LauncherAppsCatalog.resolveProfile(this, instance) ?: run {
+            Log.w("PhoneAgent", "launchInstance: profile not found for $instance")
+            return false
+        }
+        val component = LauncherAppsCatalog.resolveComponent(launcherApps, pkg, instance, profile) ?: run {
+            Log.w("PhoneAgent", "launchInstance: component not found for $pkg ($instance)")
+            return false
+        }
+        if (!startInstanceMain(launcherApps, pkg, component, profile, display)) return false
+        if (url == null) return true
+        if (url.isBlank()) return false
+        awaitSettle(LAUNCH_POLL_MS)
+        return launch(pkg, url)
+    }
+
+    private fun awaitForeground(packageName: String, display: Int): Boolean {
         var deadline = nowMs() + LAUNCH_TIMEOUT_MS
         var asked = false
         try {

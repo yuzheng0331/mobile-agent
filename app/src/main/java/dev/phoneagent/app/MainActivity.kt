@@ -43,6 +43,7 @@ import dev.phoneagent.core.run.Cadence
 import dev.phoneagent.core.run.CadenceParams
 import dev.phoneagent.core.run.Http
 import dev.phoneagent.core.run.Outcome
+import dev.phoneagent.core.run.RunHistory
 import dev.phoneagent.core.run.RunObserver
 import dev.phoneagent.core.run.Runner
 import dev.phoneagent.core.run.StepTrace
@@ -96,7 +97,7 @@ class MainActivity : Activity() {
         }
         val xhsTaskButton = Button(this).apply {
             text = "跑一条小红书互动任务"
-            setOnClickListener { runSiteTask(if (runOnClone.isChecked) "xhs-task-clone" else "xhs-task") }
+            setOnClickListener { runSiteTask("xhs-task") }
         }
         fun refreshPacks() {
             val xhsVisibility = if (skipXhs) View.GONE else View.VISIBLE
@@ -229,6 +230,10 @@ class MainActivity : Activity() {
             isChecked = true
             dryRun = this
         })
+            addView(Button(context).apply {
+                text = "最近的运行"
+                setOnClickListener { showRecentRuns() }
+            })
             addView(status)
             addView(Button(context).apply {
                 text = "打开无障碍设置"
@@ -363,16 +368,21 @@ class MainActivity : Activity() {
     /** 从网站取第一条 active 任务，按任务卡拼变量，跑 `douyin-task` 包(T-018)。 */
 
     /**
-     * 把运行轨迹写进 `filesDir/last-run.txt`（仅 debug 构建）。
+     * 把运行轨迹写进 `filesDir/last-run.txt`，每次运行开始时先把上一份归档到 `filesDir/runs/<yyyyMMdd-HHmmss>.txt`（最多留 20 份）。
      * 只写步骤名、耗时、结果码和停止原因——不含界面文字、截图，符合 I3。
-     * 用途：logcat 被目标 App 刷屏时，还能事后读结果（`run-as ... cat files/last-run.txt`）。
      */
     private fun traceFile(line: String, truncate: Boolean = false) {
-        if (!BuildConfig.DEBUG) return
-        runCatching {
-            val file = java.io.File(filesDir, "last-run.txt")
-            if (truncate) file.writeText("") else file.appendText(line + "\n")
+        val file = java.io.File(filesDir, "last-run.txt")
+        if (truncate) {
+            RunHistory.archive(file, java.io.File(filesDir, "runs/"))
+            runCatching { file.writeText("") }
+        } else {
+            runCatching { file.appendText(line + "\n") }
         }
+    }
+
+    private fun showRecentRuns() {
+        status.text = RunHistory.recentSummary(java.io.File(filesDir, "last-run.txt"), java.io.File(filesDir, "runs/"))
     }
 
 

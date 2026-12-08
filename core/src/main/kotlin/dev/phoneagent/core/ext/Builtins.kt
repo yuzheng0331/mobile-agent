@@ -79,13 +79,10 @@ object Builtins {
                 if (launchInstanceError(step) != null) return@Action false
                 val wantClone = step.with["instance"]?.jsonPrimitive?.content == "clone"
                 val url = step.with["url"]?.jsonPrimitive?.content
-                fun attempt(): Boolean {
-                    val launched = device.launch(step.app!!, url)
-                    // A resolver can keep launch() from seeing the requested package in front, or appear shortly after.
-                    return resolveCloneResolverOnce(device, wantClone)
-                        ?: if (wantClone) false else launched
-                }
-                attempt() || attempt()
+                val launched = device.launch(step.app!!, url)
+                // A resolver can keep launch() from seeing the requested package in front, or appear shortly after.
+                // Retry only resolver handling on a miss; never re-send startActivity.
+                resolveCloneAfterLaunch(device, wantClone, if (wantClone) false else launched)
             },
             "tap" to Action(needsTarget = true) { device, _, target -> device.press(target!!, long = false) },
             "scrollTo" to Action(needsTarget = true) { _, _, _ -> true },

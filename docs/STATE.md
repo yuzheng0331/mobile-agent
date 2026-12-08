@@ -245,6 +245,8 @@
   ③ 真机两路验证：`qa-inst-clone` → key 含 `clone`、前台 `u999`；`qa-inst-main` → key 含 `main`、前台 `u0`。
   **观察**：launch 耗时约 11.8s（直启 + 选择器轮询 + 重试），后续可优化。冒烟包 `qa-inst-clone` / `qa-inst-main` 保留。
 
+- **launch 耗时压到 1.9s（2026-12-09 00:0x，T-060）**：原来 11823ms，拆解出三处重复等待——`AgentService.launch` 两次各等 1500ms 前台、`Builtins` 轮询 1200+1500ms、`attempt() || attempt()` 整体重跑。改法：前台是 `com.android.intentresolver` 就立刻返回；单次 attempt，只在点不到选择器项时重试**选择器处理**，不重发 startActivity。真机：分身 1914ms、本体 1867ms，冒烟包 `qa-inst-clone`/`qa-inst-main` 都 `END 完成`。305 条测试。**坑**：`assert` 表达式不支持空字符串字面量，`who != ""` 会抛 `cannot read`；改用 `size(who) > 0`。
+
 ## 下一步
 
 0. 评论链路：把 `xhs-comment` 也改成「先读当前昵称 → 记账 → 再切号」，与 `xhs-task` 一致。

@@ -74,8 +74,8 @@
     {
       "do": "assert",
       "with": {
-        "expr": "who != \"\"",
-        "message": "实例可达"
+        "expr": "size(who) > 0",
+        "message": "实例可达且读到昵称"
       }
     }
   ]

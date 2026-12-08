@@ -6,10 +6,12 @@ import dev.phoneagent.core.pack.validate
 import dev.phoneagent.core.run.Box
 import dev.phoneagent.core.run.Device
 import dev.phoneagent.core.run.Frame
+import dev.phoneagent.core.run.INTENT_RESOLVER_PACKAGE
 import dev.phoneagent.core.run.Outcome
 import dev.phoneagent.core.run.Runner
 import dev.phoneagent.core.run.Target
 import dev.phoneagent.core.run.UiNode
+import dev.phoneagent.core.run.awaitLaunchReady
 import kotlin.test.*
 
 private class InstanceDevice(val frame: Frame, val launched: Boolean = true, val pressed: Boolean = true) : Device {
@@ -83,7 +85,8 @@ class LaunchInstanceTest {
         val device = InstanceDevice(Frame("test.app", UiNode()))
         val start = device.nowMs()
         assertFalse(run(device, cloneWith))
-        assertTrue(device.nowMs() - start in 2400..4500)
+        assertTrue(device.nowMs() - start in 1200..2700)
+        assertEquals(1, device.calls.count { it.startsWith("launch:") })
         assertNull(device.hit)
     }
 
@@ -92,6 +95,7 @@ class LaunchInstanceTest {
         val start = device.nowMs()
         assertFalse(run(device, cloneWith))
         assertTrue(device.nowMs() - start in 3000..4500)
+        assertEquals(1, device.calls.count { it.startsWith("launch:") })
         assertEquals(2, device.calls.count { it == "press:false" })
     }
 
@@ -179,6 +183,7 @@ class LaunchInstanceTest {
             val device = InstanceDevice(Frame("test.app", UiNode()), launched = result)
             assertEquals(result, run(device, with), "$with:$result")
             assertNull(device.hit)
+            assertEquals(1, device.calls.count { it.startsWith("launch:") })
             assertEquals("launch:test.app:null", device.calls.first())
             assertTrue(device.calls.none { it.startsWith("press:") })
         }
@@ -270,34 +275,93 @@ class LaunchInstanceTest {
         }
     }
 
-    @Test fun `retries once when resolver appears on second launch`() {
-        val device = InstanceDevice(Frame("test.app", UiNode()), launched = false).apply {
+    @Test fun `awaitLaunchReady returns immediately when intent resolver is in front`() {
+        var now = 0L
+        val immediateSleeps = mutableListOf<Long>()
+        assertTrue(
+            awaitLaunchReady(
+                packageName = "com.xingin.xhs",
+                foreground = { INTENT_RESOLVER_PACKAGE },
+                nowMs = { now },
+                sleep = { ms -> immediateSleeps += ms; now += ms },
+            ),
+        )
+        assertEquals(0L, now)
+        assertEquals(emptyList(), immediateSleeps)
+
+        var delayedNow = 0L
+        val delayedSleeps = mutableListOf<Long>()
+        assertTrue(
+            awaitLaunchReady(
+                packageName = "com.xingin.xhs",
+                foreground = { if (delayedNow >= 150L) INTENT_RESOLVER_PACKAGE else "dev.phoneagent.app" },
+                nowMs = { delayedNow },
+                sleep = { ms -> delayedSleeps += ms; delayedNow += ms },
+            ),
+        )
+        assertEquals(150L, delayedNow)
+        assertEquals(listOf(150L), delayedSleeps)
+    }
+
+    @Test fun `awaitLaunchReady preserves normal launch and full timeout without resolver`() {
+        var directNow = 0L
+        val directSleeps = mutableListOf<Long>()
+        assertTrue(
+            awaitLaunchReady(
+                packageName = "com.xingin.xhs",
+                foreground = { if (directNow >= 300L) "com.xingin.xhs" else "dev.phoneagent.app" },
+                nowMs = { directNow },
+                sleep = { ms -> directSleeps += ms; directNow += ms },
+            ),
+        )
+        assertEquals(300L, directNow)
+        assertEquals(listOf(150L, 150L), directSleeps)
+
+        var timeoutNow = 0L
+        val timeoutSleeps = mutableListOf<Long>()
+        assertFalse(
+            awaitLaunchReady(
+                packageName = "com.xingin.xhs",
+                foreground = { "dev.phoneagent.app" },
+                nowMs = { timeoutNow },
+                sleep = { ms -> timeoutSleeps += ms; timeoutNow += ms },
+            ),
+        )
+        assertEquals(1_500L, timeoutNow)
+        assertEquals(List(10) { 150L }, timeoutSleeps)
+    }
+
+    @Test fun `retries only resolver handling when option is initially missing without relaunching`() {
+        val device = InstanceDevice(frame(option = false), launched = true).apply {
             screen = {
-                val launches = calls.count { it.startsWith("launch:") }
-                if (launches >= 2) frame() else Frame("test.app", UiNode())
+                val captures = calls.count { it == "capture" }
+                if (captures >= 2) frame(option = true) else frame(option = false)
             }
         }
         assertTrue(run(device, cloneWith))
-        assertEquals(2, device.calls.count { it.startsWith("launch:") })
+        assertEquals(1, device.calls.count { it.startsWith("launch:") })
+        assertEquals(1, device.calls.count { it == "press:false" })
         assertEquals(clone, device.hit?.node)
     }
 
-    @Test fun `fails when resolver is absent or option missing on both attempts`() {
+    @Test fun `fails after single launch when resolver is absent or option stays missing`() {
         val absent = InstanceDevice(Frame("test.app", UiNode()), launched = false)
         assertFalse(run(absent, cloneWith))
-        assertEquals(2, absent.calls.count { it.startsWith("launch:") })
+        assertEquals(1, absent.calls.count { it.startsWith("launch:") })
         assertNull(absent.hit)
 
-        val missingOption = InstanceDevice(frame(option = false), launched = false)
+        val missingOption = InstanceDevice(frame(option = false), launched = true)
         assertFalse(run(missingOption, cloneWith))
-        assertEquals(2, missingOption.calls.count { it.startsWith("launch:") })
+        assertEquals(1, missingOption.calls.count { it.startsWith("launch:") })
+        assertEquals(2, missingOption.calls.count { it == "capture" })
         assertNull(missingOption.hit)
     }
 
-    @Test fun `does not relaunch when first attempt succeeds`() {
-        val device = InstanceDevice(frame(), launched = false)
+    @Test fun `does not relaunch or retry resolver when first attempt succeeds`() {
+        val device = InstanceDevice(frame(), launched = true)
         assertTrue(run(device, cloneWith))
         assertEquals(1, device.calls.count { it.startsWith("launch:") })
+        assertEquals(1, device.calls.count { it == "press:false" })
         assertEquals(clone, device.hit?.node)
     }
 }

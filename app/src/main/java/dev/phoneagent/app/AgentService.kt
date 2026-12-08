@@ -34,6 +34,8 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.WindowManager
 import android.widget.TextView
+import dev.phoneagent.core.run.awaitLaunchReady
+import dev.phoneagent.core.run.isLaunchReady
 import dev.phoneagent.core.run.Box
 import dev.phoneagent.core.run.Device
 import dev.phoneagent.core.run.Frame
@@ -317,13 +319,7 @@ class AgentService : AccessibilityService(), Device {
         if (display == 0) {
             repeat(2) {
                 if (!startSafely(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), null)) return false
-                val deadline = nowMs() + 1_500L
-                while (true) {
-                    if (foreground(0) == packageName) return true
-                    val remaining = deadline - nowMs()
-                    if (remaining <= 0) break
-                    Thread.sleep(minOf(150L, remaining))
-                }
+                if (awaitLaunchReady(packageName, { foreground(0) }, ::nowMs)) return true
             }
             Log.i("PhoneAgent", "launch $packageName timed out after two attempts; active=${foreground(0)}")
             return false
@@ -375,15 +371,9 @@ class AgentService : AccessibilityService(), Device {
                 if (!startMainActivitySafely(launcherApps, component, profile, null)) return false
                 if (wasForeground) {
                     awaitSettle(LAUNCH_POLL_MS)
-                    if (foreground(0) == pkg) return true
+                    if (isLaunchReady(foreground(0), pkg)) return true
                 }
-                val deadline = nowMs() + 1_500L
-                while (true) {
-                    if (foreground(0) == pkg) return true
-                    val remaining = deadline - nowMs()
-                    if (remaining <= 0) break
-                    Thread.sleep(minOf(150L, remaining))
-                }
+                if (awaitLaunchReady(pkg, { foreground(0) }, ::nowMs)) return true
             }
             return awaitForeground(pkg, 0)
         } else {
@@ -421,7 +411,7 @@ class AgentService : AccessibilityService(), Device {
         var asked = false
         try {
             while (nowMs() < deadline) {
-                if (foreground(display) == packageName) return true
+                if (isLaunchReady(foreground(display), packageName)) return true
                 // vivo blocks taps on this dialog from accessibility (node clicks and gestures), so ask the user.
                 if (display == 0 && !asked && jumpDialogShown()) {
                     asked = true

@@ -389,6 +389,10 @@ class AgentService : AccessibilityService(), Device {
             "PhoneAgent",
             "launchInstance pkg=$pkg id=${instance.id} serial=${instance.userSerial} clone=${instance.clone} activity=${instance.activity} url=$url display=$display fg0=${foreground(0)}",
         )
+        if (url != null) {
+            if (url.isBlank()) return false
+            return launch(pkg, url)
+        }
         if (display != 0 && foreground(0) == pkg) return false
         val launcherApps = getSystemService(LauncherApps::class.java) ?: return false
         val profile = LauncherAppsCatalog.resolveProfile(this, instance) ?: run {
@@ -399,11 +403,7 @@ class AgentService : AccessibilityService(), Device {
             Log.w("PhoneAgent", "launchInstance: component not found for $pkg ($instance)")
             return false
         }
-        if (!startInstanceMain(launcherApps, pkg, component, profile, display)) return false
-        if (url == null) return true
-        if (url.isBlank()) return false
-        awaitSettle(LAUNCH_POLL_MS)
-        return launch(pkg, url)
+        return startInstanceMain(launcherApps, pkg, component, profile, display)
     }
 
     private fun awaitForeground(packageName: String, display: Int): Boolean {

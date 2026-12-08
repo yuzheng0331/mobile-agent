@@ -39,3 +39,25 @@ class Progress(private val store: ProgressStore) {
         store.save(all)
     }
 }
+
+/**
+ * 将旧格式 3 段进度键（`platform|account|task`）按 `platform|main|account|task` 归一化；
+ * 4 段及以上保持原样；同 key 冲突时保留 `"uploaded"`。
+ */
+fun normalizeLegacyProgressKeys(entries: Map<String, String>): Map<String, String> {
+    if (entries.isEmpty()) return emptyMap()
+    val result = LinkedHashMap<String, String>(entries.size)
+    for ((rawKey, value) in entries) {
+        val parts = rawKey.split('|')
+        val normalizedKey = if (parts.size == 3) {
+            "${parts[0]}|main|${parts[1]}|${parts[2]}"
+        } else {
+            rawKey
+        }
+        val existing = result[normalizedKey]
+        if (existing == null || (existing != "uploaded" && value == "uploaded")) {
+            result[normalizedKey] = value
+        }
+    }
+    return result
+}

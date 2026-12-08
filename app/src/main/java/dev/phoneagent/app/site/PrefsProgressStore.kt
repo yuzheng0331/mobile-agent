@@ -2,6 +2,7 @@ package dev.phoneagent.app.site
 
 import android.content.Context
 import dev.phoneagent.core.progress.ProgressStore
+import dev.phoneagent.core.progress.normalizeLegacyProgressKeys
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -14,9 +15,10 @@ class PrefsProgressStore(context: Context) : ProgressStore {
 
     override fun load(): Map<String, String> {
         val raw = prefs.getString(KEY, null) ?: return emptyMap()
-        return runCatching {
+        val parsed = runCatching {
             Json.parseToJsonElement(raw).jsonObject.mapValues { it.value.jsonPrimitive.content }
         }.getOrDefault(emptyMap())
+        return normalizeLegacyProgressKeys(parsed)
     }
 
     override fun save(all: Map<String, String>) {

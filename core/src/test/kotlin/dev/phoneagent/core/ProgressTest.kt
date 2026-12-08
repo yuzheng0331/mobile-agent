@@ -3,6 +3,7 @@ package dev.phoneagent.core
 import dev.phoneagent.core.progress.Progress
 import dev.phoneagent.core.progress.ProgressKey
 import dev.phoneagent.core.progress.ProgressStore
+import dev.phoneagent.core.progress.normalizeLegacyProgressKeys
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -129,5 +130,56 @@ class ProgressTest {
         assertFalse(reloaded.isDone(dotInTask))
         assertTrue(reloaded.isDone(pipeInInstance))
         assertFalse(reloaded.isDone(pipeInAccount))
+    }
+
+    @Test
+    fun `normalizeLegacyProgressKeys converts 3-segment legacy keys to 4-segment main keys`() {
+        val raw = mapOf(
+            "小红书|凤栖|946b5715" to "uploaded",
+            "小红书|凤|946b5715" to "failed",
+        )
+        val normalized = normalizeLegacyProgressKeys(raw)
+        assertEquals(
+            mapOf(
+                "小红书|main|凤栖|946b5715" to "uploaded",
+                "小红书|main|凤|946b5715" to "failed",
+            ),
+            normalized,
+        )
+    }
+
+    @Test
+    fun `normalizeLegacyProgressKeys leaves 4-segment and longer keys unchanged`() {
+        val raw = mapOf(
+            "小红书|main|凤栖|946b5715" to "uploaded",
+            "小红书|clone|凤栖|946b5715" to "failed",
+            "a|b|c|d|e" to "uploaded",
+        )
+        assertEquals(raw, normalizeLegacyProgressKeys(raw))
+    }
+
+    @Test
+    fun `normalized store reports isDone true when legacy and new keys collide`() {
+        val legacyUploadedFirst = object : ProgressStore {
+            override fun load(): Map<String, String> = normalizeLegacyProgressKeys(
+                linkedMapOf(
+                    "小红书|凤栖|946b5715" to "uploaded",
+                    "小红书|main|凤栖|946b5715" to "failed",
+                )
+            )
+            override fun save(all: Map<String, String>) = Unit
+        }
+        val newUploadedSecond = object : ProgressStore {
+            override fun load(): Map<String, String> = normalizeLegacyProgressKeys(
+                linkedMapOf(
+                    "小红书|凤栖|946b5715" to "failed",
+                    "小红书|main|凤栖|946b5715" to "uploaded",
+                )
+            )
+            override fun save(all: Map<String, String>) = Unit
+        }
+        val key = ProgressKey("小红书", "凤栖", "946b5715", "main")
+        assertTrue(Progress(legacyUploadedFirst).isDone(key))
+        assertTrue(Progress(newUploadedSecond).isDone(key))
     }
 }

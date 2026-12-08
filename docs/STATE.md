@@ -237,6 +237,8 @@
 
 - **实例键泛化（2026-12-08 19:4x）**：进度键与选路从 `main/clone` 二值改为按 **userSerial** 标识实例，以兼容摩托罗拉国行「应用六开」（1 本体 + 5 分身，全部是 CLONE 类型 profile、parentId 为 0）；其余厂商原生仍是 1 个。详见 `reports/R-003-multi-clone.md` 与 DECISIONS 同日条目。
 
+- **实例接口已铺好（2026-12-08 21:4x，T-057）**：`core` 新增 `Instance` / `InstanceCatalog`，`Runner` 接受可选实例目录，`launch` 支持 `main|clone|auto` 选路（`auto` 本体优先；`clone` 无分身时失败并给出「无法跑分身，可以只跑本体」），枚举为空或目录为 null 时完全走旧的系统选择器路径。`Validator` 接受 `auto`。290 条测试（新增 10 条）。**未做**：App 侧 `LauncherApps` 真实枚举与 `Device.launchInstance` 直启；进度键加实例维度。ARCHITECTURE 新增 §3.5 记录模型与选路规则。
+
 ## 下一步
 
 0. 评论链路：把 `xhs-comment` 也改成「先读当前昵称 → 记账 → 再切号」，与 `xhs-task` 一致。

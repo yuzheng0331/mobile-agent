@@ -37,9 +37,12 @@ agy --model <模型> --dangerously-skip-permissions '--print=<指令>'
 | 档 | 默认 | 备选 |
 |---|---|---|
 | T1 微改（≤30 行、单文件） | agy `neon-low` | Codex `low` |
-| T2 新能力（单模块） | agy `carbon-medium` | Codex `medium` |
-| T3 结构性（跨模块/改不变量/改包格式） | agy `carbon-high` 或 `claude-opus-5-5-high` | Codex `high` |
-| 研究单 / 找法评审 | agy `carbon-high` | — |
+| T2 新能力（单模块） | agy `claude-sonnet-5-5-low` 或 `neon-medium` | Codex `medium` |
+| T3 结构性（跨模块/改不变量/改包格式） | agy `claude-opus-5-5-low` 或 `neon-high` | Codex `high` |
+| 研究单 / 找法评审 | agy `carbon-high`（**配额有限，先试 sonnet-medium**） | Codex `high` |
+
+**配额**：`carbon-high` 有独立额度，用尽会报 `429 RESOURCE_EXHAUSTED`（实测恢复约 2 小时）；低档（`neon-low`、`claude-sonnet-5-5-low`）不受影响。
+所以默认档位压到低档，重档只在必要时用；agy 报 429 时按「失败转移」把同一张卡转 Codex，不要在 agy 上重试。
 
 卡片只写「什么叫通过」：验收必须是**一条命令 + 机器判据**。卡片、验收、回执格式固定，回执写 `reports/T-xxx.md`。
 

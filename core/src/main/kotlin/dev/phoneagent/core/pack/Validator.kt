@@ -151,8 +151,8 @@ private class Checker(val pack: Pack, val registry: Registry, val problems: Muta
             step.with["url"]?.let { url -> if (url !is JsonPrimitive || !url.isString) problems += "$at: launch needs with.url as a string" }
             step.with["instance"]?.let { instance ->
                 if (instance !is JsonPrimitive || !instance.isString ||
-                    (instance.content !in setOf("main", "clone") && templates(instance.content).isEmpty())) {
-                    problems += "$at: launch needs with.instance as main, clone or a template string"
+                    (instance.content !in setOf("main", "clone", "auto") && templates(instance.content).isEmpty())) {
+                    problems += "$at: launch needs with.instance as main, clone, auto or a template string"
                 } else check(at) { templateType(instance.content, scope) }
             }
         }

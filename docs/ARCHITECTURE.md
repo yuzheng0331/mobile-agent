@@ -96,6 +96,54 @@ tools/   probe/：抓树和截图（probe.py）、OCR 标注与模型转换（oc
 | `PackSource` | 内置包（assets）、签名下载包、本地补教补丁（v1 只改坐标；下一阶段改成认元素、按节点 id 存补丁，见 `docs/research/next-phase-design-review.md` 4.1、4.3）。官方包 id 唯一，冲突时先注册者胜并告警 | 内置 + 补丁；签名下载在做更新渠道时加 | M4（和补教一起做）。现在 `MainActivity` 直接读 assets；内置包 id 不重复由 `shipped packs validate` 检查 |
 | `Trace` | 每步记录 找 / 动 / 等 / 查 四段耗时和结果码，不含界面内容 | `StepTrace`（另含命中的找法序号、目标边界、尝试次数） | 已有 |
 
+## 3.5 实例（本体与分身）
+
+同一个 App 在一台设备上可能有多个可运行实例：**本体**、系统的**应用分身/双开**、第三方容器。
+任务是按"某条笔记 + 某个账号"执行的，所以「在哪一个实例里跑」必须是显式维度，不能靠猜。
+
+### 模型
+
+```kotlin
+/** 一个可运行的实例。 */
+data class Instance(
+    val id: String,          // 稳定键：`main`，或 `u<userSerial>/<activity>`
+    val label: String,       // 人话，如「本体」「分身 Ⅱ·小红书」
+    val userSerial: Long,    // 本体为 0
+    val clone: Boolean,      // 是否分身
+    val activity: String? = null, // 桌面入口（应用层多实例时区分用）
+)
+
+/** 枚举本机可用实例。由 App 侧实现，core 只依赖这个接口。 */
+interface InstanceCatalog { fun list(packageName: String): List<Instance> }
+```
+
+- **枚举口径**：`profile`（`LauncherApps.getProfiles()`）× 该 profile 下该 App 的**桌面入口**
+  （`getActivityList`）。这样「多个 CLONE profile」与「同一 profile 多份数据」两种实现都能覆盖。
+- **数量不写死**：单 profile 内单 App 克隆上限通常是 1（AOSP 默认），但厂商可调（摩托罗拉国行最多 5）。
+  所以代码里不出现「最多 N 个」，只按枚举结果遍历。
+
+### 选路
+
+| 包的 `with.instance` | 行为 |
+|---|---|
+| `main` | 取 `clone=false` 的实例；枚举为空则按旧路径（系统选择器）走 |
+| `clone` | 取第一个 `clone=true` 的实例；**没有就失败**，App 提示「无法跑分身，可以只跑本体」 |
+| `auto` | **本体优先**（项目所有者的决定）；没有本体才退到第一个分身 |
+| 缺省 | 等同 `main` |
+
+### 进度键
+
+```
+platform · instance.id · account · task
+```
+
+实例进键，避免「本体和分身里同名账号」互相顶掉已完成状态。
+
+### 降级
+
+枚举拿不到 profile（权限、厂商限制、非 Android 实现）时**不静默降级**：返回失败并提示
+「无法跑分身，可以只跑本体」，由用户决定是否只跑本体。
+
 ## 4. 任务包格式
 
 ### 步骤字段补充（2026-12-08）

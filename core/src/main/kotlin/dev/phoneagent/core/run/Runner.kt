@@ -8,6 +8,7 @@ import dev.phoneagent.core.progress.Progress
 import dev.phoneagent.core.progress.ProgressKey
 import dev.phoneagent.core.pack.Site
 import dev.phoneagent.core.pack.Step
+import dev.phoneagent.core.pack.TargetSpec
 import dev.phoneagent.core.pack.eval
 import dev.phoneagent.core.pack.fill
 import kotlinx.serialization.json.JsonArray
@@ -105,6 +106,7 @@ class Runner(
     private val cadence: Cadence? = null,
     /** 任务级进度（T-019）：`progressGuard` / `progressDone` 用它查重与记账。Null：两个动作都当“没做过”。 */
     private val progress: Progress? = null,
+    private val instances: InstanceCatalog? = null,
 ) {
     /**
      * The frame the last expectation held on. Nothing has acted since, so the next step's first
@@ -304,13 +306,40 @@ class Runner(
      * [vars] first. Returns what the step's `save` should bind (null if it has none), or why it failed.
      */
     private fun screenStep(pack: Pack, index: Int, step: Step, vars: Map<String, JsonElement>, where: String): Pair<JsonElement?, String?> {
-        val filled = step.copy(
+        var filled = step.copy(
             target = step.target?.let { it.copy(find = it.find.map { spec -> fill(spec, vars).jsonObject }) },
             expect = step.expect?.let { fill(it, vars).jsonObject },
             // A typed comment is a variable: `{"text": "{t}"}`.
             with = step.with.mapValues { fill(it.value, vars) },
         )
-        var trace = runStep(index, filled, pack.requires + pack.needs, screen)
+        var selectionError: String? = null
+        if (filled.action == "launch" && instances != null) {
+            val requested = filled.with["instance"] ?: JsonPrimitive("main")
+            if (requested is JsonPrimitive && requested.isString && requested.content in setOf("main", "clone", "auto")) {
+                val available = instances.list(filled.app!!)
+                if (available.isNotEmpty()) {
+                    val selected = when (requested.content) {
+                        "clone" -> available.firstOrNull { it.clone }
+                        "auto" -> available.firstOrNull { !it.clone } ?: available.first()
+                        else -> available.firstOrNull { !it.clone }
+                    }
+                    if (selected == null) {
+                        selectionError = if (requested.content == "clone") "无法跑分身，可以只跑本体" else "找不到本体实例"
+                    } else {
+                        // T-057 only routes through the existing launcher; direct instance launch comes later.
+                        filled = filled.copy(
+                            target = (filled.target ?: TargetSpec()).copy(
+                                intent = listOfNotNull(filled.target?.intent, selected.label).joinToString(" · "),
+                            ),
+                            with = filled.with + ("instance" to JsonPrimitive(if (selected.clone) "clone" else "main")),
+                        )
+                    }
+                }
+            }
+        }
+        var trace = if (selectionError != null) {
+            StepTrace(index, filled.action!!, null, null, 0, 0, 0, 0, 0, Outcome.ACTION_FAILED)
+        } else runStep(index, filled, pack.requires + pack.needs, screen)
         // `ignore` is for "already done" (a toggle that must not run twice): not a failure, no trace
         // line, no question to the user — the run just moves on.
         if (trace.outcome != Outcome.SUCCESS && filled.onStuck == "ignore") return null to null
@@ -350,6 +379,7 @@ class Runner(
         // A failed step confirmed nothing, so the next one does not start from its expectation.
         screen = filled.expect.takeIf { trace.outcome == Outcome.SUCCESS }
         if (trace.outcome == Outcome.SUCCESS) return value to null
+        if (selectionError != null) return null to "$where（launch）：$selectionError"
         return null to reason(where, filled, vars, trace.outcome, if (noValue) "坐标没有文字可读" else null)
     }
 

@@ -247,6 +247,8 @@
 
 - **launch 耗时压到 1.9s（2026-12-09 00:0x，T-060）**：原来 11823ms，拆解出三处重复等待——`AgentService.launch` 两次各等 1500ms 前台、`Builtins` 轮询 1200+1500ms、`attempt() || attempt()` 整体重跑。改法：前台是 `com.android.intentresolver` 就立刻返回；单次 attempt，只在点不到选择器项时重试**选择器处理**，不重发 startActivity。真机：分身 1914ms、本体 1867ms，冒烟包 `qa-inst-clone`/`qa-inst-main` 都 `END 完成`。305 条测试。**坑**：`assert` 表达式不支持空字符串字面量，`who != ""` 会抛 `cannot read`；改用 `size(who) > 0`。
 
+- **「起来抖音」的真因已修（2026-12-09 00:0x，T-062）**：launchInstance 在 url 非空时先启动组件、再发 ACTION_VIEW，两条 intent 打架把 vivo 选择器顶掉，点击落空 → 选择器超时消失 → 系统恢复上一个前台任务（当时是抖音），所以看起来像启动了抖音。改成「给了 url 就只发一条 ACTION_VIEW」。修后整条 xhs-task 跑通：launch 1937ms、submitProof、切号、END 完成；进度键迁移生效（凤栖与凤 已 done 被跳过，只跑苍梧）。
+
 ## 下一步
 
 0. 评论链路：把 `xhs-comment` 也改成「先读当前昵称 → 记账 → 再切号」，与 `xhs-task` 一致。

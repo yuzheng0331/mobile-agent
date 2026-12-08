@@ -37,8 +37,8 @@ agy --model <模型> --dangerously-skip-permissions '--print=<指令>'
 | 档 | 默认 | 备选 |
 |---|---|---|
 | T1 微改（≤30 行、单文件） | agy `neon-low` | `neon-high`、Codex `low` |
-| T2 新能力（单模块） | agy `claude-opus-5-5-low` | `neon-high`、Codex `medium` |
-| T3 结构性（跨模块/改不变量/改包格式） | agy `claude-opus-5-5-medium` | `neon-xhigh`、Codex `high` |
+| T2 新能力（单模块） | agy `neon-high` | `claude-opus-5-5-low`、Codex `medium` |
+| T3 结构性（跨模块/改不变量/改包格式） | agy `neon-xhigh` | `claude-opus-5-5-medium`、Codex `high` |
 | 研究单 / 找法评审 | agy `carbon-high`（重档） | 退路 `claude-opus-5-5-high` |
 
 **不用 sonnet 档。** `neon` 可开到 `xhigh`，但只在需要时用。

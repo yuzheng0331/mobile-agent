@@ -249,6 +249,8 @@
 
 - **「起来抖音」的真因已修（2026-12-09 00:0x，T-062）**：launchInstance 在 url 非空时先启动组件、再发 ACTION_VIEW，两条 intent 打架把 vivo 选择器顶掉，点击落空 → 选择器超时消失 → 系统恢复上一个前台任务（当时是抖音），所以看起来像启动了抖音。改成「给了 url 就只发一条 ACTION_VIEW」。修后整条 xhs-task 跑通：launch 1937ms、submitProof、切号、END 完成；进度键迁移生效（凤栖与凤 已 done 被跳过，只跑苍梧）。
 
+- **ARCHITECTURE 已按「只落本体+系统分身」收敛（2026-12-09 01:5x）**：§3.5 定义三类实例（`main` 已落地 / `clone` 已落地 / `container` 未落地仅预留 id 形式 `container:<包名>`），选路 `auto` 只在本体与分身之间选；§6 改为「账号容量 + 承载能力 + 用户分档」，机制一律指向 §3.5。同步修掉四处不同步：容器无实例位置、`Ⅱ·` 前缀被当通用机制、`useOwnClone`/`useContainerXhs` 与 `instance` 的关系缺失、进度键分隔符与代码不符。
+
 ## 下一步
 
 0. 评论链路：把 `xhs-comment` 也改成「先读当前昵称 → 记账 → 再切号」，与 `xhs-task` 一致。

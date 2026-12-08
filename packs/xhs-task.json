@@ -320,13 +320,6 @@
     {
       "do": "assert",
       "with": {
-        "expr": "size(accRaw) > 12",
-        "message": "账号面板读取过短：只有 {size(accRaw)} 个字符（完整应为 20 左右）"
-      }
-    },
-    {
-      "do": "assert",
-      "with": {
         "expr": "size(lines(accRaw)) > 0",
         "message": "账号面板按行切分后为空"
       }

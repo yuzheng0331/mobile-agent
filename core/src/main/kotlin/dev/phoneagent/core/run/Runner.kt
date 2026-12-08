@@ -166,7 +166,7 @@ class Runner(
             val failure = when {
                 step.let != null -> null.also { step.let.forEach { (name, text) -> vars = vars + (name to Expr.parse(text).eval(vars)) } }
                 step.cond != null -> if (Expr.parse(step.cond).eval(vars).jsonPrimitive.boolean) block(pack, step.then!!, vars, "$where › ") else null
-                step.forEach != null -> forEach(pack, step, vars, where)
+                step.forEach != null -> forEach(pack, step, vars, where, index)
                 step.action == "wait" -> {
                 // 显式等待：包用它把“评论之间的间隔”和“动作之间的抖动”分开。
                 val start = device.nowMs()
@@ -259,10 +259,19 @@ class Runner(
     }
 
     /** One round per item; `key` drops repeated items, and a failed round is skipped if the `forEach` says so. */
-    private fun forEach(pack: Pack, step: Step, vars: Map<String, JsonElement>, where: String): String? {
+    private fun forEach(pack: Pack, step: Step, vars: Map<String, JsonElement>, where: String, index: Int): String? {
         val items = Expr.parse(step.forEach!!).eval(vars).jsonArray
         // max guards against a site gone wrong (ten thousand rows would mean ten thousand rounds).
         if (items.size > step.max!!) return "$where：有 ${items.size} 项，超过上限 ${step.max}".also(observer::onStuck)
+        // 诊断（守 I3：只记长度，不记内容）。绑定错值会让整轮点什么都没有，先量清楚每一项有多长。
+        // 站点返回的行是对象，不是字符串：对象没有"长度"可记，统一记 -1。
+        fun itemLen(e: JsonElement): Int = (e as? JsonPrimitive)?.content?.length ?: -1
+        observer.onStep(
+            StepTrace(
+                index, "forEach", null, null, 0, 0, 0, 0, 0, Outcome.SUCCESS,
+                note = "items=" + items.size + " lens=" + items.joinToString(",") { itemLen(it).toString() },
+            ),
+        )
         val seen = mutableSetOf<JsonElement>()
         for ((round, item) in items.withIndex()) {
             val inner = vars + (step.item!! to item)
@@ -473,12 +482,15 @@ class Runner(
                 // Only ever touch the apps the pack declares; another app in front is waited out, then refused.
                 val confirmed = settled
                 settled = null
+                // `read` 必须重新抓一帧：上一步的 expect 可能落在动画中间态（面板半展开），
+                // 复用那一帧会读到"看起来有字、其实不是目标内容"的节点，然后立刻假成功。
+                val seed = if (step.action == "read") null else confirmed
                 hit = if (confirmed != null && readsScreenshot(step)) {
                     // The previous expectation read this very screenshot and found the screen ready, so
                     // the answer is final: no second screenshot and OCR (each ~0.4 s + ~3 s).
                     findTarget(step, confirmed)
                 } else {
-                    waitFor(step.timeoutMs, confirmed) { frame -> if (frame.packageName in allowed) findTarget(step, frame) else null }
+                    waitFor(step.timeoutMs, seed) { frame -> if (frame.packageName in allowed) findTarget(step, frame) else null }
                 }
                 findMs += device.nowMs() - start
                 if (hit == null) {

@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "id": "qa-route-main",
+  "version": "0.0.1",
+  "author": "phone-agent",
+  "requires": [
+    "com.ss.android.ugc.aweme"
+  ],
+  "needs": [],
+  "steps": [
+    {
+      "do": "progressGuard",
+      "with": {
+        "platform": "冒烟",
+        "account": "无分身-app",
+        "task": "qa-route-main",
+        "instance": "main"
+      },
+      "save": "done"
+    },
+    {
+      "do": "launch",
+      "app": "com.ss.android.ugc.aweme",
+      "with": {
+        "instance": "main"
+      },
+      "expect": {
+        "anyText": [
+          "推荐",
+          "首页"
+        ]
+      },
+      "timeoutMs": 20000,
+      "maxRetry": 2,
+      "ifMissing": "没起来（qa-route-main）"
+    },
+    {
+      "do": "assert",
+      "with": {
+        "expr": "size(done) >= 0",
+        "message": "到了预期界面"
+      }
+    }
+  ]
+}

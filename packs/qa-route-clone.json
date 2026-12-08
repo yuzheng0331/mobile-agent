@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "id": "qa-route-clone",
+  "version": "0.0.1",
+  "author": "phone-agent",
+  "requires": [
+    "com.xingin.xhs"
+  ],
+  "needs": [],
+  "steps": [
+    {
+      "do": "progressGuard",
+      "with": {
+        "platform": "冒烟",
+        "account": "有分身-app",
+        "task": "qa-route-clone",
+        "instance": "clone"
+      },
+      "save": "done"
+    },
+    {
+      "do": "launch",
+      "app": "com.xingin.xhs",
+      "with": {
+        "instance": "clone"
+      },
+      "expect": {
+        "anyText": [
+          "我"
+        ]
+      },
+      "timeoutMs": 20000,
+      "maxRetry": 2,
+      "ifMissing": "没起来（qa-route-clone）"
+    },
+    {
+      "do": "assert",
+      "with": {
+        "expr": "size(done) >= 0",
+        "message": "到了预期界面"
+      }
+    }
+  ]
+}

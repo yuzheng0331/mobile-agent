@@ -219,7 +219,9 @@ fun Expr.eval(vars: Map<String, JsonElement>): JsonElement = when (this) {
             JsonPrimitive(items.count { it.jsonPrimitive.content.length in lo..hi }.toDouble())
         }
         "lines" -> JsonArray(arg.eval(vars).jsonPrimitive.content.split("\n")
-                .map { it.trim().replace(Regex("^\\s*(\\d+[.、)）]|[-•*·])\\s*"), "").trim() }
+                // 只剥「1.」「2)」「-」这类短序号：三位以上数字（如账号名 155.03）不是序号；
+                // 序号后紧跟数字的也不剥，否则 12.5 这种小数会被切掉前半。
+                .map { it.trim().replace(Regex("^\\s*(\\d{1,2}[.、)）](?!\\d)|[-•*·])\\s*"), "").trim() }
                 // 豆包常先来一句“以下是根据…：”，那不是评论：以冒号结尾的、以及“以下/下面/好的/这是”开头的行丢掉。
                 .filter { it.isNotEmpty() && !it.endsWith("：") && !it.endsWith(":") }
                 .filterNot { it.startsWith("以下") || it.startsWith("下面") || it.startsWith("好的") || it.startsWith("这是") }

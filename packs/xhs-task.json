@@ -284,6 +284,12 @@
       "onStuck": "ignore"
     },
     {
+      "do": "wait",
+      "with": {
+        "ms": 2500
+      }
+    },
+    {
       "do": "read",
       "target": {
         "intent": "账号面板：只取名字",
@@ -291,10 +297,10 @@
           {
             "allText": {
               "region": [
-                0,
+                0.2,
+                0.7,
                 0.6,
-                1,
-                0.95
+                0.92
               ],
               "skip": "小红书号|如需更换"
             }
@@ -302,8 +308,28 @@
         ]
       },
       "save": "accRaw",
-      "timeoutMs": 6000,
-      "ifMissing": "账号面板里没读到账号名"
+      "timeoutMs": 8000,
+      "ifMissing": "账号面板里没读到账号名",
+      "expect": {
+        "anyText": [
+          "如需更换其他账号"
+        ]
+      },
+      "maxRetry": 3
+    },
+    {
+      "do": "assert",
+      "with": {
+        "expr": "size(accRaw) > 12",
+        "message": "账号面板读取过短：只有 {size(accRaw)} 个字符（完整应为 20 左右）"
+      }
+    },
+    {
+      "do": "assert",
+      "with": {
+        "expr": "size(lines(accRaw)) > 0",
+        "message": "账号面板按行切分后为空"
+      }
     },
     {
       "let": {

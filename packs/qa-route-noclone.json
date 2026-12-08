@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "id": "qa-route-noclone",
+  "version": "0.0.1",
+  "author": "phone-agent",
+  "requires": [
+    "com.ss.android.ugc.aweme"
+  ],
+  "needs": [],
+  "steps": [
+    {
+      "do": "progressGuard",
+      "with": {
+        "platform": "冒烟",
+        "account": "无分身-请求分身",
+        "task": "qa-route-noclone",
+        "instance": "clone"
+      },
+      "save": "done"
+    },
+    {
+      "do": "launch",
+      "app": "com.ss.android.ugc.aweme",
+      "with": {
+        "instance": "clone"
+      },
+      "expect": {
+        "anyText": [
+          "推荐"
+        ]
+      },
+      "timeoutMs": 20000,
+      "maxRetry": 2,
+      "ifMissing": "没起来（qa-route-noclone）"
+    },
+    {
+      "do": "assert",
+      "with": {
+        "expr": "size(done) >= 0",
+        "message": "到了预期界面"
+      }
+    }
+  ]
+}

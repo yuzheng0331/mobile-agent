@@ -43,13 +43,18 @@ import dev.phoneagent.core.run.Cadence
 import dev.phoneagent.core.run.CadenceParams
 import dev.phoneagent.core.run.Http
 import dev.phoneagent.core.run.Outcome
+import dev.phoneagent.core.run.Proof
 import dev.phoneagent.core.run.RunHistory
 import dev.phoneagent.core.run.RunObserver
 import dev.phoneagent.core.run.Runner
 import dev.phoneagent.core.run.StepTrace
+import dev.phoneagent.core.run.roundPlan
+import dev.phoneagent.core.run.roundSummary
+import dev.phoneagent.core.run.runRound
 import dev.phoneagent.core.site.Client
 import dev.phoneagent.core.site.Credentials
 import dev.phoneagent.core.site.SiteHttp
+import dev.phoneagent.core.site.Task
 import dev.phoneagent.core.site.taskVariables
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -75,6 +80,7 @@ class MainActivity : Activity() {
     private val commentAccounts by lazy { getSharedPreferences("comment_accounts", MODE_PRIVATE) }
     private val skipXhs get() = commentAccounts.getBoolean("skipXhs", false)
     private val useContainerXhs get() = commentAccounts.getBoolean("useContainerXhs", false)
+    private val useOwnClone get() = runOnClone.isChecked
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -97,7 +103,7 @@ class MainActivity : Activity() {
         }
         val xhsTaskButton = Button(this).apply {
             text = "跑一条小红书互动任务"
-            setOnClickListener { runSiteTask("xhs-task") }
+            setOnClickListener { runXhsRound() }
         }
         fun refreshPacks() {
             val xhsVisibility = if (skipXhs) View.GONE else View.VISIBLE
@@ -421,6 +427,51 @@ class MainActivity : Activity() {
 
     private fun runWechatTask() = runSiteTask("wechat-task")
 
+    private data class FetchedSiteTask(
+        val error: String?,
+        val task: Task?,
+        val pack: Pack?,
+        val resolvedAppUrl: String?,
+        val skippedWechat: Int,
+        val skippedXhs: Int,
+    )
+
+    private fun fetchSiteTask(site: SiteHttp, config: SiteConfig, packId: String): FetchedSiteTask {
+        val client = Client(config.base, config.domain, UrlConnectionTransport(), config.anonKey)
+        // A token from yesterday would 401; refresh first when it has expired, and once more if the call fails.
+        if (site.current().expiresAtMs <= System.currentTimeMillis()) site.refreshNow()
+        var fetched = client.tasks(site.current())
+        if (fetched.isFailure && site.refreshNow()) fetched = client.tasks(site.current())
+        // 微信任务允许缺链接进入入口校验，明确提示 task.url 缺失。
+        val wantPlatform = when {
+            packId == "wechat-task" -> "微信"
+            packId.startsWith("xhs") -> "小红书"
+            else -> "抖音"
+        }
+        val skippedWechat = if (packId == "wechat-task") 0 else fetched.getOrNull().orEmpty().count {
+            it.status == "active" && it.platform == "微信"
+        }
+        val skippedXhs = if (!skipXhs) 0 else fetched.getOrNull().orEmpty().count {
+            it.status == "active" && it.platform == "小红书"
+        }
+        val task = fetched.getOrNull()?.firstOrNull {
+            it.status == "active" && it.platform == wantPlatform && (packId == "wechat-task" || !it.linkUrl.isNullOrBlank()) &&
+                (!skipXhs || it.platform != "小红书") &&
+                (packId == "wechat-task" || it.platform != "微信")
+        }
+        val pack = task?.let {
+            runCatching { Packs.parse(assets.open("$packId.json").bufferedReader().readText()) }.getOrNull()
+        }
+        val resolvedAppUrl = if (task?.platform == "小红书" && task.linkUrl?.contains("xhslink") == true) {
+            runCatching {
+                val url = task.linkUrl?.let { Regex("""https?://xhslink\.(?:cn|com)/o/[A-Za-z0-9]+""").find(it)?.value }
+                XhsShortLink.noteId(url?.let { UrlConnectionTransport().resolve(it) })?.let { "xhsdiscover://item/$it" }
+            }.getOrNull()
+        } else null
+        val error = if (fetched.isFailure) fetched.exceptionOrNull()?.message ?: "未知" else null
+        return FetchedSiteTask(error, task, pack, resolvedAppUrl, skippedWechat, skippedXhs)
+    }
+
     private fun runSiteTask(packId: String = "douyin-task") {
         val site = siteHttp ?: return run { status.text = "未登录，没法跑网站任务" }
         val config = SiteConfigStore(this).load() ?: return run { status.text = "未配置站点" }
@@ -428,46 +479,249 @@ class MainActivity : Activity() {
         val commentAccount = commentAccounts.getString("commentAccount.$commentPlatform", "")
         status.text = "取任务中…"
         worker.execute {
-            val client = Client(config.base, config.domain, UrlConnectionTransport(), config.anonKey)
-            // A token from yesterday would 401; refresh first when it has expired, and once more if the call fails.
-            if (site.current().expiresAtMs <= System.currentTimeMillis()) site.refreshNow()
-            var fetched = client.tasks(site.current())
-            if (fetched.isFailure && site.refreshNow()) fetched = client.tasks(site.current())
-            // 微信任务允许缺链接进入入口校验，明确提示 task.url 缺失。
-            val wantPlatform = when {
-                packId == "wechat-task" -> "微信"
-                packId.startsWith("xhs") -> "小红书"
-                else -> "抖音"
-            }
-            val skippedWechat = if (packId == "wechat-task") 0 else fetched.getOrNull().orEmpty().count {
-                it.status == "active" && it.platform == "微信"
-            }
-            val skippedXhs = if (!skipXhs) 0 else fetched.getOrNull().orEmpty().count {
-                it.status == "active" && it.platform == "小红书"
-            }
-            val task = fetched.getOrNull()?.firstOrNull {
-                it.status == "active" && it.platform == wantPlatform && (packId == "wechat-task" || !it.linkUrl.isNullOrBlank()) &&
-                    (!skipXhs || it.platform != "小红书") &&
-                    (packId == "wechat-task" || it.platform != "微信")
-            }
-            val pack = task?.let {
-                runCatching { Packs.parse(assets.open("$packId.json").bufferedReader().readText()) }.getOrNull()
-            }
-            val resolvedAppUrl = if (task?.platform == "小红书" && task.linkUrl?.contains("xhslink") == true) {
-                runCatching {
-                    val url = task.linkUrl?.let { Regex("""https?://xhslink\.(?:cn|com)/o/[A-Za-z0-9]+""").find(it)?.value }
-                    XhsShortLink.noteId(url?.let { UrlConnectionTransport().resolve(it) })?.let { "xhsdiscover://item/$it" }
-                }.getOrNull()
-            } else null
+            val fetched = fetchSiteTask(site, config, packId)
             runOnUiThread {
                 when {
-                    fetched.isFailure -> status.text = "取任务失败：" + (fetched.exceptionOrNull()?.message ?: "未知")
-                    task == null -> status.text = "没有可跑的网站任务"
-                    pack == null -> status.text = "$packId 包加载失败"
-                    else -> run(pack, taskVariables(task, parseQuota(task.name), resolvedAppUrl = resolvedAppUrl, commentAccount = commentAccount), platform = task.platform)
+                    fetched.error != null -> status.text = "取任务失败：${fetched.error}"
+                    fetched.task == null -> status.text = "没有可跑的网站任务"
+                    fetched.pack == null -> status.text = "$packId 包加载失败"
+                    else -> run(
+                        fetched.pack,
+                        taskVariables(fetched.task, parseQuota(fetched.task.name), resolvedAppUrl = fetched.resolvedAppUrl, commentAccount = commentAccount),
+                        platform = fetched.task.platform,
+                    )
                 }
-                if (skippedWechat > 0) status.append("\n微信任务暂时短路，跳过 $skippedWechat 条")
-                if (skippedXhs > 0) status.append("\n小红书任务已跳过 $skippedXhs 条（使用自己的应用分身）")
+                if (fetched.skippedWechat > 0) status.append("\n微信任务暂时短路，跳过 ${fetched.skippedWechat} 条")
+                if (fetched.skippedXhs > 0) status.append("\n小红书任务已跳过 ${fetched.skippedXhs} 条（使用自己的应用分身）")
+            }
+        }
+    }
+
+    /**
+     * T-063 小红书一轮编排：按 `useOwnClone` 决定跑 `["main"]` 还是 `["main", "clone"]`（本体在前），
+     * 两个实例之间回桌面并 `force-stop` 目标 App，单实例失败不中断整轮，结束汇总按进度表计数。
+     */
+    private fun runXhsRound() {
+        if (skipXhs) {
+            status.text = "小红书任务已跳过 1 条（使用自己的应用分身）"
+            return
+        }
+        val site = siteHttp ?: return run { status.text = "未登录，没法跑网站任务" }
+        val config = SiteConfigStore(this).load() ?: return run { status.text = "未配置站点" }
+        val device = AgentService.instance ?: return run { status.text = "请先开启无障碍服务" }
+        val includeClone = useOwnClone
+        val background = inBackground.isChecked
+        val isDryRun = dryRun?.isChecked == true
+        val commentAccount = commentAccounts.getString("commentAccount.xhs", "")
+        val metrics = windowManager.maximumWindowMetrics
+        val statusBar = metrics.windowInsets.getInsets(WindowInsets.Type.statusBars()).top
+        val dpi = resources.displayMetrics.densityDpi
+        val app = applicationContext
+        status.text = "取任务中…"
+        worker.execute {
+            val fetched = fetchSiteTask(site, config, "xhs-task")
+            if (fetched.error != null || fetched.task == null || fetched.pack == null) {
+                runOnUiThread {
+                    status.text = when {
+                        fetched.error != null -> "取任务失败：${fetched.error}"
+                        fetched.task == null -> "没有可跑的网站任务"
+                        else -> "xhs-task 包加载失败"
+                    }
+                    if (fetched.skippedWechat > 0) status.append("\n微信任务暂时短路，跳过 ${fetched.skippedWechat} 条")
+                    if (fetched.skippedXhs > 0) status.append("\n小红书任务已跳过 ${fetched.skippedXhs} 条（使用自己的应用分身）")
+                }
+                return@execute
+            }
+            val task = fetched.task
+            val pack = fetched.pack
+            val plan = roundPlan(includeClone)
+            val baseVars = taskVariables(task, parseQuota(task.name), resolvedAppUrl = fetched.resolvedAppUrl, commentAccount = commentAccount)
+            val progress = Progress(PrefsProgressStore(app))
+            val proof = buildProof(isDryRun, device, progress, task.platform, app)
+            val cadence = Cadence(CadenceParams(InstallId.of(app)), seed = System.nanoTime(), sleep = Thread::sleep)
+            val ocr = "ocr" in pack.needs
+            device.useOcr(ocr)
+            val startedAt = android.os.SystemClock.uptimeMillis()
+            val lines = java.util.Collections.synchronizedList(mutableListOf<String>())
+            Log.i(TAG, "ROUND start ${pack.id} task=${task.id} plan=$plan")
+            traceFile(pack.id, truncate = true)
+            runOnUiThread { status.text = "运行中：${pack.id}" }
+            val roundResult = runRound(
+                instances = plan,
+                resetBetween = { resetBetweenInstances(device, pack.requires) },
+            ) { inst ->
+                val instLabel = if (inst == "clone") "分身" else "本体"
+                Log.i(TAG, "ROUND instance ${pack.id} inst=$inst")
+                traceFile("INSTANCE $inst")
+                if (plan.size > 1) {
+                    lines += "—— $instLabel ——"
+                    val snapshot = synchronized(lines) { lines.joinToString("\n") }
+                    runOnUiThread { status.text = "运行中：${pack.id}（$instLabel）\n$snapshot" }
+                }
+                executePackOnce(
+                    pack = pack,
+                    variables = baseVars,
+                    instance = inst,
+                    device = device,
+                    progress = progress,
+                    proof = proof,
+                    cadence = cadence,
+                    background = background,
+                    ocr = ocr,
+                    width = metrics.bounds.width(),
+                    height = metrics.bounds.height() - statusBar,
+                    statusBar = statusBar,
+                    dpi = dpi,
+                    app = app,
+                    lines = lines,
+                    runningTitle = if (plan.size > 1) "运行中：${pack.id}（$instLabel）" else "运行中：${pack.id}",
+                )
+            }
+            val summary = roundSummary(progress, task.id, task.platform)
+            val failureLines = roundResult.failures.map { failure ->
+                val label = if (failure.instance == "clone") "分身" else "本体"
+                "$label 失败：${failure.error}"
+            }
+            val tookMs = android.os.SystemClock.uptimeMillis() - startedAt
+            Log.i(TAG, "ROUND end ${pack.id} $summary failures=${roundResult.failures.size} total=${tookMs}ms")
+            traceFile("END $summary")
+            device.hideHint()
+            if (failureLines.isNotEmpty()) {
+                device.showHint("Phone Agent $summary（${failureLines.joinToString("；")}）")
+                Handler(Looper.getMainLooper()).postDelayed({ device.hideHint() }, STOP_HINT_MS)
+            }
+            val header = (listOf(summary) + failureLines).joinToString("\n")
+            val body = synchronized(lines) { lines.joinToString("\n") }
+            runOnUiThread { status.text = if (body.isEmpty()) header else "$header\n$body" }
+        }
+    }
+
+    /** 两个实例之间的状态复位：回桌面（ACTION_MAIN + CATEGORY_HOME），并 force-stop 目标 App。 */
+    private fun resetBetweenInstances(device: AgentService, packages: List<String>) {
+        Log.i(TAG, "ROUND reset home & force-stop packages=$packages")
+        val home = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_HOME)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { device.startActivity(home) }
+            .onFailure { Log.w(TAG, "ROUND reset home failed: ${it.message}") }
+        device.awaitSettle(RESET_SETTLE_MS)
+        for (pkg in packages) {
+            val stopped = forceStopPackage(pkg)
+            Log.i(TAG, "ROUND reset force-stop pkg=$pkg ok=$stopped")
+        }
+        device.awaitSettle(RESET_SETTLE_MS)
+    }
+
+    private fun forceStopPackage(targetPackage: String): Boolean {
+        if (targetPackage.isBlank() || targetPackage == packageName) return false
+        if (runCatching { Shell.server?.forceStop(targetPackage) == true }.getOrDefault(false)) return true
+        return runCatching {
+            val process = ProcessBuilder("am", "force-stop", targetPackage).redirectErrorStream(true).start()
+            val output = process.inputStream.bufferedReader().readText()
+            val ok = process.waitFor() == 0 && "Error" !in output && "SecurityException" !in output
+            if (!ok) Log.w(TAG, "force-stop $targetPackage via am failed (${process.exitValue()}): ${output.trim()}")
+            ok
+        }.onFailure {
+            Log.w(TAG, "force-stop $targetPackage failed: ${it.message}")
+        }.getOrDefault(false)
+    }
+
+    private fun buildProof(
+        isDryRun: Boolean,
+        device: AgentService,
+        progress: Progress,
+        platform: String,
+        app: android.content.Context,
+    ): Proof? = if (isDryRun) {
+        DryProof
+    } else {
+        siteHttp?.let { site ->
+            SiteConfigStore(app).load()?.let { config ->
+                SiteProof(
+                    device,
+                    Client(config.base, config.domain, UrlConnectionTransport(), config.anonKey),
+                    site,
+                    progress,
+                    platform,
+                    site.current().userId,
+                )
+            }
+        }
+    }
+
+    private fun executePackOnce(
+        pack: Pack,
+        variables: Map<String, JsonElement>,
+        instance: String,
+        device: AgentService,
+        progress: Progress,
+        proof: Proof?,
+        cadence: Cadence,
+        background: Boolean,
+        ocr: Boolean,
+        width: Int,
+        height: Int,
+        statusBar: Int,
+        dpi: Int,
+        app: android.content.Context,
+        lines: MutableList<String>,
+        runningTitle: String,
+    ): String? {
+        // No role and no shell server: start one over wireless debugging (it also gives the role back).
+        if (background && !Background.hasRole(app) && Shell.server == null) AdbLauncher.start(app)
+        // Neither role nor shell server: run on the main display rather than not at all.
+        val display = if (!background) 0 else Background.display(app, width, height, dpi) ?: 0
+        if (background && display == 0) lines += "后台运行不可用（${AdbLauncher.problem ?: "没有授权，也没有 shell 服务"}），改在前台跑"
+        // In the background the user may be typing: never take their keyboard away.
+        val fast = ocr && display == 0 && device.useFastCores(true)
+        if (ocr && !fast) lines += if (display != 0) "后台运行：OCR 只能用部分 CPU 核" else "未启用加速：OCR 只能用部分 CPU 核，会慢约 30%"
+        device.display = display
+        device.displayTop = statusBar
+        val result = try {
+            val runVariables = variables + ("task" to JsonObject(
+                ((variables["task"] as? JsonObject)?.toMap() ?: emptyMap()) +
+                    ("inst" to JsonPrimitive(instance)) + // task.inst controls launch; task.instance remains the progress label.
+                    ("instance" to JsonPrimitive(when {
+                        pack.id.endsWith("-container") -> "容器"
+                        instance == "clone" || pack.id.endsWith("-clone") -> "分身"
+                        else -> "本体"
+                    })),
+            ))
+            Runner(device, http = siteHttp, proof = proof, progress = progress, instances = LauncherAppsCatalog(app), initial = runVariables, cadence = cadence, observer = object : RunObserver {
+                override fun onStep(trace: StepTrace) {
+                    device.hideHint()
+                    val line = timing(trace)
+                    Log.i(TAG, "RUN step ${trace.index} ${trace.outcome} ${trace.findMs + trace.actMs + trace.settleMs + trace.checkMs}ms | $line")
+                    traceFile(line)
+                    lines += line
+                    val snapshot = synchronized(lines) { lines.joinToString("\n") }
+                    runOnUiThread { status.text = "$runningTitle\n$snapshot" }
+                }
+
+                // The service's overlay strip: vivo drops toasts while this activity is in the background.
+                // A dialog on the virtual display can't be seen, let alone closed, by the user.
+                override fun onStuck(reason: String) {
+                    device.showHint(
+                        if (display != 0) "Phone Agent 后台任务卡住：$reason"
+                        else "Phone Agent：$reason\n如果有弹窗，请手动关掉，关掉后会自动重试（最多等 20 秒）",
+                    )
+                }
+            }).run(pack)
+        } finally {
+            device.display = 0
+            if (Background.owns(display)) Background.release()
+            // Back to the user's keyboard whatever happened (a crash is covered on the next service start).
+            if (fast) device.useFastCores(false)
+        }
+        val last = result.steps.lastOrNull()
+        val inUse = device.foreground(0).takeIf { display != 0 && it in pack.requires }
+            ?.let { runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(it, 0)) }.getOrDefault(it) }
+        return result.reason?.let {
+            when {
+                inUse != null && last?.outcome == Outcome.WRONG_APP -> "$it（$inUse 在主屏打开了，后台任务没法再操作它）"
+                inUse != null && last?.outcome == Outcome.ACTION_FAILED && last.action == "launch" -> "$it（$inUse 正在主屏使用，后台任务不会把它拉走；离开它后再试）"
+                else -> it
             }
         }
     }
@@ -649,6 +903,7 @@ class MainActivity : Activity() {
         val worker = Executors.newSingleThreadExecutor()
         const val TAG = "PhoneAgent"
         const val STOP_HINT_MS = 6_000L
+        const val RESET_SETTLE_MS = 1_500L
     }
 
     private fun timing(it: StepTrace) =

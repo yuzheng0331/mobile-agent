@@ -15,4 +15,7 @@ interface IShell {
 
     // Gives Phone Agent the app streaming role (role mode, see Background); an update takes it away.
     boolean grantRole();
+
+    // Force-stops a target app package between round instances (never Phone Agent itself).
+    boolean forceStop(String packageName);
 }

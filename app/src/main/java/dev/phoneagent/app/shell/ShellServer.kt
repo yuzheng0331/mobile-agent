@@ -128,6 +128,9 @@ object ShellServer {
             }
         }
 
+        override fun forceStop(packageName: String): Boolean =
+            PACKAGE_NAME.matches(packageName) && packageName != PACKAGE && run("am", "force-stop", packageName)
+
         // Only on displays this server made: never the user's main display.
         @Synchronized
         private fun ours(displayId: Int) = displayId in displays
@@ -145,6 +148,7 @@ object ShellServer {
     private const val SHELL_PACKAGE = "com.android.shell"
     private const val ATTACH_WAIT_S = 5L
     private const val PACKAGE = "dev.phoneagent.app"
+    private val PACKAGE_NAME = Regex("[\\w.]+")
     private val COMPONENT = Regex("[\\w.]+/[\\w.$]+")
 
     // What docs/virtual-display-experiments.md settled on: scrcpy's --new-display set, plus STEAL_TOP_FOCUS_DISABLED

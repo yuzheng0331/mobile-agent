@@ -38,6 +38,9 @@ class Progress(private val store: ProgressStore) {
         val all = store.load() + (key.serialize() to state)
         store.save(all)
     }
+
+    /** 返回当前进度表条目的只读快照（用于按实例汇总计数）。 */
+    fun snapshot(): Map<String, String> = store.load()
 }
 
 /**

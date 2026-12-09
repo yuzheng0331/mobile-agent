@@ -115,7 +115,8 @@ object Builtins {
             "submitProof" to Action(needsTarget = false) { _, _, _ -> true },
         ),
         // http: site calls (`do: "http"`), run by the Runner through its Http; see the security review in next-phase-design-review 2.3.
-        capabilities = setOf("ocr", "http"),
+        // qr: app writes task.url as a QR PNG to the gallery before running the pack (container / scan routes).
+        capabilities = setOf("ocr", "http", "qr"),
     )
 
     private val RESOLVER_TITLES = listOf("选择要使用的应用", "打开方式", "Open with")

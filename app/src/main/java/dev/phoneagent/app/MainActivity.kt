@@ -48,6 +48,9 @@ import dev.phoneagent.core.run.RunHistory
 import dev.phoneagent.core.run.RunObserver
 import dev.phoneagent.core.run.Runner
 import dev.phoneagent.core.run.StepTrace
+import dev.phoneagent.core.run.containerInstances
+import dev.phoneagent.core.run.containerRoundSummary
+import dev.phoneagent.core.run.parseContainerClones
 import dev.phoneagent.core.run.roundPlan
 import dev.phoneagent.core.run.roundSummary
 import dev.phoneagent.core.run.runRound
@@ -80,6 +83,7 @@ class MainActivity : Activity() {
     private val commentAccounts by lazy { getSharedPreferences("comment_accounts", MODE_PRIVATE) }
     private val skipXhs get() = commentAccounts.getBoolean("skipXhs", false)
     private val useContainerXhs get() = commentAccounts.getBoolean("useContainerXhs", false)
+    private val containerClonesRaw get() = commentAccounts.getString("containerClones", DEFAULT_CONTAINER_CLONES).orEmpty()
     private val useOwnClone get() = runOnClone.isChecked
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -177,6 +181,27 @@ class MainActivity : Activity() {
             })
             addView(xhsCommentButton)
             addView(xhsTaskButton)
+            addView(TextView(context).apply {
+                text = "悟空分身（逗号分隔）"
+                textSize = 14f
+            })
+            addView(EditText(context).apply {
+                hint = DEFAULT_CONTAINER_CLONES
+                contentDescription = "悟空分身（逗号分隔）"
+                setSingleLine(true)
+                setText(containerClonesRaw)
+                addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                    override fun afterTextChanged(s: Editable?) {
+                        commentAccounts.edit().putString("containerClones", s?.toString() ?: "").apply()
+                    }
+                })
+            })
+            addView(Button(context).apply {
+                text = "跑一条容器互动任务"
+                setOnClickListener { runContainerRound() }
+            })
             addView(TextView(context).apply {
                 text = "微信切号（填微信号，如 xyf563005）"
                 textSize = 14f
@@ -596,6 +621,111 @@ class MainActivity : Activity() {
         }
     }
 
+    /**
+     * T-064 悟空分身多开一轮编排：复用 `fetchSiteTask` 取小红书任务与 `taskVariables` 注入路径，
+     * 按输入框解析出的分身名逐个跑 `xhs-container-task`（注入 `task.inst = container:info.red.virtual#<clone>`
+     * 与 `task.containerClone = <clone>`），单个分身失败不中断，结束按逐条结果汇总。
+     */
+    private fun runContainerRound() {
+        val clones = parseContainerClones(containerClonesRaw)
+        if (clones.isEmpty()) {
+            status.text = "没填悟空分身名（请用逗号分隔，例如 $DEFAULT_CONTAINER_CLONES）"
+            return
+        }
+        val site = siteHttp ?: return run { status.text = "未登录，没法跑网站任务" }
+        val config = SiteConfigStore(this).load() ?: return run { status.text = "未配置站点" }
+        val device = AgentService.instance ?: return run { status.text = "请先开启无障碍服务" }
+        val background = inBackground.isChecked
+        val isDryRun = dryRun?.isChecked == true
+        val commentAccount = commentAccounts.getString("commentAccount.xhs", "")
+        val metrics = windowManager.maximumWindowMetrics
+        val statusBar = metrics.windowInsets.getInsets(WindowInsets.Type.statusBars()).top
+        val dpi = resources.displayMetrics.densityDpi
+        val app = applicationContext
+        status.text = "取任务中…"
+        worker.execute {
+            val fetched = fetchSiteTask(site, config, "xhs-container-task")
+            if (fetched.error != null || fetched.task == null || fetched.pack == null) {
+                runOnUiThread {
+                    status.text = when {
+                        fetched.error != null -> "取任务失败：${fetched.error}"
+                        fetched.task == null -> "没有可跑的网站任务"
+                        else -> "xhs-container-task 包加载失败"
+                    }
+                    if (fetched.skippedWechat > 0) status.append("\n微信任务暂时短路，跳过 ${fetched.skippedWechat} 条")
+                    if (fetched.skippedXhs > 0) status.append("\n小红书任务已跳过 ${fetched.skippedXhs} 条（使用自己的应用分身）")
+                }
+                return@execute
+            }
+            val task = fetched.task
+            val pack = fetched.pack
+            val baseVars = taskVariables(task, parseQuota(task.name), resolvedAppUrl = fetched.resolvedAppUrl, commentAccount = commentAccount)
+            val taskUrl = ((baseVars["task"] as? JsonObject)?.get("url") as? JsonPrimitive)?.content
+            if ("qr" in pack.needs && taskUrl.isNullOrBlank()) {
+                runOnUiThread { status.text = "这条任务缺少 task.url：请选用带链接的任务" }
+                return@execute
+            }
+            val containerPkg = pack.requires.firstOrNull() ?: WUKONG_PACKAGE
+            val instances = containerInstances(containerPkg, clones)
+            val progress = Progress(PrefsProgressStore(app))
+            val proof = buildProof(isDryRun, device, progress, task.platform, app)
+            val cadence = Cadence(CadenceParams(InstallId.of(app)), seed = System.nanoTime(), sleep = Thread::sleep)
+            val ocr = "ocr" in pack.needs
+            device.useOcr(ocr)
+            val startedAt = android.os.SystemClock.uptimeMillis()
+            val lines = java.util.Collections.synchronizedList(mutableListOf<String>())
+            Log.i(TAG, "CONTAINER_ROUND start ${pack.id} task=${task.id} clones=$clones instances=$instances")
+            traceFile(pack.id, truncate = true)
+            runOnUiThread { status.text = "运行中：${pack.id}" }
+            val roundResult = runRound(
+                instances = instances,
+                resetBetween = { resetBetweenInstances(device, pack.requires) },
+            ) { inst ->
+                val clone = inst.substringAfter('#', inst)
+                Log.i(TAG, "CONTAINER_ROUND clone ${pack.id} clone=$clone inst=$inst")
+                traceFile("INSTANCE $inst")
+                if (instances.size > 1) {
+                    lines += "—— $clone ——"
+                    val snapshot = synchronized(lines) { lines.joinToString("\n") }
+                    runOnUiThread { status.text = "运行中：${pack.id}（$clone）\n$snapshot" }
+                }
+                val cloneVars = baseVars + ("task" to JsonObject(
+                    ((baseVars["task"] as? JsonObject)?.toMap() ?: emptyMap()) +
+                        ("containerClone" to JsonPrimitive(clone)),
+                ))
+                executePackOnce(
+                    pack = pack,
+                    variables = cloneVars,
+                    instance = inst,
+                    device = device,
+                    progress = progress,
+                    proof = proof,
+                    cadence = cadence,
+                    background = background,
+                    ocr = ocr,
+                    width = metrics.bounds.width(),
+                    height = metrics.bounds.height() - statusBar,
+                    statusBar = statusBar,
+                    dpi = dpi,
+                    app = app,
+                    lines = lines,
+                    runningTitle = if (instances.size > 1) "运行中：${pack.id}（$clone）" else "运行中：${pack.id}",
+                )
+            }
+            val summary = containerRoundSummary(roundResult)
+            val tookMs = android.os.SystemClock.uptimeMillis() - startedAt
+            Log.i(TAG, "CONTAINER_ROUND end ${pack.id} $summary failures=${roundResult.failures.size} total=${tookMs}ms")
+            traceFile("END $summary")
+            device.hideHint()
+            if (!roundResult.allOk) {
+                device.showHint("Phone Agent $summary")
+                Handler(Looper.getMainLooper()).postDelayed({ device.hideHint() }, STOP_HINT_MS)
+            }
+            val body = synchronized(lines) { lines.joinToString("\n") }
+            runOnUiThread { status.text = if (body.isEmpty()) summary else "$summary\n$body" }
+        }
+    }
+
     /** 两个实例之间的状态复位：回桌面（ACTION_MAIN + CATEGORY_HOME），并 force-stop 目标 App。 */
     private fun resetBetweenInstances(device: AgentService, packages: List<String>) {
         Log.i(TAG, "ROUND reset home & force-stop packages=$packages")
@@ -668,6 +798,13 @@ class MainActivity : Activity() {
         lines: MutableList<String>,
         runningTitle: String,
     ): String? {
+        val qrUrl = if (pack.id == "wechat-task" || "qr" in pack.needs) {
+            val url = ((variables["task"] as? JsonObject)?.get("url") as? JsonPrimitive)?.content
+            if (url.isNullOrBlank()) return "这条任务缺少 task.url：请选用带链接的任务"
+            url
+        } else null
+        val pictures = if (qrUrl != null) PictureLibrary(app) else null
+        var qrHandle: String? = null
         // No role and no shell server: start one over wireless debugging (it also gives the role back).
         if (background && !Background.hasRole(app) && Shell.server == null) AdbLauncher.start(app)
         // Neither role nor shell server: run on the main display rather than not at all.
@@ -679,11 +816,17 @@ class MainActivity : Activity() {
         device.display = display
         device.displayTop = statusBar
         val result = try {
+            if (qrUrl != null && pictures != null) {
+                qrHandle = pictures.saveImage(
+                    QrPng.render(QrCode.encode(qrUrl)),
+                    "${pack.id}-${System.currentTimeMillis()}.png",
+                ).getOrThrow()
+            }
             val runVariables = variables + ("task" to JsonObject(
                 ((variables["task"] as? JsonObject)?.toMap() ?: emptyMap()) +
                     ("inst" to JsonPrimitive(instance)) + // task.inst controls launch; task.instance remains the progress label.
                     ("instance" to JsonPrimitive(when {
-                        pack.id.endsWith("-container") -> "容器"
+                        instance.startsWith("container:") || pack.id.endsWith("-container") || pack.id.contains("-container-") -> "容器"
                         instance == "clone" || pack.id.endsWith("-clone") -> "分身"
                         else -> "本体"
                     })),
@@ -713,6 +856,12 @@ class MainActivity : Activity() {
             if (Background.owns(display)) Background.release()
             // Back to the user's keyboard whatever happened (a crash is covered on the next service start).
             if (fast) device.useFastCores(false)
+            qrHandle?.let { handle ->
+                if (pictures != null && !pictures.deleteImage(handle)) {
+                    Log.w(TAG, "临时二维码删除失败")
+                    lines += "临时二维码删除失败，请在相册中手动删除"
+                }
+            }
         }
         val last = result.steps.lastOrNull()
         val inUse = device.foreground(0).takeIf { display != 0 && it in pack.requires }
@@ -906,6 +1055,8 @@ class MainActivity : Activity() {
         const val TAG = "PhoneAgent"
         const val STOP_HINT_MS = 6_000L
         const val RESET_SETTLE_MS = 1_500L
+        const val DEFAULT_CONTAINER_CLONES = "0-小红书,1-小红书"
+        const val WUKONG_PACKAGE = "info.red.virtual"
     }
 
     private fun timing(it: StepTrace) =

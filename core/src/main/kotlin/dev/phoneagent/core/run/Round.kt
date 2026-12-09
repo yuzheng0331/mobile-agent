@@ -8,6 +8,56 @@ fun roundPlan(includeClone: Boolean): List<String> =
     if (includeClone) listOf("main", "clone") else listOf("main")
 
 /**
+ * 解析容器分身名列表：支持英文逗号 `,`、中文逗号 `，`、顿号 `、` 及任意空白分隔，
+ * 去除空白项与重复项，保留首次出现顺序。
+ */
+fun parseContainerClones(text: String): List<String> {
+    if (text.isBlank()) return emptyList()
+    val seen = LinkedHashSet<String>()
+    val current = StringBuilder()
+    for (ch in text) {
+        if (ch == ',' || ch == '，' || ch == '、' || ch.isWhitespace()) {
+            if (current.isNotEmpty()) {
+                seen += current.toString()
+                current.setLength(0)
+            }
+        } else {
+            current.append(ch)
+        }
+    }
+    if (current.isNotEmpty()) seen += current.toString()
+    return seen.toList()
+}
+
+/**
+ * 为容器内的每个分身生成独立实例标识 `container:<pkg>#<clone>`，
+ * 用于 `task.inst` 和进度键的 `instance` 段隔离；去空、去重、保序。
+ */
+fun containerInstances(pkg: String, clones: List<String>): List<String> {
+    val cleanPkg = pkg.trim()
+    if (cleanPkg.isEmpty()) return emptyList()
+    return clones.asSequence()
+        .map(String::trim)
+        .filter(String::isNotEmpty)
+        .distinct()
+        .map { clone -> "container:$cleanPkg#$clone" }
+        .toList()
+}
+
+/**
+ * 格式化容器多开一轮的逐条结果：
+ * `容器：0-小红书 ✅、1-小红书 ❌（原因）`
+ */
+fun containerRoundSummary(result: RoundResult): String {
+    if (result.outcomes.isEmpty()) return "容器：无分身可执行"
+    val items = result.outcomes.joinToString("、") { outcome ->
+        val label = outcome.instance.substringAfter('#', outcome.instance)
+        if (outcome.ok) "$label ✅" else "$label ❌（${outcome.error}）"
+    }
+    return "容器：$items"
+}
+
+/**
  * 从进度表按实例计数本次任务的完成账号数（只认 `"uploaded"`），返回状态栏汇总行：
  * `本轮：本体 x 个号完成，分身 y 个号完成`。
  */

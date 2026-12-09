@@ -261,6 +261,8 @@
 
 - **容器路线定版：影分身 + 二维码（2026-12-09）**。`xhs-container` v0.2.0 改为 `com.oin.multix`，入口「我 → 扫一扫 → 相册 → 第一格」；App 对声明 `needs:["qr"]` 的包会在跑前把 `task.url` 写成二维码进相册（原先硬编码只给 `wechat-task`）。真机已验：本体二维码扫进 `DetailFeedActivity`（与深链同一页，93 节点可读），所以**容器路线不需要重写找法**。**待验**：容器内需先登录（现在停在登录页）。**工作资料（Shelter，user 10）判定**：能建、能克隆，但 shell/adb 完全无权限访问（`SecurityException`），我们的无障碍服务也在 user 0，无法驱动它；且微信/QQ 在主资料，跨资料 OAuth 被拦 → 只能手机号登录。故不用于自动化。
 
+- **容器路线改回悟空（2026-12-10 05:0x，用户实测）**：影分身 `com.oin.multix` **不可用**——手机号登录弹「网络环境异常」，QQ/微信授权点「同意」无反应（我用宿主 QQ 授权页复现）。悟空分身 `info.red.virtual` 手机号**登录成功**、节点可读（38–162），`xhs-container` v0.3.0 改为「悟空 + 二维码进笔记」，落 `DetailFeedActivity` 与本体一致。**工作资料（Shelter user 10）**：能建能克隆，但 shell 无权限访问（SecurityException）、无障碍在 user 0 看不到，只能手动用。
+
 ## 下一步
 
 0. 评论链路：把 `xhs-comment` 也改成「先读当前昵称 → 记账 → 再切号」，与 `xhs-task` 一致。

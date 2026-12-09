@@ -3,24 +3,116 @@
   "id": "xhs-container",
   "version": "0.2.0",
   "author": "phone-agent",
-  "requires": ["info.red.virtual"],
-  "needs": [],
+  "aliases": ["容器路线：影分身里的小红书"],
+  "requires": ["com.oin.multix"],
+  "needs": ["qr"],
   "steps": [
-    { "do": "assert", "with": { "expr": "true", "message": "自用路线：容器（悟空分身 info.red.virtual）里的小红书分身" } },
-
-    { "do": "launch", "app": "info.red.virtual", "expect": { "anyText": ["新增分身", "分身"] }, "timeoutMs": 20000, "maxRetry": 2,
-      "ifMissing": "没进悟空分身首页（WKHomeActivity，分身列表）" },
-
-    { "do": "tap",
-      "target": { "intent": "分身列表里的「0-小红书」", "find": [{ "text": "0-小红书" }] },
-      "expect": { "anyText": ["打开分身"] }, "timeoutMs": 12000, "maxRetry": 2,
-      "ifMissing": "点「0-小红书」后没进分身详情页" },
-
-    { "do": "tap",
-      "target": { "intent": "分身详情页底部的「打开分身」", "find": [{ "text": "打开分身" }] },
-      "expect": { "anyText": ["首页", "关注"] }, "timeoutMs": 25000, "maxRetry": 2,
-      "ifMissing": "点了「打开分身」但没进小红书首页" },
-
-    { "do": "assert", "with": { "expr": "true", "message": "容器里的小红书已打开到首页" } }
+    {
+      "do": "assert",
+      "with": {
+        "expr": "true",
+        "message": "自用路线：影分身（com.oin.multix）里的小红书；进笔记靠「扫一扫 → 相册」，因为容器收不到系统深链"
+      }
+    },
+    {
+      "do": "launch",
+      "app": "com.oin.multix",
+      "expect": { "anyText": ["导入应用", "小红书"] },
+      "timeoutMs": 20000,
+      "maxRetry": 2,
+      "ifMissing": "没进影分身列表"
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "PRO 弹窗上的「继续使用」（免费版入口；没有就直接找小红书）",
+        "find": [{ "text": "继续使用" }]
+      },
+      "timeoutMs": 4000,
+      "maxRetry": 0,
+      "ifMissing": "ignore"
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "列表里的小红书分身",
+        "find": [{ "text": "小红书", "exact": true }]
+      },
+      "expect": { "anyText": ["首页", "关注"] },
+      "timeoutMs": 45000,
+      "maxRetry": 2,
+      "ifMissing": "小红书分身没起来"
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "免费版开屏广告右下角关闭（广告是自绘，树里没有文字节点，只能贴边点）",
+        "find": [{ "at": { "left": 0.921, "top": 0.952 }, "why": "字节 OpenDuck 广告兜底关闭位，实测中心 (995,2285)px / 1080x2400；下一步用「我」页文字确认是否已到小红书" }]
+      },
+      "timeoutMs": 4000,
+      "maxRetry": 0,
+      "ifMissing": "ignore"
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "第二段广告的关闭位（同上；没有广告时这一步找不到就跳过）",
+        "find": [{ "at": { "left": 0.921, "top": 0.952 }, "why": "同上" }]
+      },
+      "timeoutMs": 4000,
+      "maxRetry": 0,
+      "ifMissing": "ignore"
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "小红书底部的「我」",
+        "find": [{ "desc": "我" }]
+      },
+      "expect": { "anyText": ["粉丝"] },
+      "timeoutMs": 12000,
+      "maxRetry": 2,
+      "ifMissing": "没进「我」页（可能广告还没关掉）"
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "「我」页右上角「扫一扫」",
+        "find": [{ "desc": "扫一扫" }]
+      },
+      "expect": { "anyText": ["请将二维码对准扫码框中心", "相册"] },
+      "timeoutMs": 12000,
+      "maxRetry": 2,
+      "ifMissing": "没打开扫一扫"
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "扫一扫底部的「相册」",
+        "find": [{ "text": "相册", "exact": true }]
+      },
+      "expect": { "anyText": ["全部"] },
+      "timeoutMs": 12000,
+      "maxRetry": 2,
+      "ifMissing": "没打开相册"
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "相册第一格：App 在跑包前刚写进去的二维码（永远是最新的那张）",
+        "find": [{ "at": { "left": 0.14, "top": 0.27 }, "why": "小红书相册是自绘网格、树里没有节点；第一格中心实测 (150,645)px / 1080x2400，最新照片固定在这个位置" }]
+      },
+      "expect": { "anyText": ["说点什么", "收藏", "评论"] },
+      "timeoutMs": 20000,
+      "maxRetry": 1,
+      "ifMissing": "扫码没进到笔记页（可能二维码不是最新一张，或分身没登录）"
+    },
+    {
+      "do": "assert",
+      "with": {
+        "expr": "true",
+        "message": "容器里的笔记已打开；后续动作与本体/系统分身共用同一套找法"
+      }
+    }
   ]
 }

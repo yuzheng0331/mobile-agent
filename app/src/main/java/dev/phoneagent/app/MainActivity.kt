@@ -755,10 +755,12 @@ class MainActivity : Activity() {
         if (needsTask && "task" !in variables) {
             return run { status.text = "这条包需要一条任务（含链接）：请用下面的按钮跑，或在站点里选一条任务" }
         }
-        val qrUrl = if (pack.id == "wechat-task") {
+        // 声明了 needs:["qr"] 的包（微信视频号、容器路线）在跑之前把任务链接写成二维码进相册：
+        // 容器里的 App 收不到系统深链，扫一扫是唯一能落到标准笔记页的入口。
+        val qrUrl = if (pack.id == "wechat-task" || "qr" in pack.needs) {
             val url = ((variables["task"] as? JsonObject)?.get("url") as? JsonPrimitive)?.content
             if (url.isNullOrBlank()) {
-                status.text = "微信视频号任务缺少 task.url：请选用带链接的任务"
+                status.text = "这条任务缺少 task.url：请选用带链接的任务"
                 return
             }
             url

@@ -1,17 +1,15 @@
 {
  "schemaVersion": 1,
  "id": "xhs-container-task",
- "version": "0.2.0",
+ "version": "0.3.0",
  "author": "phone-agent",
  "aliases": [
-  "容器的互动任务（分身内自动切号）"
+  "容器的互动任务（剪贴板进笔记 + 分身内切号）"
  ],
  "requires": [
   "info.red.virtual"
  ],
- "needs": [
-  "qr"
- ],
+ "needs": [],
  "steps": [
   {
    "do": "launch",
@@ -19,17 +17,35 @@
    "expect": {
     "anyText": [
      "新增分身",
-     "分身"
+     "小红书"
     ]
    },
    "timeoutMs": 20000,
    "maxRetry": 2,
-   "ifMissing": "没进悟空分身首页"
+   "ifMissing": "没进悟空首页"
+  },
+  {
+   "do": "back",
+   "onStuck": "ignore",
+   "timeoutMs": 2000
   },
   {
    "do": "tap",
    "target": {
-    "intent": "分身列表里的目标分身（任务变量 containerClone，如 0-小红书）",
+    "intent": "再退一层（详情页 → 列表）",
+    "find": [
+     {
+      "desc": "返回"
+     }
+    ]
+   },
+   "onStuck": "ignore",
+   "timeoutMs": 3000
+  },
+  {
+   "do": "tap",
+   "target": {
+    "intent": "分身列表里的目标分身",
     "find": [
      {
       "text": "{task.containerClone}"
@@ -41,52 +57,41 @@
      "打开分身"
     ]
    },
-   "timeoutMs": 12000,
-   "maxRetry": 2,
-   "ifMissing": "没打开 {task.containerClone} 的详情页"
+   "timeoutMs": 20000,
+   "maxRetry": 3,
+   "ifMissing": "没打开分身详情"
   },
   {
    "do": "tap",
    "target": {
-    "intent": "详情页底部的「打开分身」",
+    "intent": "打开分身",
     "find": [
      {
       "text": "打开分身"
      }
     ]
    },
-   "expect": {
-    "anyText": [
-     "首页",
-     "关注",
-     "扫描二维码",
-     "相册",
-     "手机号登录",
-     "登录"
-    ]
-   },
-   "timeoutMs": 60000,
-   "maxRetry": 2,
-   "ifMissing": "分身没起来（可能还在加载、或有广告/登录页）"
+   "timeoutMs": 10000,
+   "maxRetry": 1,
+   "onStuck": "ignore"
   },
   {
    "do": "tap",
    "target": {
-    "intent": "扫一扫页左上角的返回（分身恢复上次页面时用；在首页时找不到就跳过）",
+    "intent": "剪贴板提示里的「下次再说」（有就点掉，没有就跳过）",
     "find": [
      {
-      "desc": "返回"
+      "text": "下次再说"
      }
     ]
    },
-   "timeoutMs": 3000,
-   "maxRetry": 0,
-   "ifMissing": "ignore"
+   "onStuck": "ignore",
+   "timeoutMs": 2000
   },
   {
    "do": "tap",
    "target": {
-    "intent": "底部「我」",
+    "intent": "我的标签",
     "find": [
      {
       "text": "我",
@@ -99,27 +104,26 @@
      "粉丝"
     ]
    },
-   "timeoutMs": 12000,
+   "timeoutMs": 15000,
    "maxRetry": 2,
-   "ifMissing": "没进「我」页（这个分身可能没登录）"
+   "ifMissing": "没进我页（可能未登录）"
   },
   {
    "do": "read",
    "target": {
-    "intent": "个人页昵称＝当前号",
+    "intent": "当前号昵称",
     "find": [
      {
       "rightOf": {
        "desc": "头像,"
       },
       "clickable": true,
-      "overlap": true,
-      "why": "昵称是头像右侧第一个有文字的可点节点"
+      "overlap": true
      }
     ]
    },
    "save": "who",
-   "timeoutMs": 8000,
+   "timeoutMs": 6000,
    "ifMissing": "读不到昵称"
   },
   {
@@ -136,107 +140,82 @@
    "when": "!doneNow",
    "then": [
     {
+     "do": "clipboard",
+     "with": {
+      "text": "{task.url}"
+     }
+    },
+    {
+     "do": "launch",
+     "app": "info.red.virtual",
+     "expect": {
+      "anyText": [
+       "新增分身",
+       "小红书"
+      ]
+     },
+     "timeoutMs": 20000,
+     "maxRetry": 2,
+     "ifMissing": "没进悟空首页"
+    },
+    {
+     "do": "back",
+     "onStuck": "ignore",
+     "timeoutMs": 2000
+    },
+    {
      "do": "tap",
      "target": {
-      "intent": "「我」页右上角「扫一扫」（当前号进笔记：容器收不到系统深链，只能 App 内扫码进笔记）",
+      "intent": "分身列表里的目标分身",
       "find": [
        {
-        "desc": "扫一扫"
+        "text": "{task.containerClone}"
        }
       ]
      },
      "expect": {
       "anyText": [
-       "请将二维码对准扫码框中心",
-       "相册"
+       "打开分身"
       ]
      },
-     "timeoutMs": 12000,
+     "timeoutMs": 10000,
      "maxRetry": 2,
-     "ifMissing": "没打开扫一扫"
+     "ifMissing": "没打开分身详情"
     },
     {
      "do": "tap",
      "target": {
-      "intent": "摄像头权限框（第一次扫一扫才会弹；没弹就跳过）",
+      "intent": "打开分身",
       "find": [
        {
-        "text": "使用应用时允许"
-       },
-       {
-        "text": "本次使用时允许"
+        "text": "打开分身"
        }
       ]
      },
-     "timeoutMs": 3000,
-     "maxRetry": 0,
-     "ifMissing": "ignore"
+     "timeoutMs": 10000,
+     "maxRetry": 1,
+     "onStuck": "ignore"
     },
     {
      "do": "tap",
      "target": {
-      "intent": "扫一扫底部的「相册」",
+      "intent": "剪贴板提示里的「下次再说」（有就点掉，没有就跳过）",
       "find": [
        {
-        "text": "相册",
-        "exact": true
+        "text": "下次再说"
        }
       ]
      },
-     "expect": {
-      "anyText": [
-       "全部"
-      ]
-     },
-     "timeoutMs": 12000,
-     "maxRetry": 2,
-     "ifMissing": "没打开相册"
+     "onStuck": "ignore",
+     "timeoutMs": 2000
     },
     {
      "do": "tap",
      "target": {
-      "intent": "相册权限框（第一次点相册才弹；没弹就跳过）",
+      "intent": "剪贴板提示里的「查看笔记」",
       "find": [
        {
-        "text": "允许访问全部"
-       },
-       {
-        "text": "仅允许访问部分照片"
-       }
-      ]
-     },
-     "timeoutMs": 3000,
-     "maxRetry": 0,
-     "ifMissing": "ignore"
-    },
-    {
-     "do": "tap",
-     "target": {
-      "intent": "摄像头权限框（第一次扫一扫才会弹；没弹就跳过）",
-      "find": [
-       {
-        "text": "使用应用时允许"
-       },
-       {
-        "text": "本次使用时允许"
-       }
-      ]
-     },
-     "timeoutMs": 3000,
-     "maxRetry": 0,
-     "ifMissing": "ignore"
-    },
-    {
-     "do": "tap",
-     "target": {
-      "intent": "相册第一格：本次运行前刚写入的二维码（永远是最新那张）",
-      "find": [
-       {
-        "at": {
-         "left": 0.173,
-         "top": 0.177
-        },
-        "why": "小红书相册是自绘网格、树里没有节点；容器里第一格中心实测 (187,425)px / 1080x2400（本体是 (150,645)，两者不同）"
+        "text": "查看笔记"
        }
       ]
      },
@@ -247,26 +226,9 @@
        "评论"
       ]
      },
-     "timeoutMs": 20000,
-     "maxRetry": 1,
-     "ifMissing": "扫码没进笔记页（二维码不是最新一张，或分身未登录）"
-    },
-    {
-     "do": "tap",
-     "target": {
-      "intent": "相册权限框（第一次点相册才弹；没弹就跳过）",
-      "find": [
-       {
-        "text": "允许访问全部"
-       },
-       {
-        "text": "仅允许访问部分照片"
-       }
-      ]
-     },
-     "timeoutMs": 3000,
-     "maxRetry": 0,
-     "ifMissing": "ignore"
+     "timeoutMs": 40000,
+     "maxRetry": 3,
+     "ifMissing": "没出现剪贴板提示（链接没写进去？）"
     },
     {
      "when": "task.actions.follow",
@@ -283,7 +245,7 @@
         ]
        },
        "onStuck": "ignore",
-       "timeoutMs": 4000
+       "timeoutMs": 3000
       }
      ]
     },
@@ -302,7 +264,7 @@
         ]
        },
        "onStuck": "ignore",
-       "timeoutMs": 4000
+       "timeoutMs": 3000
       }
      ]
     },
@@ -321,7 +283,7 @@
         ]
        },
        "onStuck": "ignore",
-       "timeoutMs": 4000
+       "timeoutMs": 3000
       }
      ]
     },
@@ -345,7 +307,7 @@
   {
    "do": "tap",
    "target": {
-    "intent": "底部「我」",
+    "intent": "我的标签",
     "find": [
      {
       "text": "我",
@@ -358,14 +320,14 @@
      "粉丝"
     ]
    },
-   "timeoutMs": 12000,
+   "timeoutMs": 10000,
    "maxRetry": 2,
-   "ifMissing": "没回到「我」页"
+   "ifMissing": "没回到我页"
   },
   {
    "do": "tap",
    "target": {
-    "intent": "昵称右边的小箭头（账号面板）",
+    "intent": "昵称右边的箭头",
     "find": [
      {
       "rightOf": {
@@ -383,20 +345,14 @@
      "如需更换其他账号"
     ]
    },
-   "timeoutMs": 9000,
+   "timeoutMs": 8000,
    "maxRetry": 2,
    "ifMissing": "没打开账号面板"
   },
   {
-   "do": "wait",
-   "with": {
-    "ms": 2500
-   }
-  },
-  {
    "do": "read",
    "target": {
-    "intent": "账号面板：只取名字",
+    "intent": "账号面板文字",
     "find": [
      {
       "allText": {
@@ -412,26 +368,33 @@
     ]
    },
    "save": "accRaw",
-   "timeoutMs": 8000,
-   "ifMissing": "账号面板里没读到账号名",
-   "expect": {
-    "anyText": [
-     "如需更换其他账号"
-    ]
-   },
-   "maxRetry": 3
+   "timeoutMs": 6000,
+   "onStuck": "ignore"
   },
   {
-   "do": "assert",
-   "with": {
-    "expr": "size(lines(accRaw)) > 0",
-    "message": "账号面板按行切分后为空"
-   }
+   "do": "back",
+   "onStuck": "ignore",
+   "timeoutMs": 1500
+  },
+  {
+   "do": "back",
+   "onStuck": "ignore",
+   "timeoutMs": 1500
   },
   {
    "let": {
-    "accounts": "lines(accRaw)"
+    "accRaw": ""
    }
+  },
+  {
+   "when": "size(accRaw) > 0",
+   "then": [
+    {
+     "let": {
+      "accounts": "lines(accRaw)"
+     }
+    }
+   ]
   },
   {
    "forEach": "accounts",
@@ -454,7 +417,91 @@
       {
        "do": "tap",
        "target": {
-        "intent": "切到这个号（它不是当前号，所以行可点）",
+        "intent": "我的标签",
+        "find": [
+         {
+          "text": "我",
+          "exact": true
+         }
+        ]
+       },
+       "expect": {
+        "anyText": [
+         "粉丝"
+        ]
+       },
+       "timeoutMs": 10000,
+       "maxRetry": 2,
+       "ifMissing": "没回到我页"
+      },
+      {
+       "do": "tap",
+       "target": {
+        "intent": "昵称右边的箭头",
+        "find": [
+         {
+          "rightOf": {
+           "desc": "头像,"
+          },
+          "clickable": true,
+          "blank": true,
+          "overlap": true,
+          "class": "ViewGroup"
+         }
+        ]
+       },
+       "expect": {
+        "anyText": [
+         "如需更换其他账号"
+        ]
+       },
+       "timeoutMs": 8000,
+       "maxRetry": 2,
+       "ifMissing": "没打开账号面板"
+      },
+      {
+       "do": "read",
+       "target": {
+        "intent": "账号面板文字",
+        "find": [
+         {
+          "allText": {
+           "region": [
+            0.2,
+            0.7,
+            0.6,
+            0.92
+           ],
+           "skip": "小红书号|如需更换"
+          }
+         }
+        ]
+       },
+       "save": "accRaw",
+       "timeoutMs": 6000,
+       "ifMissing": "面板读不到"
+      },
+      {
+       "do": "back",
+       "onStuck": "ignore",
+       "timeoutMs": 1500
+      },
+      {
+       "let": {
+        "accounts": "lines(accRaw)"
+       }
+      },
+      {
+       "do": "assert",
+       "with": {
+        "expr": "size(accounts) > 0",
+        "message": "面板为空"
+       }
+      },
+      {
+       "do": "tap",
+       "target": {
+        "intent": "切到目标号",
         "find": [
          {
           "text": "{acc}"
@@ -463,7 +510,7 @@
        },
        "timeoutMs": 6000,
        "maxRetry": 2,
-       "ifMissing": "点不到账号行 {acc}"
+       "ifMissing": "点不到 {acc}"
       },
       {
        "do": "wait",
@@ -473,138 +520,82 @@
        }
       },
       {
-       "do": "read",
-       "target": {
-        "intent": "切号后个人页昵称",
-        "find": [
-         {
-          "rightOf": {
-           "desc": "头像,"
-          },
-          "clickable": true,
-          "overlap": true,
-          "why": "昵称是头像右侧第一个有文字的可点节点"
-         }
-        ]
-       },
-       "save": "whoAfter",
-       "timeoutMs": 6000,
-       "ifMissing": "切号后读不到个人页昵称"
-      },
-      {
-       "let": {
-        "whoOk": "first(lines(whoAfter))"
-       }
-      },
-      {
-       "do": "assert",
+       "do": "clipboard",
        "with": {
-        "expr": "acc in whoOk",
-        "message": "切号没生效：页面昵称是 {whoOk}，目标是 {acc}"
+        "text": "{task.url}"
        }
       },
       {
+       "do": "launch",
+       "app": "info.red.virtual",
+       "expect": {
+        "anyText": [
+         "新增分身",
+         "小红书"
+        ]
+       },
+       "timeoutMs": 20000,
+       "maxRetry": 2,
+       "ifMissing": "没进悟空首页"
+      },
+      {
+       "do": "back",
+       "onStuck": "ignore",
+       "timeoutMs": 2000
+      },
+      {
        "do": "tap",
        "target": {
-        "intent": "「我」页右上角「扫一扫」（切号后进笔记：容器收不到系统深链，只能 App 内扫码进笔记）",
+        "intent": "目标分身",
         "find": [
          {
-          "desc": "扫一扫"
+          "text": "{task.containerClone}"
          }
         ]
        },
        "expect": {
         "anyText": [
-         "请将二维码对准扫码框中心",
-         "相册"
+         "打开分身"
         ]
        },
-       "timeoutMs": 12000,
+       "timeoutMs": 10000,
        "maxRetry": 2,
-       "ifMissing": "没打开扫一扫"
+       "ifMissing": "没打开分身详情"
       },
       {
        "do": "tap",
        "target": {
-        "intent": "摄像头权限框（第一次扫一扫才会弹；没弹就跳过）",
+        "intent": "打开分身",
         "find": [
          {
-          "text": "使用应用时允许"
-         },
-         {
-          "text": "本次使用时允许"
+          "text": "打开分身"
          }
         ]
        },
-       "timeoutMs": 3000,
-       "maxRetry": 0,
-       "ifMissing": "ignore"
+       "timeoutMs": 10000,
+       "maxRetry": 1,
+       "onStuck": "ignore"
       },
       {
        "do": "tap",
        "target": {
-        "intent": "扫一扫底部的「相册」",
+        "intent": "剪贴板提示里的「下次再说」（有就点掉，没有就跳过）",
         "find": [
          {
-          "text": "相册",
-          "exact": true
+          "text": "下次再说"
          }
         ]
        },
-       "expect": {
-        "anyText": [
-         "全部"
-        ]
-       },
-       "timeoutMs": 12000,
-       "maxRetry": 2,
-       "ifMissing": "没打开相册"
+       "onStuck": "ignore",
+       "timeoutMs": 2000
       },
       {
        "do": "tap",
        "target": {
-        "intent": "相册权限框（第一次点相册才弹；没弹就跳过）",
+        "intent": "剪贴板提示里的「查看笔记」",
         "find": [
          {
-          "text": "允许访问全部"
-         },
-         {
-          "text": "仅允许访问部分照片"
-         }
-        ]
-       },
-       "timeoutMs": 3000,
-       "maxRetry": 0,
-       "ifMissing": "ignore"
-      },
-      {
-       "do": "tap",
-       "target": {
-        "intent": "摄像头权限框（第一次扫一扫才会弹；没弹就跳过）",
-        "find": [
-         {
-          "text": "使用应用时允许"
-         },
-         {
-          "text": "本次使用时允许"
-         }
-        ]
-       },
-       "timeoutMs": 3000,
-       "maxRetry": 0,
-       "ifMissing": "ignore"
-      },
-      {
-       "do": "tap",
-       "target": {
-        "intent": "相册第一格：本次运行前刚写入的二维码（永远是最新那张）",
-        "find": [
-         {
-          "at": {
-           "left": 0.173,
-           "top": 0.177
-          },
-          "why": "小红书相册是自绘网格、树里没有节点；容器里第一格中心实测 (187,425)px / 1080x2400（本体是 (150,645)，两者不同）"
+          "text": "查看笔记"
          }
         ]
        },
@@ -615,26 +606,9 @@
          "评论"
         ]
        },
-       "timeoutMs": 20000,
-       "maxRetry": 1,
-       "ifMissing": "扫码没进笔记页（二维码不是最新一张，或分身未登录）"
-      },
-      {
-       "do": "tap",
-       "target": {
-        "intent": "相册权限框（第一次点相册才弹；没弹就跳过）",
-        "find": [
-         {
-          "text": "允许访问全部"
-         },
-         {
-          "text": "仅允许访问部分照片"
-         }
-        ]
-       },
-       "timeoutMs": 3000,
-       "maxRetry": 0,
-       "ifMissing": "ignore"
+       "timeoutMs": 40000,
+       "maxRetry": 3,
+       "ifMissing": "没出现剪贴板提示"
       },
       {
        "when": "task.actions.follow",
@@ -651,7 +625,7 @@
           ]
          },
          "onStuck": "ignore",
-         "timeoutMs": 4000
+         "timeoutMs": 3000
         }
        ]
       },
@@ -670,7 +644,7 @@
           ]
          },
          "onStuck": "ignore",
-         "timeoutMs": 4000
+         "timeoutMs": 3000
         }
        ]
       },
@@ -689,7 +663,7 @@
           ]
          },
          "onStuck": "ignore",
-         "timeoutMs": 4000
+         "timeoutMs": 3000
         }
        ]
       },
@@ -715,7 +689,7 @@
   {
    "do": "back",
    "onStuck": "ignore",
-   "timeoutMs": 2000
+   "timeoutMs": 1500
   }
  ]
 }

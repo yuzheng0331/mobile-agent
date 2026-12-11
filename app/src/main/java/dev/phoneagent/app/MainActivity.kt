@@ -200,7 +200,11 @@ class MainActivity : Activity() {
             })
             addView(Button(context).apply {
                 text = "跑一条容器互动任务"
-                setOnClickListener { runContainerRound() }
+                setOnClickListener {
+                    android.util.Log.i("PhoneAgent", "container button clicked")
+                    runContainerRound()
+                    android.util.Log.i("PhoneAgent", "container round returned")
+                }
             })
             addView(TextView(context).apply {
                 text = "微信切号（填微信号，如 xyf563005）"
@@ -628,13 +632,14 @@ class MainActivity : Activity() {
      */
     private fun runContainerRound() {
         val clones = parseContainerClones(containerClonesRaw)
+        android.util.Log.i("PhoneAgent", "container: clones=${clones} raw=${containerClonesRaw}")
         if (clones.isEmpty()) {
             status.text = "没填悟空分身名（请用逗号分隔，例如 $DEFAULT_CONTAINER_CLONES）"
             return
         }
-        val site = siteHttp ?: return run { status.text = "未登录，没法跑网站任务" }
-        val config = SiteConfigStore(this).load() ?: return run { status.text = "未配置站点" }
-        val device = AgentService.instance ?: return run { status.text = "请先开启无障碍服务" }
+        val site = siteHttp ?: return run { android.util.Log.i("PhoneAgent", "container: no site session"); status.text = "未登录，没法跑网站任务" }
+        val config = SiteConfigStore(this).load() ?: return run { android.util.Log.i("PhoneAgent", "container: no site config"); status.text = "未配置站点" }
+        val device = AgentService.instance ?: return run { android.util.Log.i("PhoneAgent", "container: no accessibility service"); status.text = "请先开启无障碍服务" }
         val background = inBackground.isChecked
         val isDryRun = dryRun?.isChecked == true
         val commentAccount = commentAccounts.getString("commentAccount.xhs", "")
@@ -645,6 +650,7 @@ class MainActivity : Activity() {
         status.text = "取任务中…"
         worker.execute {
             val fetched = fetchSiteTask(site, config, "xhs-container-task")
+            android.util.Log.i("PhoneAgent", "container fetch: error=${fetched.error} task=${fetched.task?.id} pack=${fetched.pack?.id}")
             if (fetched.error != null || fetched.task == null || fetched.pack == null) {
                 runOnUiThread {
                     status.text = when {
@@ -837,6 +843,11 @@ class MainActivity : Activity() {
                     val line = timing(trace)
                     Log.i(TAG, "RUN step ${trace.index} ${trace.outcome} ${trace.findMs + trace.actMs + trace.settleMs + trace.checkMs}ms | $line")
                     traceFile(line)
+                    // 失败即时截图（只在 debug 构建）：排查时能看到"出错那一刻"的画面，
+                    // 而不是事后手动截的。只存本机 files/debug-fails/，不上传、不进轨迹、每轮开始清空。
+                    if (BuildConfig.DEBUG && trace.outcome != Outcome.SUCCESS) {
+                        runCatching { saveDebugShot(app, device, trace) }
+                    }
                     lines += line
                     val snapshot = synchronized(lines) { lines.joinToString("\n") }
                     runOnUiThread { status.text = "$runningTitle\n$snapshot" }
@@ -1059,6 +1070,23 @@ class MainActivity : Activity() {
         const val WUKONG_PACKAGE = "info.red.virtual"
     }
 
+    /**
+     * 失败即时截图（只在 debug 构建调用）：把"出错那一刻"的画面存到 files/debug-fails/。
+     * 只在本机排查时用，不上传、不进轨迹；目录只留最近 20 张。
+     */
+    private fun saveDebugShot(app: android.content.Context, device: dev.phoneagent.core.run.Device, trace: StepTrace) {
+        val pixels = device.capture(0).screenshot ?: return
+        val bmp = android.graphics.Bitmap.createBitmap(
+            pixels.argb, pixels.width, pixels.height, android.graphics.Bitmap.Config.ARGB_8888,
+        )
+        val dir = java.io.File(app.filesDir, "debug-fails").apply { mkdirs() }
+        val stamp = java.text.SimpleDateFormat("HHmmss", java.util.Locale.US).format(java.util.Date())
+        val file = java.io.File(dir, "step%02d-%s-%s.png".format(trace.index, trace.outcome, stamp))
+        java.io.FileOutputStream(file).use { out -> bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out) }
+        bmp.recycle()
+        Log.i(TAG, "debug shot saved: ${file.name}")
+        dir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(20)?.forEach { it.delete() }
+    }
     private fun timing(it: StepTrace) =
         if (it.note != null) "第 ${it.index + 1} 步 ${it.action}：${it.note}"
         else "第 ${it.index + 1} 步 ${it.action}：找 ${it.findMs} / 动 ${it.actMs} / 等 ${it.settleMs} / 查 ${it.checkMs} ms，${it.outcome}"

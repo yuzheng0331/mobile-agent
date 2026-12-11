@@ -16,3 +16,6 @@ app/src/debug/assets/ocr/*.onnx
 app/src/main/assets/ocr/litert/
 # local replica of the live site (real domain, schema, cloud-function shape): never pushed
 tools/site-replica/
+
+# 逆向用的工具与样本（jadx、APK 等），不入库
+tools/re/

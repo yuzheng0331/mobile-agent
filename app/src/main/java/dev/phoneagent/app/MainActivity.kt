@@ -884,9 +884,13 @@ class MainActivity : Activity() {
         runCatching { device.startActivity(home) }
             .onFailure { Log.w(TAG, "ROUND reset home failed: ${it.message}") }
         device.awaitSettle(RESET_SETTLE_MS)
+        val am = getSystemService(android.app.ActivityManager::class.java)
         for (pkg in packages) {
             val stopped = forceStopPackage(pkg)
-            Log.i(TAG, "ROUND reset force-stop pkg=$pkg ok=$stopped")
+            // shell 服务不可用时，退一步用 killBackgroundProcesses：回桌面后目标已在后台，
+            // 这一下足够让它下次冷启动（剪贴板提示只在冷启动时读）。
+            val killed = runCatching { am?.killBackgroundProcesses(pkg) ?: false }.getOrDefault(false)
+            Log.i(TAG, "ROUND reset force-stop pkg=$pkg ok=$stopped killBg=$killed")
         }
         device.awaitSettle(RESET_SETTLE_MS)
     }

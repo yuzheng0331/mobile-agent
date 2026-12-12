@@ -1,7 +1,7 @@
 {
  "schemaVersion": 1,
  "id": "xhs-carrier-task",
- "version": "0.3.7",
+ "version": "0.3.8",
  "author": "phone-agent",
  "aliases": [
   "分身槽位的互动任务（容器/独立安装·免进我页）"
@@ -103,6 +103,21 @@
      },
      "onStuck": "ignore",
      "timeoutMs": 5000
+    },
+    {
+     "do": "read",
+     "target": {
+      "intent": "先等剪贴板弹窗入场稳定（只读，不改状态）",
+      "find": [
+       {
+        "text": "查看笔记"
+       }
+      ]
+     },
+     "save": "_popup",
+     "timeoutMs": 40000,
+     "maxRetry": 2,
+     "ifMissing": "没出现剪贴板提示"
     },
     {
      "do": "tap",
@@ -227,6 +242,21 @@
      "with": {
       "instance": "main"
      }
+    },
+    {
+     "do": "read",
+     "target": {
+      "intent": "先等剪贴板弹窗入场稳定（只读，不改状态）",
+      "find": [
+       {
+        "text": "查看笔记"
+       }
+      ]
+     },
+     "save": "_popup",
+     "timeoutMs": 40000,
+     "maxRetry": 2,
+     "ifMissing": "没出现剪贴板提示"
     },
     {
      "do": "tap",

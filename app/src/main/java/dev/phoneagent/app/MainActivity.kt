@@ -596,7 +596,9 @@ class MainActivity : Activity() {
             val task = fetched.task
             val pack = fetched.pack
             val plan = roundPlan(includeClone)
-            val baseVars = taskVariables(task, parseQuota(task.name), resolvedAppUrl = fetched.resolvedAppUrl, commentAccount = commentAccount)
+            val quota = parseQuota(task.name)
+            Log.i(TAG, "carrier task name=${task.name} quota like=${quota.like} follow=${quota.follow} favorite=${quota.favorite}")
+            val baseVars = taskVariables(task, quota, resolvedAppUrl = fetched.resolvedAppUrl, commentAccount = commentAccount)
             val progress = Progress(PrefsProgressStore(app))
             val proof = buildProof(isDryRun, device, progress, task.platform, app)
             val cadence = Cadence(CadenceParams(InstallId.of(app)), seed = System.nanoTime(), sleep = Thread::sleep)

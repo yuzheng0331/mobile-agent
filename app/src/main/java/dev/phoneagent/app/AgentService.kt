@@ -338,9 +338,16 @@ class AgentService : AccessibilityService(), Device {
         // An app is on one display at a time: starting it here would pull it from under the user (MainActivity says why).
         if (display != 0 && foreground(0) == packageName) return false
         if (display == 0) {
-            repeat(2) {
+            repeat(2) { attempt ->
                 if (!startSafely(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), null)) return false
                 if (awaitLaunchReady(packageName, { foreground(0) }, ::nowMs)) return true
+                // rootInActiveWindow 对插件式承载（小X 的 stub 等）经常报 null，
+                // 这时再启动一次会让目标 App 重复冷启动、重复弹剪贴板提示。
+                // 窗口列表里出现该包就说明已经起来了，按成功处理。
+                if (windowsOnAllDisplays?.get(0)?.any { it.root?.packageName == packageName && it.isActive } == true) {
+                    Log.i("PhoneAgent", "launch $packageName ready via windows (attempt $attempt)")
+                    return true
+                }
             }
             Log.i("PhoneAgent", "launch $packageName timed out after two attempts; active=${foreground(0)}")
             return false

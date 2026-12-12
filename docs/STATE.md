@@ -276,6 +276,8 @@
 - **小X 改为“直接启动”，不再有广告（2026-12-12 23:05 真机，5/5 复跑通过）**：独立包 `dkplugin.mnq.nmk` 经 LauncherApps 可直接拉起，不必再从 小X 界面点分身；前提是 `<queries>` 含 `com.bly.dkplat`（该包的启动组件是宿主别名）。在包内为“点查看笔记”前加一步 `read` 等弹窗稳定后，5 槽位总耗时 32.6s，failures=0。
 - **今晚多次“找不到节点”的真因是无障碍服务崩溃（2026-12-12 实测）**：`dumpsys accessibility` 出现 `Crashed services:{dev.phoneagent.app/...AgentService}` 后，`capture()` 里 `windowsOnAllDisplays[0]` 为 null、`rootInActiveWindow` 也为 null（日志 `wins=-1 roots=0`），于是任何 `find` 都返回 no such node，表现为“时好时坏”。重新开关一次无障碍立即恢复（`wins=4 roots=4`）。已加固：`capture` 整体 try/catch（异常不再带崩服务，日志 `capture crashed: …`）+ `healthy()` 判活。排查要点：遇到大面积 no such node，先看 `dumpsys accessibility | grep Crashed`。
 
+- **两次剪贴板弹窗 = launch 重复启动（2026-12-13 真机定位）**：`launch` 用 `rootInActiveWindow` 判就绪，插件式承载（小X stub）常报 null → 判定失败 → `repeat(2)` 再启动一次 → 目标 App 二次冷启动 → 弹窗出现两次。已加窗口判据：`windowsOnAllDisplays` 里出现目标包且在活动态即视为启动成功（日志 `ready via windows`），不再重启。同时包 v0.4.0 修掉一处自造 bug：`read` 存的是文本，用 `!popup` 当布尔会在运行期抛 `"…" does not represent a Boolean`，整轮直接判失败。
+
 ## 下一步
 
 0. 评论链路：把 `xhs-comment` 也改成「先读当前昵称 → 记账 → 再切号」，与 `xhs-task` 一致。

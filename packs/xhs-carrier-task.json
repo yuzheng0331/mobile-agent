@@ -1,7 +1,7 @@
 {
  "schemaVersion": 1,
  "id": "xhs-carrier-task",
- "version": "0.3.8",
+ "version": "0.4.0",
  "author": "phone-agent",
  "aliases": [
   "分身槽位的互动任务（容器/独立安装·免进我页）"
@@ -107,7 +107,7 @@
     {
      "do": "read",
      "target": {
-      "intent": "先等剪贴板弹窗入场稳定（只读，不改状态）",
+      "intent": "等剪贴板弹窗（小红书读剪贴板有延迟，给足 60s）",
       "find": [
        {
         "text": "查看笔记"
@@ -115,14 +115,14 @@
       ]
      },
      "save": "_popup",
-     "timeoutMs": 40000,
+     "timeoutMs": 60000,
      "maxRetry": 2,
-     "ifMissing": "没出现剪贴板提示"
+     "ifMissing": "60 秒内没有出现剪贴板提示"
     },
     {
      "do": "tap",
      "target": {
-      "intent": "剪贴板提示里的「查看笔记」（也可能先落在「我」页，弹窗照样在）",
+      "intent": "剪贴板提示里的「查看笔记」",
       "find": [
        {
         "text": "查看笔记"
@@ -136,9 +136,9 @@
        "评论"
       ]
      },
-     "timeoutMs": 45000,
-     "maxRetry": 4,
-     "ifMissing": "没出现剪贴板提示"
+     "timeoutMs": 40000,
+     "maxRetry": 3,
+     "ifMissing": "点了查看笔记但没进入笔记页"
     },
     {
      "when": "task.actions.follow",
@@ -246,7 +246,7 @@
     {
      "do": "read",
      "target": {
-      "intent": "先等剪贴板弹窗入场稳定（只读，不改状态）",
+      "intent": "等剪贴板弹窗（小红书读剪贴板有延迟，给足 60s）",
       "find": [
        {
         "text": "查看笔记"
@@ -254,9 +254,9 @@
       ]
      },
      "save": "_popup",
-     "timeoutMs": 40000,
+     "timeoutMs": 60000,
      "maxRetry": 2,
-     "ifMissing": "没出现剪贴板提示"
+     "ifMissing": "60 秒内没有出现剪贴板提示"
     },
     {
      "do": "tap",
@@ -275,9 +275,9 @@
        "评论"
       ]
      },
-     "timeoutMs": 45000,
-     "maxRetry": 4,
-     "ifMissing": "没出现剪贴板提示"
+     "timeoutMs": 40000,
+     "maxRetry": 3,
+     "ifMissing": "点了查看笔记但没进入笔记页"
     },
     {
      "when": "task.actions.follow",

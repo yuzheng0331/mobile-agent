@@ -273,6 +273,7 @@
 
 - **插件窗口的剪贴板弹窗：UI 树可读、坐标无偏移（2026-12-12 实测，推翻“只能死坐标”的猜测）**：在小X独立包（`dkplugin.mnq.nmk`，插件壳 `com.bly.chaos.plugin.stub`）弹窗可见时同刻对比——我们服务 `find` 得 `查看笔记` Box(165,1669)-(915,1780)、`下次再说` Box(411,1792)-(669,1918)，与 `uiautomator dump` 的 bounds **完全一致**。两者 y 区间不重叠（1780 < 1792），故“点了下次再说”不是落点偏移，最可能是**弹窗入场动画未结束就发手势**。修法：点之前先 `read` 一次等节点稳定（包 v0.3.8 已加，2 处）。
 
+- **小X 改为“直接启动”，不再有广告（2026-12-12 23:05 真机，5/5 复跑通过）**：独立包 `dkplugin.mnq.nmk` 经 LauncherApps 可直接拉起，不必再从 小X 界面点分身；前提是 `<queries>` 含 `com.bly.dkplat`（该包的启动组件是宿主别名）。在包内为“点查看笔记”前加一步 `read` 等弹窗稳定后，5 槽位总耗时 32.6s，failures=0。
 - **今晚多次“找不到节点”的真因是无障碍服务崩溃（2026-12-12 实测）**：`dumpsys accessibility` 出现 `Crashed services:{dev.phoneagent.app/...AgentService}` 后，`capture()` 里 `windowsOnAllDisplays[0]` 为 null、`rootInActiveWindow` 也为 null（日志 `wins=-1 roots=0`），于是任何 `find` 都返回 no such node，表现为“时好时坏”。重新开关一次无障碍立即恢复（`wins=4 roots=4`）。已加固：`capture` 整体 try/catch（异常不再带崩服务，日志 `capture crashed: …`）+ `healthy()` 判活。排查要点：遇到大面积 no such node，先看 `dumpsys accessibility | grep Crashed`。
 
 ## 下一步

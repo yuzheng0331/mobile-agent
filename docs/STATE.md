@@ -278,6 +278,8 @@
 
 - **两次剪贴板弹窗 = launch 重复启动（2026-12-13 真机定位）**：`launch` 用 `rootInActiveWindow` 判就绪，插件式承载（小X stub）常报 null → 判定失败 → `repeat(2)` 再启动一次 → 目标 App 二次冷启动 → 弹窗出现两次。已加窗口判据：`windowsOnAllDisplays` 里出现目标包且在活动态即视为启动成功（日志 `ready via windows`），不再重启。同时包 v0.4.0 修掉一处自造 bug：`read` 存的是文本，用 `!popup` 当布尔会在运行期抛 `"…" does not represent a Boolean`，整轮直接判失败。
 
+- **剪贴板弹窗的存在窗口比预期短：不要拆成 read + tap 两步（2026-12-13 真机）**：西游#1 轨迹 `read 49ms SUCCESS` 紧跟 `tap 找 40s MISSING` —— 读到后弹窗已消失。包 v0.4.2 已删掉单独的等待 `read`，改由 `tap` 自己轮询（找到即点，中间不留空档）。容器分支另补一次「返回」（可能连开两层详情页，一次返回会停在详情页导致找不到分身名）。
+
 ## 下一步
 
 0. 评论链路：把 `xhs-comment` 也改成「先读当前昵称 → 记账 → 再切号」，与 `xhs-task` 一致。

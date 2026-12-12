@@ -1,7 +1,7 @@
 {
  "schemaVersion": 1,
  "id": "xhs-carrier-task",
- "version": "0.4.0",
+ "version": "0.4.2",
  "author": "phone-agent",
  "aliases": [
   "分身槽位的互动任务（容器/独立安装·免进我页）"
@@ -61,6 +61,22 @@
     {
      "do": "tap",
      "target": {
+      "intent": "再按一次左上角返回（可能连开两层详情页）",
+      "find": [
+       {
+        "desc": "返回"
+       },
+       {
+        "text": "返回"
+       }
+      ]
+     },
+     "onStuck": "ignore",
+     "timeoutMs": 2000
+    },
+    {
+     "do": "tap",
+     "target": {
       "intent": "容器详情页左上角返回（停在详情页时用；列表页没有就跳过）",
       "find": [
        {
@@ -103,21 +119,6 @@
      },
      "onStuck": "ignore",
      "timeoutMs": 5000
-    },
-    {
-     "do": "read",
-     "target": {
-      "intent": "等剪贴板弹窗（小红书读剪贴板有延迟，给足 60s）",
-      "find": [
-       {
-        "text": "查看笔记"
-       }
-      ]
-     },
-     "save": "_popup",
-     "timeoutMs": 60000,
-     "maxRetry": 2,
-     "ifMissing": "60 秒内没有出现剪贴板提示"
     },
     {
      "do": "tap",
@@ -242,21 +243,6 @@
      "with": {
       "instance": "main"
      }
-    },
-    {
-     "do": "read",
-     "target": {
-      "intent": "等剪贴板弹窗（小红书读剪贴板有延迟，给足 60s）",
-      "find": [
-       {
-        "text": "查看笔记"
-       }
-      ]
-     },
-     "save": "_popup",
-     "timeoutMs": 60000,
-     "maxRetry": 2,
-     "ifMissing": "60 秒内没有出现剪贴板提示"
     },
     {
      "do": "tap",

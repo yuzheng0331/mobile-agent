@@ -35,6 +35,7 @@ import android.view.KeyEvent
 import android.view.WindowManager
 import android.widget.TextView
 import dev.phoneagent.core.run.awaitLaunchReady
+import dev.phoneagent.core.run.clickWithAncestorFallback
 import dev.phoneagent.core.run.isLaunchReady
 import dev.phoneagent.core.run.Box
 import dev.phoneagent.core.run.Device
@@ -508,6 +509,16 @@ class AgentService : AccessibilityService(), Device {
         if (node?.performAction(action) == true) return true
         return gesture(bounds.exactCenterX(), bounds.exactCenterY(), lastDisplayId, if (long) LONG_PRESS_MS else TAP_MS)
     }
+
+    override fun click(node: UiNode): Boolean = runCatching {
+        val info = lastNodes[node] ?: return@runCatching false
+        clickWithAncestorFallback(
+            node = info,
+            parentOf = { it.parent },
+            isClickable = { it.isClickable },
+            performClick = { it.performAction(AccessibilityNodeInfo.ACTION_CLICK) },
+        )
+    }.getOrDefault(false)
 
     // Android 10+ permits background writes but restricts reads: copy before switching to the target app.
     override fun setClipboard(text: String): Boolean = runCatching {

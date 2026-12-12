@@ -85,6 +85,7 @@ object Builtins {
                 resolveCloneAfterLaunch(device, wantClone, if (wantClone) false else launched)
             },
             "tap" to Action(needsTarget = true) { device, _, target -> device.press(target!!, long = false) },
+            "click" to Action(needsTarget = true) { device, _, target -> target?.node?.let(device::click) ?: false },
             "scrollTo" to Action(needsTarget = true) { _, _, _ -> true },
             "read" to Action(needsTarget = true) { _, _, _ -> true },
             "long" to Action(needsTarget = true) { device, _, target -> device.press(target!!, long = true) },

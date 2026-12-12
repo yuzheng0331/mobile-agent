@@ -30,6 +30,7 @@ private class InstanceDevice(val frame: Frame, val launched: Boolean = true, val
     override fun press(target: Target, long: Boolean): Boolean {
         calls += "press:$long"; hit = target; return pressed
     }
+    override fun click(node: UiNode): Boolean = error("unexpected click")
     override fun swipe(from: Box, to: Box, durationMs: Long) = error("unexpected swipe")
     override fun type(target: Target, text: String) = error("unexpected type")
     override fun setClipboard(text: String): Boolean = error("unexpected clipboard")

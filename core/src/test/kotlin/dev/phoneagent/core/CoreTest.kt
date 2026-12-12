@@ -16,11 +16,13 @@ import dev.phoneagent.core.run.Target
 import dev.phoneagent.core.run.TextHit
 import dev.phoneagent.core.run.TextRecognizer
 import dev.phoneagent.core.run.UiNode
+import dev.phoneagent.core.run.clickWithAncestorFallback
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.File
+import java.util.IdentityHashMap
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -40,6 +42,23 @@ class FakeDevice(vararg frames: Frame, private val actionsChangeScreen: Boolean 
     override fun press(target: Target, long: Boolean): Boolean {
         if (pressFailures > 0) { pressFailures--; actions += "missed"; return false }
         return act(if (long) "long" else "tap")
+    }
+    val clicked = mutableListOf<UiNode>()
+    var clickPerform: (UiNode) -> Boolean = { it.clickable }
+    override fun click(node: UiNode): Boolean {
+        val parents = parentMap(frames.getOrNull(current)?.tree)
+        var hit: UiNode? = null
+        val ok = clickWithAncestorFallback(
+            node = node,
+            parentOf = { parents[it] },
+            isClickable = { it.clickable },
+            performClick = { candidate ->
+                clickPerform(candidate).also { succeeded -> if (succeeded) hit = candidate }
+            },
+        )
+        if (!ok) return false
+        hit?.let { clicked += it }
+        return act("click")
     }
     val typed = mutableListOf<String>()
     override fun type(target: Target, text: String): Boolean {
@@ -64,6 +83,18 @@ class FakeDevice(vararg frames: Frame, private val actionsChangeScreen: Boolean 
         actions += name
         if (actionsChangeScreen && current < frames.lastIndex) current++
         return true
+    }
+
+    private fun parentMap(root: UiNode?): IdentityHashMap<UiNode, UiNode> {
+        val parents = IdentityHashMap<UiNode, UiNode>()
+        fun visit(node: UiNode) {
+            for (child in node.children) {
+                parents[child] = node
+                visit(child)
+            }
+        }
+        if (root != null) visit(root)
+        return parents
     }
 }
 
@@ -480,6 +511,7 @@ class CoreTest {
             override fun capture(displayId: Int) = menu()
             override fun launch(packageName: String, url: String?) = true
             override fun press(target: Target, long: Boolean) = true
+            override fun click(node: UiNode) = true
             override fun swipe(from: Box, to: Box, durationMs: Long) = true
             override fun type(target: Target, text: String) = true
             override fun setClipboard(text: String): Boolean = error("unexpected clipboard")
@@ -508,6 +540,7 @@ class CoreTest {
             override fun capture(displayId: Int) = chat
             override fun launch(packageName: String, url: String?) = true
             override fun press(target: Target, long: Boolean) = true
+            override fun click(node: UiNode) = true
             override fun swipe(from: Box, to: Box, durationMs: Long) = true
             override fun type(target: Target, text: String) = true
             override fun setClipboard(text: String): Boolean = error("unexpected clipboard")

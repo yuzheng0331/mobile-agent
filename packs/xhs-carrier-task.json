@@ -1,7 +1,7 @@
 {
  "schemaVersion": 1,
  "id": "xhs-carrier-task",
- "version": "0.4.2",
+ "version": "0.5.0",
  "author": "phone-agent",
  "aliases": [
   "分身槽位的互动任务（容器/独立安装·免进我页）"
@@ -121,7 +121,7 @@
      "timeoutMs": 5000
     },
     {
-     "do": "tap",
+     "do": "click",
      "target": {
       "intent": "剪贴板提示里的「查看笔记」",
       "find": [
@@ -245,7 +245,7 @@
      }
     },
     {
-     "do": "tap",
+     "do": "click",
      "target": {
       "intent": "剪贴板提示里的「查看笔记」",
       "find": [

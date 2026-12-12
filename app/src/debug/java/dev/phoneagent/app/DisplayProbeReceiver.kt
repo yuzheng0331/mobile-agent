@@ -65,6 +65,12 @@ class DisplayProbeReceiver : BroadcastReceiver() {
 
     private fun probe(service: AgentService, display: Int, intent: Intent) {
         when (val what = intent.getStringExtra("do")) {
+            "clipset" -> {
+                val text = intent.getStringExtra("text").orEmpty()
+                val cm = service.getSystemService(android.content.ClipboardManager::class.java)
+                cm?.setPrimaryClip(android.content.ClipData.newPlainText("probe", text))
+                Log.i(TAG, "clipset len=${text.length}")
+            }
             "clip" -> {
                 val clip = service.getSystemService(ClipboardManager::class.java).primaryClip
                 val length = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).text?.length ?: 0 else 0
@@ -114,7 +120,7 @@ class DisplayProbeReceiver : BroadcastReceiver() {
             "click" -> {
                 val label = intent.getStringExtra("label")
                 val node = service.capture(display).tree?.walk()?.firstOrNull { it.text == label || it.desc == label }
-                val done = node != null && service.press(Target(node.bounds, node), long = false)
+                val done = node != null && service.click(node)
                 Log.i(TAG, "click display $display: ${if (node == null) "no such node" else if (done) "done" else "not done"}")
             }
             // Can Phone Agent do without the shell server, given a role's permissions (ADD_TRUSTED_DISPLAY, ...)?

@@ -91,7 +91,7 @@ tools/   probe/：抓树和截图（probe.py）、OCR 标注与模型转换（oc
 找法 `leftOf`（2026-12-03）：`{"leftOf": "切换账号"}` 取同一行、锚点左边最近的文字节点。抖音的 `resource-id` 是混淆短串（`tq-`/`oy_`），昵称只能靠结构定位；`allText` 的 `before` 判定的是“节点底部早于锚点顶部”，同一行会被一起排除，所以不能用文字锚点，更不该退回屏幕区域。
 动作 `read`（找到目标只存它的文字、**不点下去**——读账号面板/读回复都用它；`tap` 会真的点中，小红书账号面板就是被这样点切了号）、动作 `progressGuard`（按 `platform/account/task` 查进度表，结果存成布尔变量，包用 `when: "!done"` 决定做不做）与 `progressDone`（做完记账）、表达式 `first(list)`（取第一个账号，作为“当前账号”）——`tap` 返回 SUCCESS 只代表点到了按钮，抖音可能根本没接受）、表达式 `fits(list, lo, hi)`（统计长度合格的条目数）。
 | `Expectation` 注册表 | 同上 | `anyText` `gone` `toast` | 已有；`screen` 在加 `ScreenDef` 时一起加 |
-| `Action` 注册表 | 名字 → 实现，和 Finder 一样可扩展（滚动、滑动、输入等）；新增动作在 `Builtins` 注册并加测试，任务包只能引用已注册的动作。内部先试 `performAction`，不行再退回手势 | `launch` `tap` `long` `back` `type` `collect` `submitProof` | 已有 |
+| `Action` 注册表 | 名字 → 实现，和 Finder 一样可扩展（滚动、滑动、输入等）；新增动作在 `Builtins` 注册并加测试，任务包只能引用已注册的动作。内部先试 `performAction`，不行再退回手势；`click`（2026-12-13）**只用** `ACTION_CLICK`（最多 4 层可点祖先），用于容器插件窗口这类吃掉手势的场景 | `launch` `tap` `long` `back` `type` `collect` `submitProof` | 已有 |
 | `ScreenDef`（可选） | `id`、`app`、`marks`（若干 Finder，全部命中才算这个画面），只在前台包名匹配的画面里判定；预留 `goto` 字段，不做路由。判定时先查上一步 `expect` 指向的画面，不中再查同一 App 的其他画面（OneDragon 从上一个已知画面出发查，`screen_utils.py:342-440`）。停下时报出认出的画面，例如“当前在聊天页，不是会话列表”；一个都认不出就报“未知画面”，这通常说明 App 改版了 | — | M3 前 |
 | `PackSource` | 内置包（assets）、签名下载包、本地补教补丁（v1 只改坐标；下一阶段改成认元素、按节点 id 存补丁，见 `docs/research/next-phase-design-review.md` 4.1、4.3）。官方包 id 唯一，冲突时先注册者胜并告警 | 内置 + 补丁；签名下载在做更新渠道时加 | M4（和补教一起做）。现在 `MainActivity` 直接读 assets；内置包 id 不重复由 `shipped packs validate` 检查 |
 | `Trace` | 每步记录 找 / 动 / 等 / 查 四段耗时和结果码，不含界面内容 | `StepTrace`（另含命中的找法序号、目标边界、尝试次数） | 已有 |

@@ -24,6 +24,9 @@ interface Device : Perception {
 
     fun press(target: Target, long: Boolean): Boolean
 
+    /** Clicks [node] via accessibility (`ACTION_CLICK`), falling back to its nearest clickable ancestor; false if none succeeds. */
+    fun click(node: UiNode): Boolean
+
     /** Swipes between pixel points in main-screen coordinates; returns once the gesture is over. */
     fun swipe(from: Box, to: Box, durationMs: Long): Boolean
 
@@ -40,3 +43,26 @@ interface Device : Perception {
 
     fun nowMs(): Long
 }
+
+const val CLICK_MAX_ANCESTORS = 4
+
+/**
+ * Clicks [node] directly; if that fails, walks up at most [maxAncestors] parents to the nearest
+ * clickable ancestor and clicks it once. Any exception is caught and reported as `false`.
+ */
+fun <N> clickWithAncestorFallback(
+    node: N,
+    parentOf: (N) -> N?,
+    isClickable: (N) -> Boolean,
+    performClick: (N) -> Boolean,
+    maxAncestors: Int = CLICK_MAX_ANCESTORS,
+): Boolean = runCatching {
+    if (performClick(node)) return@runCatching true
+    var current = parentOf(node)
+    repeat(maxAncestors) {
+        val ancestor = current ?: return@runCatching false
+        if (isClickable(ancestor)) return@runCatching performClick(ancestor)
+        current = parentOf(ancestor)
+    }
+    false
+}.getOrDefault(false)

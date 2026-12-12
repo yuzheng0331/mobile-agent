@@ -44,6 +44,7 @@ private class CarrierLaunchSpyDevice : Device {
         return true
     }
     override fun press(target: Target, long: Boolean) = true
+    override fun click(node: UiNode) = true
     override fun type(target: Target, text: String) = true
     override fun setClipboard(text: String) = true
     override fun swipe(from: Box, to: Box, durationMs: Long) = true

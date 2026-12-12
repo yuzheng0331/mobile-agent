@@ -43,7 +43,7 @@ private val DEFAULT_SCROLL_WITH = mapOf(
     "unit" to JsonPrimitive("fraction"),
 )
 
-private val ACTIONS_WITH_CADENCE = setOf("tap", "long", "type", "swipe", "submitProof")
+private val ACTIONS_WITH_CADENCE = setOf("tap", "click", "long", "type", "swipe", "submitProof")
 
 /** How a step ended. The `SITE_` ones are `http` steps: see [answer]. */
 enum class Outcome {

@@ -253,6 +253,7 @@ class InstanceSelectionTest {
             pressedNodes += target.node
             return pressResult(pressedNodes.size)
         }
+        override fun click(node: UiNode): Boolean = error("unexpected click")
         override fun swipe(from: Box, to: Box, durationMs: Long): Boolean = error("unexpected swipe")
         override fun type(target: Target, text: String): Boolean = error("unexpected type")
         override fun setClipboard(text: String): Boolean = error("unexpected clipboard")

@@ -30,7 +30,7 @@ private val ME = Type.Obj(mapOf("id" to STRING))
 private val TASK = Type.Obj(mapOf(
     "id" to STRING, "name" to STRING, "platform" to STRING, "linkUrl" to STRING, "url" to STRING,
     "appUrl" to STRING, "commentAccount" to STRING, "wechatAccount" to STRING, "instance" to STRING, "inst" to STRING,
-    "containerClone" to STRING,
+    "containerClone" to STRING, "carrierKind" to STRING, "carrierPkg" to STRING, "carrierClone" to STRING,
     "actions" to Type.Obj(mapOf("like" to BOOL, "favorite" to BOOL, "follow" to BOOL, "comment" to BOOL)),
 ))
 
@@ -139,8 +139,18 @@ private class Checker(val pack: Pack, val registry: Registry, val problems: Muta
         val action = registry.actions[step.action]
         if (action == null) problems += "$at: unknown action ${step.action}"
         if (action?.needsTarget == true && step.target == null) problems += "$at: ${step.action} needs a target"
-        if (step.action == "launch" && step.app !in pack.requires) {
-            problems += "$at: launches ${step.app}, which is not in requires"
+        if (step.action == "launch") {
+            val app = step.app
+            if (app != null && templates(app).isNotEmpty()) {
+                check(at) {
+                    val type = templateType(app, scope)
+                    require(type is Type.Scalar && type.kind == "string" && !type.nullable) {
+                        "launch app template must be a string that is never null"
+                    }
+                }
+            } else if (app !in pack.requires) {
+                problems += "$at: launches ${step.app}, which is not in requires"
+            }
         }
         if (step.action == "type" || step.action == "clipboard") {
             val text = step.with["text"]

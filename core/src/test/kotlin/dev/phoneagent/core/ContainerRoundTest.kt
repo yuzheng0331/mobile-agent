@@ -91,7 +91,7 @@ class ContainerRoundTest {
     }
 
     @Test
-    fun `container instance keys isolate progress across clones and xhs-container-task validates`() {
+    fun `container instance keys isolate progress across clones and xhs-carrier-task validates`() {
         val store = ContainerMemoryProgressStore()
         val progress = Progress(store)
         val instances = containerInstances("info.red.virtual", listOf("0-小红书", "1-小红书"))
@@ -105,7 +105,7 @@ class ContainerRoundTest {
         assertEquals("小红书|container:info.red.virtual#1-小红书|同名号|task-64", key1.serialize())
 
         val dir = listOf(File("../packs"), File("packs")).first { it.isDirectory }
-        val pack = Packs.parse(File(dir, "xhs-container-task.json").readText())
+        val pack = Packs.parse(File(dir, "xhs-carrier-task.json").readText())
         assertEquals(emptyList(), validate(pack))
     }
 }

@@ -41,6 +41,7 @@ import dev.phoneagent.core.quota.parseQuota
 import dev.phoneagent.core.qr.QrCode
 import dev.phoneagent.core.run.Cadence
 import dev.phoneagent.core.run.CadenceParams
+import dev.phoneagent.core.run.CarrierSlot
 import dev.phoneagent.core.run.Http
 import dev.phoneagent.core.run.Outcome
 import dev.phoneagent.core.run.Proof
@@ -48,8 +49,12 @@ import dev.phoneagent.core.run.RunHistory
 import dev.phoneagent.core.run.RunObserver
 import dev.phoneagent.core.run.Runner
 import dev.phoneagent.core.run.StepTrace
+import dev.phoneagent.core.run.carrierInstance
+import dev.phoneagent.core.run.carrierRoundSummary
+import dev.phoneagent.core.run.carrierSlotLabel
 import dev.phoneagent.core.run.containerInstances
 import dev.phoneagent.core.run.containerRoundSummary
+import dev.phoneagent.core.run.parseCarrierSlots
 import dev.phoneagent.core.run.parseContainerClones
 import dev.phoneagent.core.run.roundPlan
 import dev.phoneagent.core.run.roundSummary
@@ -84,6 +89,7 @@ class MainActivity : Activity() {
     private val skipXhs get() = commentAccounts.getBoolean("skipXhs", false)
     private val useContainerXhs get() = commentAccounts.getBoolean("useContainerXhs", false)
     private val containerClonesRaw get() = commentAccounts.getString("containerClones", DEFAULT_CONTAINER_CLONES).orEmpty()
+    private val carrierSlotsRaw get() = commentAccounts.getString("carrierSlots", DEFAULT_CARRIER_SLOTS).orEmpty()
     private val useOwnClone get() = runOnClone.isChecked
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -204,6 +210,32 @@ class MainActivity : Activity() {
                     android.util.Log.i("PhoneAgent", "container button clicked")
                     runContainerRound()
                     android.util.Log.i("PhoneAgent", "container round returned")
+                }
+            })
+            addView(TextView(context).apply {
+                text = "分身槽位（每行：类型|包名|分身名）"
+                textSize = 14f
+            })
+            addView(EditText(context).apply {
+                hint = DEFAULT_CARRIER_SLOTS
+                contentDescription = "分身槽位（每行：类型|包名|分身名）"
+                setSingleLine(false)
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                minLines = 5
+                setText(carrierSlotsRaw)
+                addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                    override fun afterTextChanged(s: Editable?) {
+                        commentAccounts.edit().putString("carrierSlots", s?.toString() ?: "").apply()
+                    }
+                })
+            })
+            addView(Button(context).apply {
+                text = "跑一条分身互动任务"
+                setOnClickListener {
+                    Log.i(TAG, "carrier button clicked")
+                    runCarrierRound()
                 }
             })
             addView(TextView(context).apply {
@@ -732,6 +764,116 @@ class MainActivity : Activity() {
         }
     }
 
+    /**
+     * T-065 分身槽位编排：复用 `fetchSiteTask` 取小红书任务与 `runRound`，
+     * 按多行输入框解析出的容器/独立安装槽位逐个跑 `xhs-carrier-task`
+     *（注入 `task.carrierKind`、`task.carrierPkg`、`task.carrierClone` 与隔离进度键的 `task.inst`），
+     * 单槽位失败不中断整轮，结束按简写名逐条汇总。
+     */
+    private fun runCarrierRound() {
+        val slots = parseCarrierSlots(carrierSlotsRaw)
+        Log.i(TAG, "carrier: slots=$slots")
+        if (slots.isEmpty()) {
+            status.text = "没填分身槽位（每行：类型|包名|分身名）"
+            return
+        }
+        val site = siteHttp ?: return run { Log.i(TAG, "carrier: no site session"); status.text = "未登录，没法跑网站任务" }
+        val config = SiteConfigStore(this).load() ?: return run { Log.i(TAG, "carrier: no site config"); status.text = "未配置站点" }
+        val device = AgentService.instance ?: return run { Log.i(TAG, "carrier: no accessibility service"); status.text = "请先开启无障碍服务" }
+        val background = inBackground.isChecked
+        val isDryRun = dryRun?.isChecked == true
+        val commentAccount = commentAccounts.getString("commentAccount.xhs", "")
+        val metrics = windowManager.maximumWindowMetrics
+        val statusBar = metrics.windowInsets.getInsets(WindowInsets.Type.statusBars()).top
+        val dpi = resources.displayMetrics.densityDpi
+        val app = applicationContext
+        status.text = "取任务中…"
+        worker.execute {
+            val fetched = fetchSiteTask(site, config, "xhs-carrier-task")
+            Log.i(TAG, "carrier fetch: error=${fetched.error} task=${fetched.task?.id} pack=${fetched.pack?.id}")
+            if (fetched.error != null || fetched.task == null || fetched.pack == null) {
+                runOnUiThread {
+                    status.text = when {
+                        fetched.error != null -> "取任务失败：${fetched.error}"
+                        fetched.task == null -> "没有可跑的网站任务"
+                        else -> "xhs-carrier-task 包加载失败"
+                    }
+                    if (fetched.skippedWechat > 0) status.append("\n微信任务暂时短路，跳过 ${fetched.skippedWechat} 条")
+                    if (fetched.skippedXhs > 0) status.append("\n小红书任务已跳过 ${fetched.skippedXhs} 条（使用自己的应用分身）")
+                }
+                return@execute
+            }
+            val task = fetched.task
+            val pack = fetched.pack
+            val baseVars = taskVariables(task, parseQuota(task.name), resolvedAppUrl = fetched.resolvedAppUrl, commentAccount = commentAccount)
+            val slotByInstance = LinkedHashMap<String, CarrierSlot>()
+            for (slot in slots) {
+                slotByInstance.putIfAbsent(carrierInstance(slot), slot)
+            }
+            val instances = slotByInstance.keys.toList()
+            val resetPackages = (pack.requires + slotByInstance.values.map { it.pkg }).distinct()
+            val progress = Progress(PrefsProgressStore(app))
+            val proof = buildProof(isDryRun, device, progress, task.platform, app)
+            val cadence = Cadence(CadenceParams(InstallId.of(app)), seed = System.nanoTime(), sleep = Thread::sleep)
+            val ocr = "ocr" in pack.needs
+            device.useOcr(ocr)
+            val startedAt = android.os.SystemClock.uptimeMillis()
+            val lines = java.util.Collections.synchronizedList(mutableListOf<String>())
+            Log.i(TAG, "CARRIER_ROUND start ${pack.id} task=${task.id} instances=$instances")
+            traceFile(pack.id, truncate = true)
+            runOnUiThread { status.text = "运行中：${pack.id}" }
+            val roundResult = runRound(
+                instances = instances,
+                resetBetween = { resetBetweenInstances(device, resetPackages) },
+            ) { inst ->
+                val slot = slotByInstance.getValue(inst)
+                val label = carrierSlotLabel(slot)
+                Log.i(TAG, "CARRIER_ROUND slot ${pack.id} label=$label inst=$inst")
+                traceFile("INSTANCE $inst")
+                if (instances.size > 1) {
+                    lines += "—— $label ——"
+                    val snapshot = synchronized(lines) { lines.joinToString("\n") }
+                    runOnUiThread { status.text = "运行中：${pack.id}（$label）\n$snapshot" }
+                }
+                val slotVars = baseVars + ("task" to JsonObject(
+                    ((baseVars["task"] as? JsonObject)?.toMap() ?: emptyMap()) +
+                        ("carrierKind" to JsonPrimitive(slot.kind)) +
+                        ("carrierPkg" to JsonPrimitive(slot.pkg)) +
+                        ("carrierClone" to JsonPrimitive(slot.clone)),
+                ))
+                executePackOnce(
+                    pack = pack,
+                    variables = slotVars,
+                    instance = inst,
+                    device = device,
+                    progress = progress,
+                    proof = proof,
+                    cadence = cadence,
+                    background = background,
+                    ocr = ocr,
+                    width = metrics.bounds.width(),
+                    height = metrics.bounds.height() - statusBar,
+                    statusBar = statusBar,
+                    dpi = dpi,
+                    app = app,
+                    lines = lines,
+                    runningTitle = if (instances.size > 1) "运行中：${pack.id}（$label）" else "运行中：${pack.id}",
+                )
+            }
+            val summary = carrierRoundSummary(roundResult)
+            val tookMs = android.os.SystemClock.uptimeMillis() - startedAt
+            Log.i(TAG, "CARRIER_ROUND end ${pack.id} $summary failures=${roundResult.failures.size} total=${tookMs}ms")
+            traceFile("END $summary")
+            device.hideHint()
+            if (!roundResult.allOk) {
+                device.showHint("Phone Agent $summary")
+                Handler(Looper.getMainLooper()).postDelayed({ device.hideHint() }, STOP_HINT_MS)
+            }
+            val body = synchronized(lines) { lines.joinToString("\n") }
+            runOnUiThread { status.text = if (body.isEmpty()) summary else "$summary\n$body" }
+        }
+    }
+
     /** 两个实例之间的状态复位：回桌面（ACTION_MAIN + CATEGORY_HOME），并 force-stop 目标 App。 */
     private fun resetBetweenInstances(device: AgentService, packages: List<String>) {
         Log.i(TAG, "ROUND reset home & force-stop packages=$packages")
@@ -833,6 +975,7 @@ class MainActivity : Activity() {
                     ("inst" to JsonPrimitive(instance)) + // task.inst controls launch; task.instance remains the progress label.
                     ("instance" to JsonPrimitive(when {
                         instance.startsWith("container:") || pack.id.endsWith("-container") || pack.id.contains("-container-") -> "容器"
+                        instance.startsWith("standalone:") -> "独立"
                         instance == "clone" || pack.id.endsWith("-clone") -> "分身"
                         else -> "本体"
                     })),
@@ -1067,6 +1210,13 @@ class MainActivity : Activity() {
         const val STOP_HINT_MS = 6_000L
         const val RESET_SETTLE_MS = 1_500L
         const val DEFAULT_CONTAINER_CLONES = "0-小红书,1-小红书"
+        val DEFAULT_CARRIER_SLOTS = listOf(
+            "container|info.red.virtual|0-小红书",
+            "container|info.red.virtual|1-小红书",
+            "container|com.xmei.xiyoufs|0-小红书",
+            "container|com.xmei.xiyoufs|1-小红书",
+            "standalone|dkplugin.mnq.nmk|",
+        ).joinToString("\n")
         const val WUKONG_PACKAGE = "info.red.virtual"
     }
 

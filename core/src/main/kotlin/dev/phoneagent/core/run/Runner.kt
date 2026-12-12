@@ -319,6 +319,7 @@ class Runner(
      */
     private fun screenStep(pack: Pack, index: Int, step: Step, vars: Map<String, JsonElement>, where: String): Pair<JsonElement?, String?> {
         var filled = step.copy(
+            app = step.app?.let { fill(JsonPrimitive(it), vars).jsonPrimitive.content },
             target = step.target?.let { it.copy(find = it.find.map { spec -> fill(spec, vars).jsonObject }) },
             expect = step.expect?.let { fill(it, vars).jsonObject },
             // A typed comment is a variable: `{"text": "{t}"}`.
@@ -326,8 +327,11 @@ class Runner(
         )
         var selectionError: String? = null
         var selectedInstance: Instance? = null
+        if (filled.action == "launch" && filled.app !in pack.requires) {
+            selectionError = "启动包 ${filled.app} 不在 requires 中"
+        }
         val catalog = instances
-        if (filled.action == "launch" && catalog != null) {
+        if (selectionError == null && filled.action == "launch" && catalog != null) {
             val requested = filled.with["instance"] ?: JsonPrimitive("main")
             if (requested is JsonPrimitive && requested.isString && requested.content in setOf("main", "clone", "auto")) {
                 val available = runCatching { catalog.list(filled.app!!) }.getOrNull()

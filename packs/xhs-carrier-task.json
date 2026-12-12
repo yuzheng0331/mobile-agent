@@ -1,0 +1,332 @@
+{
+ "schemaVersion": 1,
+ "id": "xhs-carrier-task",
+ "version": "0.3.7",
+ "author": "phone-agent",
+ "aliases": [
+  "分身槽位的互动任务（容器/独立安装·免进我页）"
+ ],
+ "requires": [
+  "info.red.virtual",
+  "com.xmei.xiyoufs",
+  "dkplugin.mnq.nmk",
+  "com.qihoo.magic",
+  "com.xingin.xhs",
+  "com.bly.chaos.plugin.stub",
+  "com.morgoo.droidplugin.stub",
+  "com.android.permissioncontroller",
+  "com.bly.dkplat"
+ ],
+ "needs": [],
+ "steps": [
+  {
+   "do": "progressGuard",
+   "with": {
+    "platform": "小红书",
+    "instance": "{task.inst}",
+    "account": "slot",
+    "task": "{task.id}"
+   },
+   "save": "done"
+  },
+  {
+   "when": "!done && task.carrierKind == 'container'",
+   "then": [
+    {
+     "do": "clipboard",
+     "with": {
+      "text": "{task.url} {task.inst}"
+     }
+    },
+    {
+     "do": "launch",
+     "app": "{task.carrierPkg}",
+     "expect": {
+      "anyText": [
+       "分身",
+       "新增",
+       "分身大师",
+       "小X",
+       "推荐"
+      ]
+     },
+     "timeoutMs": 15000,
+     "maxRetry": 2,
+     "ifMissing": "承载没起来",
+     "onStuck": "ignore",
+     "with": {
+      "instance": "main"
+     }
+    },
+    {
+     "do": "tap",
+     "target": {
+      "intent": "容器详情页左上角返回（停在详情页时用；列表页没有就跳过）",
+      "find": [
+       {
+        "desc": "返回"
+       },
+       {
+        "text": "返回"
+       }
+      ]
+     },
+     "onStuck": "ignore",
+     "timeoutMs": 3000
+    },
+    {
+     "do": "tap",
+     "target": {
+      "intent": "目标分身",
+      "find": [
+       {
+        "text": "{task.carrierClone}"
+       }
+      ]
+     },
+     "timeoutMs": 15000,
+     "maxRetry": 3,
+     "ifMissing": "没找到分身 {task.carrierClone}"
+    },
+    {
+     "do": "tap",
+     "target": {
+      "intent": "详情页的「打开分身/打开应用」（西游点分身直接进小红书，找不到就跳过）",
+      "find": [
+       {
+        "text": "打开分身"
+       },
+       {
+        "text": "打开应用"
+       }
+      ]
+     },
+     "onStuck": "ignore",
+     "timeoutMs": 5000
+    },
+    {
+     "do": "tap",
+     "target": {
+      "intent": "剪贴板提示里的「查看笔记」（也可能先落在「我」页，弹窗照样在）",
+      "find": [
+       {
+        "text": "查看笔记"
+       }
+      ]
+     },
+     "expect": {
+      "anyText": [
+       "说点什么",
+       "收藏",
+       "评论"
+      ]
+     },
+     "timeoutMs": 45000,
+     "maxRetry": 4,
+     "ifMissing": "没出现剪贴板提示"
+    },
+    {
+     "when": "task.actions.follow",
+     "then": [
+      {
+       "do": "tap",
+       "target": {
+        "intent": "关注",
+        "find": [
+         {
+          "text": "关注",
+          "exact": true
+         }
+        ]
+       },
+       "onStuck": "ignore",
+       "timeoutMs": 3000
+      }
+     ]
+    },
+    {
+     "when": "task.actions.like",
+     "then": [
+      {
+       "do": "tap",
+       "target": {
+        "intent": "点赞",
+        "find": [
+         {
+          "text": "点赞",
+          "unless": "已点赞"
+         }
+        ]
+       },
+       "onStuck": "ignore",
+       "timeoutMs": 3000
+      }
+     ]
+    },
+    {
+     "when": "task.actions.favorite",
+     "then": [
+      {
+       "do": "tap",
+       "target": {
+        "intent": "收藏",
+        "find": [
+         {
+          "text": "收藏",
+          "unless": "已收藏"
+         }
+        ]
+       },
+       "onStuck": "ignore",
+       "timeoutMs": 3000
+      }
+     ]
+    },
+    {
+     "do": "submitProof",
+     "with": {
+      "taskId": "{task.id}"
+     }
+    },
+    {
+     "do": "progressDone",
+     "with": {
+      "platform": "小红书",
+      "instance": "{task.inst}",
+      "account": "slot",
+      "task": "{task.id}"
+     }
+    }
+   ]
+  },
+  {
+   "when": "!done && task.carrierKind == 'standalone'",
+   "then": [
+    {
+     "do": "clipboard",
+     "with": {
+      "text": "{task.url} {task.inst}"
+     }
+    },
+    {
+     "do": "launch",
+     "app": "{task.carrierPkg}",
+     "expect": {
+      "anyText": [
+       "我",
+       "首页",
+       "关注",
+       "推荐",
+       "说点什么"
+      ]
+     },
+     "timeoutMs": 15000,
+     "maxRetry": 2,
+     "ifMissing": "独立安装的包没起来",
+     "onStuck": "ignore",
+     "with": {
+      "instance": "main"
+     }
+    },
+    {
+     "do": "tap",
+     "target": {
+      "intent": "剪贴板提示里的「查看笔记」",
+      "find": [
+       {
+        "text": "查看笔记"
+       }
+      ]
+     },
+     "expect": {
+      "anyText": [
+       "说点什么",
+       "收藏",
+       "评论"
+      ]
+     },
+     "timeoutMs": 45000,
+     "maxRetry": 4,
+     "ifMissing": "没出现剪贴板提示"
+    },
+    {
+     "when": "task.actions.follow",
+     "then": [
+      {
+       "do": "tap",
+       "target": {
+        "intent": "关注",
+        "find": [
+         {
+          "text": "关注",
+          "exact": true
+         }
+        ]
+       },
+       "onStuck": "ignore",
+       "timeoutMs": 3000
+      }
+     ]
+    },
+    {
+     "when": "task.actions.like",
+     "then": [
+      {
+       "do": "tap",
+       "target": {
+        "intent": "点赞",
+        "find": [
+         {
+          "text": "点赞",
+          "unless": "已点赞"
+         }
+        ]
+       },
+       "onStuck": "ignore",
+       "timeoutMs": 3000
+      }
+     ]
+    },
+    {
+     "when": "task.actions.favorite",
+     "then": [
+      {
+       "do": "tap",
+       "target": {
+        "intent": "收藏",
+        "find": [
+         {
+          "text": "收藏",
+          "unless": "已收藏"
+         }
+        ]
+       },
+       "onStuck": "ignore",
+       "timeoutMs": 3000
+      }
+     ]
+    },
+    {
+     "do": "submitProof",
+     "with": {
+      "taskId": "{task.id}"
+     }
+    },
+    {
+     "do": "progressDone",
+     "with": {
+      "platform": "小红书",
+      "instance": "{task.inst}",
+      "account": "slot",
+      "task": "{task.id}"
+     }
+    }
+   ]
+  },
+  {
+   "do": "back",
+   "onStuck": "ignore",
+   "timeoutMs": 1500
+  }
+ ]
+}

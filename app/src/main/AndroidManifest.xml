@@ -23,6 +23,10 @@
         <package android:name="com.quark.browser" />
     <package android:name="com.larus.nova" />
         <package android:name="info.red.virtual" />
+        <package android:name="com.xmei.xiyoufs" />
+        <package android:name="dkplugin.mnq.nmk" />
+        <package android:name="com.qihoo.magic" />
+        <package android:name="com.bly.dkplat" />
     </queries>
 
     <application

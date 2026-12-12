@@ -207,11 +207,32 @@ class AgentService : AccessibilityService(), Device {
 
     override fun capture(): Frame = capture(display)
 
-    override fun capture(displayId: Int): Frame {
+    /** 服务是否还在提供窗口信息；false 通常是系统把它标记成 crashed，需要用户重新开关一次无障碍。 */
+    fun healthy(displayId: Int = 0): Boolean = windowsOnAllDisplays?.get(displayId) != null
+
+    override fun capture(displayId: Int): Frame = try {
+        captureUnguarded(displayId)
+    } catch (t: Throwable) {
+        // 任何节点级异常都不许把服务带崩：崩一次之后系统就不再供给窗口，整轮都会假失败。
+        Log.e("PhoneAgent", "capture crashed: ${t.javaClass.simpleName}: ${t.message}")
+        Frame(packageName = null, tree = UiNode(children = emptyList()), toasts = emptyList())
+    }
+
+    private fun captureUnguarded(displayId: Int): Frame {
         val nodes = IdentityHashMap<UiNode, AccessibilityNodeInfo>()
-        val roots = (windowsOnAllDisplays[displayId] ?: emptyList())
+        var roots = (windowsOnAllDisplays[displayId] ?: emptyList())
             .mapNotNull { it.root }
             .filter { it.packageName != packageName }
+        // windowsOnAllDisplays 只在服务收到窗口事件后更新，插件窗口（如小X的 stub）有时拿不到。
+        // 列表为空时退一步用当前活动窗口，仍然排除本进程。
+        var via = "windows"
+        if (roots.isEmpty() && displayId == 0) {
+            val active = rootInActiveWindow
+            if (active != null && active.packageName != packageName) {
+                roots = listOf(active); via = "activeRoot"
+            }
+        }
+        Log.i("PhoneAgent", "capture display=$displayId via=$via wins=${windowsOnAllDisplays[displayId]?.size ?: -1} roots=${roots.size}")
         val tree = UiNode(children = roots.map { convert(it, nodes, shift(displayId)) })
         lastNodes = nodes
         lastDisplayId = displayId

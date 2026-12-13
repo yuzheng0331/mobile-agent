@@ -114,8 +114,12 @@ class DisplayProbeReceiver : BroadcastReceiver() {
             }
             "find" -> {
                 val label = intent.getStringExtra("label")
-                val node = service.capture(display).tree?.walk()?.firstOrNull { it.text == label || it.desc == label }
-                Log.i(TAG, "find display $display: ${node?.bounds ?: "no such node"}")
+                val frame = service.capture(display)
+                val node = frame.tree?.walk()?.firstOrNull { it.text == label || it.desc == label }
+                val wins = service.windowSummary(display)
+                val line = "find [$label] display=$display → ${node?.bounds ?: "no such node"} | pkg=${frame.packageName} | $wins\n"
+                runCatching { java.io.File(service.filesDir, "probe.txt").appendText(line) }
+                Log.i(TAG, line.trim())
             }
             "click" -> {
                 val label = intent.getStringExtra("label")

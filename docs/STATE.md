@@ -282,6 +282,8 @@
 
 - **容器插件窗口：手势 tap 无效，ACTION_CLICK 有效（2026-12-13 真机对照）**：剪贴板弹窗可见时，同坐标 `adb shell input tap 540 1724` 能进笔记；我们原来 `tap` 走 `AccessibilityService.dispatchGesture`，在西游/小X 容器里 `NO_EFFECT`/点不到。改走 `ACTION_CLICK`（新动作 `click`，T-066，含最多 4 层可点祖先回退）后实测进笔记成功。经验：容器内的**弹窗/插件窗口**用 `click`；容器自己界面（分身列表等）用 `tap` 仍正常。另：剪贴板内容做唯一化时链接本体不能改动（`…/o/xxx2` 会让小红书不认），要在**前缀**加差异。
 
+- **`wins=null` 是另一种坏状态：服务 bound 但拿不到窗口（2026-12-13）**：反复用 `settings put secure enabled_accessibility_services` 切换会把服务切到"bound 但 `windowsOnAllDisplays` 为 null"，此时 `dumpsys accessibility` 显示 Bound 且 Crashed 为空，但所有 `find` 都 `no such node`、launch 也没有 `fg0`。判活：探针 `do=find` 会把 `wins=N [包名:类型…]` 写进 `files/probe.txt`；`wins=null` 即坏。恢复：把 enabled 置空 → 等 3s → 重新写入 → 等 6s（重绑后实测 `wins=4`，随后 `find` 命中弹窗、`click` 成功进笔记）。教训：排查顺序应为 ①`Crashed services` ②`wins` 是否为 null ③再看找法/坐标。
+
 ## 下一步
 
 0. 评论链路：把 `xhs-comment` 也改成「先读当前昵称 → 记账 → 再切号」，与 `xhs-task` 一致。

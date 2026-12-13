@@ -209,6 +209,16 @@ class AgentService : AccessibilityService(), Device {
     override fun capture(): Frame = capture(display)
 
     /** 服务是否还在提供窗口信息；false 通常是系统把它标记成 crashed，需要用户重新开关一次无障碍。 */
+    /** 调试用：当前窗口列表摘要（包名:类型），用于判断插件窗口是否进得来。 */
+    fun windowSummary(displayId: Int = 0): String {
+        val wins = windowsOnAllDisplays?.get(displayId) ?: return "wins=null"
+        val items = wins.joinToString(", ") { w ->
+            val pkg = runCatching { w.root?.packageName?.toString() }.getOrNull() ?: "-"
+            "$pkg:${w.type}"
+        }
+        return "wins=${wins.size} [$items]"
+    }
+
     fun healthy(displayId: Int = 0): Boolean = windowsOnAllDisplays?.get(displayId) != null
 
     override fun capture(displayId: Int): Frame = try {

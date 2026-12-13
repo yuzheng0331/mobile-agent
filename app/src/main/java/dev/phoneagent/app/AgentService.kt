@@ -412,6 +412,13 @@ class AgentService : AccessibilityService(), Device {
                     awaitSettle(LAUNCH_POLL_MS)
                     if (isLaunchReady(foreground(0), pkg)) return true
                 }
+                // 先给 400ms 让窗口建立，再看窗口列表：插件式承载的 rootInActiveWindow 常为 null，
+                // 只靠 foreground 会在 5 秒后才判定失败并重启，把第一次弹的剪贴板提示顶掉。
+                awaitSettle(400)
+                if (windowsOnAllDisplays?.get(0)?.any { it.root?.packageName == pkg } == true) {
+                    Log.i("PhoneAgent", "launchInstance $pkg ready via windows (early)")
+                    return true
+                }
                 if (awaitLaunchReady(pkg, { foreground(0) }, ::nowMs)) return true
                 // 插件式承载的 rootInActiveWindow 常为 null：判定失败会再启动一次，第二次启动会关掉第一次弹出的剪贴板提示（剪贴板已消耗）→ 之后再也点不到。
                 if (windowsOnAllDisplays?.get(0)?.any { it.root?.packageName == pkg } == true) {

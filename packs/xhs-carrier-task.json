@@ -1,7 +1,7 @@
 {
  "schemaVersion": 1,
  "id": "xhs-carrier-task",
- "version": "0.5.2",
+ "version": "0.5.4",
  "author": "phone-agent",
  "aliases": [
   "分身槽位的互动任务（容器/独立安装·免进我页）"
@@ -43,14 +43,15 @@
      "app": "{task.carrierPkg}",
      "expect": {
       "anyText": [
-       "分身",
-       "新增",
-       "分身大师",
-       "小X",
-       "推荐"
+       "查看笔记",
+       "我",
+       "首页",
+       "关注",
+       "推荐",
+       "说点什么"
       ]
      },
-     "timeoutMs": 15000,
+     "timeoutMs": 12000,
      "maxRetry": 2,
      "ifMissing": "承载没起来",
      "onStuck": "ignore",
@@ -139,25 +140,7 @@
      },
      "timeoutMs": 45000,
      "maxRetry": 1,
-     "onStuck": "ignore"
-    },
-    {
-     "do": "tap",
-     "target": {
-      "intent": "兜底：弹窗按钮的固定位置（窗口 root 读不到时节点找不着）",
-      "find": [
-       {
-        "at": {
-         "left": 0.5,
-         "top": 0.705
-        },
-        "unit": "fraction",
-        "why": "剪贴板弹窗是独立窗口，某些容器里它的 root 读不到（无障碍拿不到节点），只能按比例点按钮；位置来自实测：按钮 y 区间 1669–1780，取 0.705 以免碰到下面的「下次再说」(1792 起)"
-       }
-      ]
-     },
-     "onStuck": "ignore",
-     "timeoutMs": 3000
+     "ifMissing": "45 秒内没等到剪贴板提示"
     },
     {
      "do": "read",
@@ -262,6 +245,7 @@
      "app": "{task.carrierPkg}",
      "expect": {
       "anyText": [
+       "查看笔记",
        "我",
        "首页",
        "关注",
@@ -269,7 +253,7 @@
        "说点什么"
       ]
      },
-     "timeoutMs": 15000,
+     "timeoutMs": 12000,
      "maxRetry": 2,
      "ifMissing": "独立安装的包没起来",
      "onStuck": "ignore",
@@ -296,25 +280,7 @@
      },
      "timeoutMs": 45000,
      "maxRetry": 1,
-     "onStuck": "ignore"
-    },
-    {
-     "do": "tap",
-     "target": {
-      "intent": "兜底：弹窗按钮的固定位置（窗口 root 读不到时节点找不着）",
-      "find": [
-       {
-        "at": {
-         "left": 0.5,
-         "top": 0.705
-        },
-        "unit": "fraction",
-        "why": "剪贴板弹窗是独立窗口，某些容器里它的 root 读不到（无障碍拿不到节点），只能按比例点按钮；位置来自实测：按钮 y 区间 1669–1780，取 0.705 以免碰到下面的「下次再说」(1792 起)"
-       }
-      ]
-     },
-     "onStuck": "ignore",
-     "timeoutMs": 3000
+     "ifMissing": "45 秒内没等到剪贴板提示"
     },
     {
      "do": "read",

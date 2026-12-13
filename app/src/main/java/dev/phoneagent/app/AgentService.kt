@@ -420,6 +420,20 @@ class AgentService : AccessibilityService(), Device {
         false
     }
 
+    /**
+     * 等"前台是该包"或"窗口列表里出现该包"。插件式承载的 rootInActiveWindow 常为 null，
+     * 只看前台会误判失败并二次启动，而二次启动会把第一次弹出的剪贴板提示顶掉。
+     */
+    private fun awaitLaunchReadyOrWindow(pkg: String, timeoutMs: Long = 6_000L): Boolean {
+        val deadline = nowMs() + timeoutMs
+        while (nowMs() < deadline) {
+            if (isLaunchReady(foreground(0), pkg)) return true
+            if (windowsOnAllDisplays?.get(0)?.any { it.root?.packageName == pkg } == true) return true
+            Thread.sleep(150)
+        }
+        return false
+    }
+
     private fun startInstanceMain(
         launcherApps: LauncherApps,
         pkg: String,
@@ -430,25 +444,12 @@ class AgentService : AccessibilityService(), Device {
         val options = if (display == 0) null else ActivityOptions.makeBasic().setLaunchDisplayId(display).toBundle()
         val wasForeground = foreground(display) == pkg
         if (display == 0) {
-            repeat(2) {
-                if (!startMainActivitySafely(launcherApps, component, profile, null)) return false
-                if (wasForeground) {
-                    awaitSettle(LAUNCH_POLL_MS)
-                    if (isLaunchReady(foreground(0), pkg)) return true
-                }
-                // 先给 400ms 让窗口建立，再看窗口列表：插件式承载的 rootInActiveWindow 常为 null，
-                // 只靠 foreground 会在 5 秒后才判定失败并重启，把第一次弹的剪贴板提示顶掉。
-                awaitSettle(400)
-                if (windowsOnAllDisplays?.get(0)?.any { it.root?.packageName == pkg } == true) {
-                    Log.i("PhoneAgent", "launchInstance $pkg ready via windows (early)")
-                    return true
-                }
-                if (awaitLaunchReady(pkg, { foreground(0) }, ::nowMs)) return true
-                // 插件式承载的 rootInActiveWindow 常为 null：判定失败会再启动一次，第二次启动会关掉第一次弹出的剪贴板提示（剪贴板已消耗）→ 之后再也点不到。
-                if (windowsOnAllDisplays?.get(0)?.any { it.root?.packageName == pkg } == true) {
-                    Log.i("PhoneAgent", "launchInstance $pkg ready via windows")
-                    return true
-                }
+            // 只启动一次：判定"没起来"再启动会顶掉第一次弹出的剪贴板提示（剪贴板已消耗 → 再也不弹）。
+            if (!startMainActivitySafely(launcherApps, component, profile, null)) return false
+            if (wasForeground) awaitSettle(LAUNCH_POLL_MS)
+            if (awaitLaunchReadyOrWindow(pkg)) {
+                Log.i("PhoneAgent", "launchInstance $pkg ready")
+                return true
             }
             return awaitForeground(pkg, 0)
         } else {

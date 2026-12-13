@@ -288,6 +288,8 @@
 
 - **小X 槽位打通（2026-12-13，3/3 全绿）**：完整根因链是四层叠在一起——① 剪贴板内容每轮完全相同 → 小红书读过一次就不再弹（修：`task.stamp`，每轮唯一）；② 弹窗在启动后 10–20 秒才出现，而 `click` 只等 8 秒（修：等 45 秒）；③ `startInstanceMain`/`launch` 判定"没起来"会二次启动，把第一次的弹窗顶掉（修：窗口列表命中即成功）；④ 活动窗口 root 为 null 时整帧 `packageName=null` 被误判 `WRONG_APP`（修：T-068 `isForeign` + foreground 回退）。另：`click` 改为跨最近 4 帧查 `AccessibilityNodeInfo`（节点来自更早的帧，直查必然落空）。排障已经内置：`files/runner-debug.txt` 记录每步开始与每帧 `pkg/nodes/prompt/unchanged`。
 
+- **小X 槽位端到端跑通（2026-12-13，节点命中而非坐标兜底）**：轨迹 `launch 8.7s → click 找 6ms SUCCESS → read 说点什么 56ms → 关注/点赞 → submitProof`，诊断 `step 3 click` 紧跟两帧 `prompt=true`。决定性改动是**launch 的 `expect` 加入「查看笔记」**：弹窗只在启动后约 1–8 秒存在，而原来的 expect 要等 feed 载入（约 5 秒），等 launch 返回时弹窗已被销毁。配套四条（缺一不可）：剪贴板每轮唯一（`task.stamp`）、`launchInstance` 只启动一次、前台判定加"窗口列表出现该包"回退、click 跨最近 4 帧查节点。小X 槽位配置为 `standalone|dkplugin.mnq.nmk|`。
+
 ## 下一步
 
 0. 评论链路：把 `xhs-comment` 也改成「先读当前昵称 → 记账 → 再切号」，与 `xhs-task` 一致。

@@ -290,6 +290,15 @@
 
 - **小X 槽位端到端跑通（2026-12-13，节点命中而非坐标兜底）**：轨迹 `launch 8.7s → click 找 6ms SUCCESS → read 说点什么 56ms → 关注/点赞 → submitProof`，诊断 `step 3 click` 紧跟两帧 `prompt=true`。决定性改动是**launch 的 `expect` 加入「查看笔记」**：弹窗只在启动后约 1–8 秒存在，而原来的 expect 要等 feed 载入（约 5 秒），等 launch 返回时弹窗已被销毁。配套四条（缺一不可）：剪贴板每轮唯一（`task.stamp`）、`launchInstance` 只启动一次、前台判定加"窗口列表出现该包"回退、click 跨最近 4 帧查节点。小X 槽位配置为 `standalone|dkplugin.mnq.nmk|`。
 
+- **槽位扩到 4 个且全绿（2026-12-13）**：当前配置
+  ```
+  container|info.red.virtual|0-小红书
+  container|info.red.virtual|1-小红书
+  container|com.xmei.xiyoufs|0_小红书
+  standalone|dkplugin.mnq.nmk|
+  ```
+  西游此前被判"不稳定"，实为同一组时序问题（launch 等 feed、弹窗寿命 1–8 秒、二次启动）；v0.5.4 修完后西游一次通过：`第 5 步 tap 点分身 → 第 7 步 click 查看笔记(找 4722) SUCCESS → read 说点什么 186ms SUCCESS → 关注 → submitProof`。
+
 ## 下一步
 
 0. 评论链路：把 `xhs-comment` 也改成「先读当前昵称 → 记账 → 再切号」，与 `xhs-task` 一致。

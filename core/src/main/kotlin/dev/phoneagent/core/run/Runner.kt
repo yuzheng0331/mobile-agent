@@ -406,6 +406,7 @@ class Runner(
     }
 
     private fun runStep(index: Int, step: Step, allowed: List<String>, screen: JsonObject?, selectedInstance: Instance? = null): StepTrace {
+        runCatching { device.debugLog("step ${index + 1} ${step.action} timeout=${step.timeoutMs} max=${step.max}") }
         val action = registry.actions.getValue(step.action!!)
         var hit: IndexedValue<Target>? = null
         var attempts = 0
@@ -428,7 +429,7 @@ class Runner(
                     var start = device.nowMs()
                     val frame = capture()
                     lastSeen = frame
-                    if (frame.packageName !in allowed) return trace(Outcome.WRONG_APP)
+                    if (isForeign(frame, allowed)) return trace(Outcome.WRONG_APP)
                     val enough = countBlankImages(frame) >= minImages
                     findMs += device.nowMs() - start
                     if (enough) {
@@ -453,7 +454,7 @@ class Runner(
                 var start = device.nowMs()
                 val frame = capture()
                 lastSeen = frame
-                if (frame.packageName !in allowed) return trace(Outcome.WRONG_APP)
+                if (isForeign(frame, allowed)) return trace(Outcome.WRONG_APP)
                 hit = findTarget(step, frame)?.takeIf {
                     val bounds = it.value.bounds
                     bounds.right > bounds.left && bounds.bottom > bounds.top &&
@@ -494,11 +495,11 @@ class Runner(
                     // the answer is final: no second screenshot and OCR (each ~0.4 s + ~3 s).
                     findTarget(step, confirmed)
                 } else {
-                    waitFor(step.timeoutMs, seed) { frame -> if (frame.packageName in allowed) findTarget(step, frame) else null }
+                    waitFor(step.timeoutMs, seed) { frame -> if (!isForeign(frame, allowed)) findTarget(step, frame) else null }
                 }
                 findMs += device.nowMs() - start
                 if (hit == null) {
-                    return trace(if (capture().packageName in allowed) Outcome.MISSING else Outcome.WRONG_APP)
+                    return trace(if (isForeign(capture(), allowed)) Outcome.WRONG_APP else Outcome.MISSING)
                 }
                 // Mailbox for the step's `save` (I3: text never rides in StepTrace); a coordinate
                 // target (no node) leaves it null, which screenStep reads as nothing to save
@@ -589,6 +590,11 @@ class Runner(
             frame = null
             // The same screen gives the same answer: skip it rather than run OCR again (~3 s).
             val unchanged = seen != null && now.packageName == seen.packageName && now.toasts == seen.toasts && now.sameScreen(seen)
+            // 诊断：每帧记录包名与「查看笔记」是否存在，用来判断"是没进树"还是"被同屏跳过"。
+            runCatching {
+                val hasPrompt = now.nodes().any { it.text?.trim() == "查看笔记" }
+                device.debugLog("waitFor pkg=${now.packageName} nodes=${now.nodes().count()} prompt=$hasPrompt unchanged=$unchanged")
+            }
             if (!unchanged) {
                 seen = now
                 lastSeen = now
@@ -601,6 +607,10 @@ class Runner(
     }
 
     private fun capture() = device.capture().also { it.focus = acted }
+
+    /** 只有明确的“别的 App”才算走错；null 表示这一帧还没读到前台包名，继续等。 */
+    private fun isForeign(frame: Frame, allowed: List<String>) =
+        frame.packageName != null && frame.packageName !in allowed
 
     /** Whether every finder of the step reads the screenshot (OCR, layout) rather than the tree. */
     private fun readsScreenshot(step: Step) =

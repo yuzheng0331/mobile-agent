@@ -209,7 +209,29 @@ class AgentService : AccessibilityService(), Device {
     override fun capture(): Frame = capture(display)
 
     /** 服务是否还在提供窗口信息；false 通常是系统把它标记成 crashed，需要用户重新开关一次无障碍。 */
+    /** 最近几帧的节点映射：Runner 手里的 UiNode 来自更早的帧，跨帧查询才点得到。 */
+    private val lastNodesHistory = ArrayDeque<IdentityHashMap<UiNode, AccessibilityNodeInfo>>()
+
     /** 调试用：当前窗口列表摘要（包名:类型），用于判断插件窗口是否进得来。 */
+    /**
+     * 活动窗口的包名；活动窗口 root 为 null（插件式弹窗常见）时，退回到窗口列表里最上面那个有 root 的包。
+     * null 只代表"这一帧读不到"，不代表走错 App。
+     */
+    private fun topRootPackage(): String? {
+        rootInActiveWindow?.packageName?.toString()?.let { return it }
+        val wins = windowsOnAllDisplays?.get(0) ?: return null
+        return wins.firstNotNullOfOrNull { w -> runCatching { w.root?.packageName?.toString() }.getOrNull() }
+    }
+
+    /** 把 Runner 的诊断行写进 files/runner-debug.txt（只用于真机排查）。 */
+    override fun debugLog(line: String) {
+        runCatching {
+            val f = java.io.File(filesDir, "runner-debug.txt")
+            if (f.length() > 256 * 1024) f.delete()
+            f.appendText(line + "\n")
+        }
+    }
+
     fun windowSummary(displayId: Int = 0): String {
         val wins = windowsOnAllDisplays?.get(displayId) ?: return "wins=null"
         val items = wins.joinToString(", ") { w ->
@@ -245,6 +267,8 @@ class AgentService : AccessibilityService(), Device {
         }
         Log.i("PhoneAgent", "capture display=$displayId via=$via wins=${windowsOnAllDisplays[displayId]?.size ?: -1} roots=${roots.size}")
         val tree = UiNode(children = roots.map { convert(it, nodes, shift(displayId)) })
+        lastNodesHistory.addLast(nodes)
+        while (lastNodesHistory.size > 4) lastNodesHistory.removeFirst()
         lastNodes = nodes
         lastDisplayId = displayId
         val since = nowMs() - TOAST_WINDOW_MS
@@ -271,7 +295,7 @@ class AgentService : AccessibilityService(), Device {
 
     /** The app in front on a display: the active window's on the main one, the topmost app window's elsewhere. */
     fun foreground(displayId: Int): String? =
-        if (displayId == 0) rootInActiveWindow?.packageName?.toString()
+        if (displayId == 0) topRootPackage()
         else windowsOnAllDisplays[displayId]?.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }?.root?.packageName?.toString()
 
     /**
@@ -533,13 +557,21 @@ class AgentService : AccessibilityService(), Device {
     }
 
     override fun click(node: UiNode): Boolean = runCatching {
-        val info = lastNodes[node] ?: return@runCatching false
-        clickWithAncestorFallback(
+        // Runner 手里的节点来自更早的帧；lastNodes 每帧重建，必须跨最近几帧查，否则永远查不到。
+        val info = lastNodes[node]
+            ?: lastNodesHistory.asReversed().firstNotNullOfOrNull { it[node] }
+            ?: run {
+                debugLog("click MISS node='${node.text}' bounds=${node.bounds} lastNodes=${lastNodes.size} history=${lastNodesHistory.size}")
+                return@runCatching false
+            }
+        val clicked = clickWithAncestorFallback(
             node = info,
             parentOf = { it.parent },
             isClickable = { it.isClickable },
             performClick = { it.performAction(AccessibilityNodeInfo.ACTION_CLICK) },
         )
+        debugLog("click node='${node.text}' bounds=${node.bounds} info=${info.packageName} clickable=${info.isClickable} ok=$clicked")
+        clicked
     }.getOrDefault(false)
 
     // Android 10+ permits background writes but restricts reads: copy before switching to the target app.

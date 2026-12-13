@@ -286,6 +286,8 @@
 
 - **小X弹窗“出现又消失”＝launch 二次启动（2026-12-13 外部采样定案）**：轮次跑到小X时，外部每 2 秒采样显示：第 2 秒 `find 查看笔记` 命中 `Box(165,1669,915,1780)`，第 4 秒即 `no such node`，而该轮 `launch` 仍耗时 13s（`动 7737 / 查 5063`）。原因：`startInstanceMain` 的 `repeat(2)` 在 `rootInActiveWindow` 为 null 时判定失败 → 第二次 `startMainActivity` → 第一次弹出的剪贴板提示被顶掉，而剪贴板已被消耗 → 之后 40s 都找不到节点。修法：`startInstanceMain` 与 `launch` 一样，窗口列表里出现该包即视为启动成功（日志 `launchInstance … ready via windows`）。
 
+- **小X 槽位打通（2026-12-13，3/3 全绿）**：完整根因链是四层叠在一起——① 剪贴板内容每轮完全相同 → 小红书读过一次就不再弹（修：`task.stamp`，每轮唯一）；② 弹窗在启动后 10–20 秒才出现，而 `click` 只等 8 秒（修：等 45 秒）；③ `startInstanceMain`/`launch` 判定"没起来"会二次启动，把第一次的弹窗顶掉（修：窗口列表命中即成功）；④ 活动窗口 root 为 null 时整帧 `packageName=null` 被误判 `WRONG_APP`（修：T-068 `isForeign` + foreground 回退）。另：`click` 改为跨最近 4 帧查 `AccessibilityNodeInfo`（节点来自更早的帧，直查必然落空）。排障已经内置：`files/runner-debug.txt` 记录每步开始与每帧 `pkg/nodes/prompt/unchanged`。
+
 ## 下一步
 
 0. 评论链路：把 `xhs-comment` 也改成「先读当前昵称 → 记账 → 再切号」，与 `xhs-task` 一致。

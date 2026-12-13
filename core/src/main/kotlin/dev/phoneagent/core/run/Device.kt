@@ -42,6 +42,9 @@ interface Device : Perception {
     fun awaitSettle(timeoutMs: Long): Boolean
 
     fun nowMs(): Long
+
+    /** 调试用：把一行诊断写进实现方决定的位置（默认丢弃）。 */
+    fun debugLog(line: String) {}
 }
 
 const val CLICK_MAX_ANCESTORS = 4
@@ -65,4 +68,5 @@ fun <N> clickWithAncestorFallback(
         current = parentOf(ancestor)
     }
     false
+
 }.getOrDefault(false)

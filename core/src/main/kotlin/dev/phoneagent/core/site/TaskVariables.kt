@@ -10,9 +10,17 @@ import kotlinx.serialization.json.put
 private fun firstUrl(raw: String?): String =
     raw?.let { Regex("""https?://\S+""").find(it)?.value } ?: ""
 
-fun taskVariables(task: Task, quota: Quota, resolvedAppUrl: String? = null, commentAccount: String? = null): Map<String, JsonElement> = mapOf(
+fun taskVariables(
+    task: Task,
+    quota: Quota,
+    resolvedAppUrl: String? = null,
+    commentAccount: String? = null,
+    /** 每次运行都不同：剪贴板内容必须变，否则小红书读过一次就不再弹提示。 */
+    stamp: Long = System.currentTimeMillis(),
+): Map<String, JsonElement> = mapOf(
     "task" to buildJsonObject {
         put("id", task.id)
+        put("stamp", stamp)
         put("name", task.name)
         put("platform", task.platform)
         put("commentAccount", commentAccount ?: "")

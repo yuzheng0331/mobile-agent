@@ -1,7 +1,7 @@
 {
  "schemaVersion": 1,
  "id": "xhs-carrier-task",
- "version": "0.5.0",
+ "version": "0.5.2",
  "author": "phone-agent",
  "aliases": [
   "分身槽位的互动任务（容器/独立安装·免进我页）"
@@ -35,7 +35,7 @@
     {
      "do": "clipboard",
      "with": {
-      "text": "{task.url} {task.inst}"
+      "text": "{task.url} {task.stamp}"
      }
     },
     {
@@ -137,8 +137,41 @@
        "评论"
       ]
      },
-     "timeoutMs": 40000,
-     "maxRetry": 3,
+     "timeoutMs": 45000,
+     "maxRetry": 1,
+     "onStuck": "ignore"
+    },
+    {
+     "do": "tap",
+     "target": {
+      "intent": "兜底：弹窗按钮的固定位置（窗口 root 读不到时节点找不着）",
+      "find": [
+       {
+        "at": {
+         "left": 0.5,
+         "top": 0.705
+        },
+        "unit": "fraction",
+        "why": "剪贴板弹窗是独立窗口，某些容器里它的 root 读不到（无障碍拿不到节点），只能按比例点按钮；位置来自实测：按钮 y 区间 1669–1780，取 0.705 以免碰到下面的「下次再说」(1792 起)"
+       }
+      ]
+     },
+     "onStuck": "ignore",
+     "timeoutMs": 3000
+    },
+    {
+     "do": "read",
+     "target": {
+      "intent": "确认已进笔记",
+      "find": [
+       {
+        "text": "说点什么..."
+       }
+      ]
+     },
+     "save": "_note",
+     "timeoutMs": 15000,
+     "maxRetry": 2,
      "ifMissing": "点了查看笔记但没进入笔记页"
     },
     {
@@ -221,7 +254,7 @@
     {
      "do": "clipboard",
      "with": {
-      "text": "{task.url} {task.inst}"
+      "text": "{task.url} {task.stamp}"
      }
     },
     {
@@ -261,8 +294,41 @@
        "评论"
       ]
      },
-     "timeoutMs": 40000,
-     "maxRetry": 3,
+     "timeoutMs": 45000,
+     "maxRetry": 1,
+     "onStuck": "ignore"
+    },
+    {
+     "do": "tap",
+     "target": {
+      "intent": "兜底：弹窗按钮的固定位置（窗口 root 读不到时节点找不着）",
+      "find": [
+       {
+        "at": {
+         "left": 0.5,
+         "top": 0.705
+        },
+        "unit": "fraction",
+        "why": "剪贴板弹窗是独立窗口，某些容器里它的 root 读不到（无障碍拿不到节点），只能按比例点按钮；位置来自实测：按钮 y 区间 1669–1780，取 0.705 以免碰到下面的「下次再说」(1792 起)"
+       }
+      ]
+     },
+     "onStuck": "ignore",
+     "timeoutMs": 3000
+    },
+    {
+     "do": "read",
+     "target": {
+      "intent": "确认已进笔记",
+      "find": [
+       {
+        "text": "说点什么..."
+       }
+      ]
+     },
+     "save": "_note",
+     "timeoutMs": 15000,
+     "maxRetry": 2,
      "ifMissing": "点了查看笔记但没进入笔记页"
     },
     {

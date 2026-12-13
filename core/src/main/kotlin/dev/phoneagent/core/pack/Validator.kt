@@ -31,6 +31,7 @@ private val TASK = Type.Obj(mapOf(
     "id" to STRING, "name" to STRING, "platform" to STRING, "linkUrl" to STRING, "url" to STRING,
     "appUrl" to STRING, "commentAccount" to STRING, "wechatAccount" to STRING, "instance" to STRING, "inst" to STRING,
     "containerClone" to STRING, "carrierKind" to STRING, "carrierPkg" to STRING, "carrierClone" to STRING,
+    "stamp" to NUMBER,
     "actions" to Type.Obj(mapOf("like" to BOOL, "favorite" to BOOL, "follow" to BOOL, "comment" to BOOL)),
 ))
 

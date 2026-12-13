@@ -413,6 +413,11 @@ class AgentService : AccessibilityService(), Device {
                     if (isLaunchReady(foreground(0), pkg)) return true
                 }
                 if (awaitLaunchReady(pkg, { foreground(0) }, ::nowMs)) return true
+                // 插件式承载的 rootInActiveWindow 常为 null：判定失败会再启动一次，第二次启动会关掉第一次弹出的剪贴板提示（剪贴板已消耗）→ 之后再也点不到。
+                if (windowsOnAllDisplays?.get(0)?.any { it.root?.packageName == pkg } == true) {
+                    Log.i("PhoneAgent", "launchInstance $pkg ready via windows")
+                    return true
+                }
             }
             return awaitForeground(pkg, 0)
         } else {

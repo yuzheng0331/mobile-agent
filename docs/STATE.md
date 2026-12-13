@@ -284,6 +284,8 @@
 
 - **`wins=null` 是另一种坏状态：服务 bound 但拿不到窗口（2026-12-13）**：反复用 `settings put secure enabled_accessibility_services` 切换会把服务切到"bound 但 `windowsOnAllDisplays` 为 null"，此时 `dumpsys accessibility` 显示 Bound 且 Crashed 为空，但所有 `find` 都 `no such node`、launch 也没有 `fg0`。判活：探针 `do=find` 会把 `wins=N [包名:类型…]` 写进 `files/probe.txt`；`wins=null` 即坏。恢复：把 enabled 置空 → 等 3s → 重新写入 → 等 6s（重绑后实测 `wins=4`，随后 `find` 命中弹窗、`click` 成功进笔记）。教训：排查顺序应为 ①`Crashed services` ②`wins` 是否为 null ③再看找法/坐标。
 
+- **小X弹窗“出现又消失”＝launch 二次启动（2026-12-13 外部采样定案）**：轮次跑到小X时，外部每 2 秒采样显示：第 2 秒 `find 查看笔记` 命中 `Box(165,1669,915,1780)`，第 4 秒即 `no such node`，而该轮 `launch` 仍耗时 13s（`动 7737 / 查 5063`）。原因：`startInstanceMain` 的 `repeat(2)` 在 `rootInActiveWindow` 为 null 时判定失败 → 第二次 `startMainActivity` → 第一次弹出的剪贴板提示被顶掉，而剪贴板已被消耗 → 之后 40s 都找不到节点。修法：`startInstanceMain` 与 `launch` 一样，窗口列表里出现该包即视为启动成功（日志 `launchInstance … ready via windows`）。
+
 ## 下一步
 
 0. 评论链路：把 `xhs-comment` 也改成「先读当前昵称 → 记账 → 再切号」，与 `xhs-task` 一致。

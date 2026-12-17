@@ -1,551 +1,2072 @@
 {
-  "schemaVersion": 1,
-  "id": "douyin-task",
-  "version": "0.4.0",
-  "author": "phone-agent",
-  "requires": [
-    "com.ss.android.ugc.aweme"
-  ],
-  "needs": [],
-  "steps": [
-    {
-      "do": "back",
-      "onStuck": "ignore",
-      "timeoutMs": 2000
-    },
-    {
-      "do": "launch",
-      "app": "com.ss.android.ugc.aweme",
-      "expect": {
-        "anyText": [
-          "首页"
-        ]
-      },
-      "timeoutMs": 15000,
-      "maxRetry": 2,
-      "ifMissing": "抖音没回到首页"
-    },
-    {
-      "do": "tap",
-      "target": {
-        "intent": "底部“我”标签",
-        "find": [
-          {
-            "text": "我",
-            "exact": true
-          }
-        ]
-      },
-      "expect": {
-        "anyText": [
-          "切换账号"
-        ]
-      },
-      "timeoutMs": 12000,
-      "maxRetry": 3,
-      "ifMissing": "点「我」之后没等到个人页",
-      "onStuck": "ignore"
-    },
-    {
-      "do": "read",
-      "target": {
-        "intent": "个人页昵称（切换账号左边那个）",
-        "find": [
-          {
-            "leftOf": "切换账号"
-          }
-        ]
-      },
-      "save": "whoRaw",
-      "timeoutMs": 6000,
-      "ifMissing": "读不到当前账号的昵称"
-    },
-    {
-      "let": {
-        "who": "first(lines(whoRaw))"
+ "schemaVersion": 1,
+ "id": "douyin-task",
+ "version": "0.5.5",
+ "author": "phone-agent",
+ "requires": [
+  "com.larus.nova",
+  "com.ss.android.ugc.aweme"
+ ],
+ "needs": [],
+ "steps": [
+  {
+   "do": "back",
+   "onStuck": "ignore",
+   "timeoutMs": 2000
+  },
+  {
+   "do": "launch",
+   "app": "com.ss.android.ugc.aweme",
+   "expect": {
+    "anyText": [
+     "关注"
+    ]
+   },
+   "timeoutMs": 15000,
+   "maxRetry": 2,
+   "ifMissing": "抖音没回到首页"
+  },
+  {
+   "do": "backUntil",
+   "with": {
+    "text": "首页",
+    "max": 4
+   },
+   "timeoutMs": 2500,
+   "onStuck": "ignore",
+   "cadence": false
+  },
+  {
+   "do": "tap",
+   "target": {
+    "intent": "底部“我”标签",
+    "find": [
+     {
+      "text": "我",
+      "exact": true
+     }
+    ]
+   },
+   "expect": {
+    "anyText": [
+     "切换账号",
+     "编辑资料",
+     "获赞",
+     "粉丝",
+     "作品"
+    ]
+   },
+   "timeoutMs": 9000,
+   "maxRetry": 2,
+   "ifMissing": "点「我」之后没等到个人页"
+  },
+  {
+   "do": "read",
+   "target": {
+    "intent": "当前登录账号的昵称（账号枚举失败时单号兜底）",
+    "find": [
+     {
+      "leftOf": "切换账号"
+     },
+     {
+      "allText": {
+       "region": [
+        0.05,
+        0.08,
+        0.85,
+        0.3
+       ],
+       "skip": "抖音号|IP|编辑资料|添加朋友|切换账号|获赞|朋友|关注|粉丝|访客|作品|私密|收藏|喜欢"
       }
+     }
+    ]
+   },
+   "save": "curInitRaw",
+   "timeoutMs": 6000,
+   "onStuck": "ignore"
+  },
+  {
+   "do": "tap",
+   "target": {
+    "intent": "切换账号入口",
+    "find": [
+     {
+      "desc": "切换账号"
+     },
+     {
+      "text": "切换账号"
+     }
+    ]
+   },
+   "expect": {
+    "anyText": [
+     "粉丝指数"
+    ]
+   },
+   "timeoutMs": 6000,
+   "maxRetry": 2,
+   "ifMissing": "“我”页面找不到切换账号入口",
+   "onStuck": "ignore"
+  },
+  {
+   "do": "collect",
+   "target": {
+    "intent": "账号面板首屏账号列表",
+    "find": [
+     {
+      "class": "RecyclerView"
+     }
+    ]
+   },
+   "with": {
+    "exclude": [
+     "添加或注册"
+    ]
+   },
+   "save": "accountsTop",
+   "timeoutMs": 5000,
+   "ifMissing": "切换账号面板里找不到账号列表",
+   "onStuck": "ignore"
+  },
+  {
+   "do": "swipe",
+   "with": {
+    "from": [
+     0.5,
+     0.8
+    ],
+    "to": [
+     0.5,
+     0.3
+    ],
+    "ms": 350,
+    "unit": "fraction"
+   },
+   "timeoutMs": 1200,
+   "onStuck": "ignore",
+   "cadence": false
+  },
+  {
+   "do": "swipe",
+   "with": {
+    "from": [
+     0.5,
+     0.8
+    ],
+    "to": [
+     0.5,
+     0.3
+    ],
+    "ms": 350,
+    "unit": "fraction"
+   },
+   "timeoutMs": 1200,
+   "onStuck": "ignore",
+   "cadence": false
+  },
+  {
+   "do": "collect",
+   "target": {
+    "intent": "账号面板滑到底后的账号列表",
+    "find": [
+     {
+      "class": "RecyclerView"
+     }
+    ]
+   },
+   "with": {
+    "exclude": [
+     "添加或注册"
+    ]
+   },
+   "save": "accountsBottom",
+   "timeoutMs": 5000,
+   "ifMissing": "切换账号面板滑到底后找不到账号列表",
+   "onStuck": "ignore"
+  },
+  {
+   "let": {
+    "curInit": "first(lines(curInitRaw))",
+    "panelAccounts": "union(accountsTop, accountsBottom)",
+    "accounts": "choose(size(panelAccounts) > 0, panelAccounts, lines(curInit))",
+    "per": "task.commentsPerAccount",
+    "count": "size(accounts)",
+    "total": "per * count",
+    "batch": "total / 3 + 1"
+   }
+  },
+  {
+   "do": "assert",
+   "with": {
+    "expr": "count > 0",
+    "message": "切换账号面板里没数到任何账号，也读不到当前账号昵称"
+   }
+  },
+  {
+   "when": "task.actions.comment",
+   "then": [
+    {
+     "do": "assert",
+     "with": {
+      "expr": "per > 0",
+      "message": "每个号发几条评论必须大于 0（当前为 {per}）"
+     }
     },
     {
-      "do": "progressGuard",
-      "with": {
-        "platform": "抖音",
-        "account": "{who}",
-        "task": "{task.id}"
-      },
-      "save": "doneNow"
-    },
-    {
-      "when": "!doneNow",
-      "then": [
-        {
-          "do": "launch",
-          "app": "com.ss.android.ugc.aweme",
-          "with": {
-            "url": "{task.url}"
-          },
-          "expect": {
-            "anyText": [
-              "关注"
-            ]
-          },
-          "timeoutMs": 15000,
-          "maxRetry": 2,
-          "ifMissing": "抖音没打开到详情页"
-        },
-        {
-          "when": "task.actions.like",
-          "then": [
-            {
-              "do": "tap",
-              "target": {
-                "intent": "点赞（当前未点赞）",
-                "find": [
-                  {
-                    "desc": "未点赞"
-                  },
-                  {
-                    "text": "未点赞"
-                  }
-                ]
-              },
-              "onStuck": "ignore",
-              "timeoutMs": 4000
-            }
-          ]
-        },
-        {
-          "when": "task.actions.favorite",
-          "then": [
-            {
-              "do": "tap",
-              "target": {
-                "intent": "收藏（当前未选中）",
-                "find": [
-                  {
-                    "desc": "未选中，收藏"
-                  },
-                  {
-                    "text": "未选中，收藏"
-                  }
-                ]
-              },
-              "onStuck": "ignore",
-              "timeoutMs": 4000
-            }
-          ]
-        },
-        {
-          "when": "task.actions.follow",
-          "then": [
-            {
-              "do": "tap",
-              "target": {
-                "intent": "作者头像 → 作者主页（读关注状态）",
-                "find": [
-                  {
-                    "id": "user_avatar"
-                  }
-                ]
-              },
-              "expect": {
-                "anyText": [
-                  "作品"
-                ]
-              },
-              "timeoutMs": 8000,
-              "maxRetry": 2,
-              "ifMissing": "点作者头像没进作者主页"
-            },
-            {
-              "do": "tap",
-              "target": {
-                "intent": "关注（已是已关注时被 unless 过滤，不会再点）",
-                "find": [
-                  {
-                    "text": "关注",
-                    "exact": true,
-                    "clickable": true
-                  },
-                  {
-                    "desc": "关注",
-                    "exact": true
-                  }
-                ]
-              },
-              "onStuck": "ignore",
-              "timeoutMs": 4000
-            },
-            {
-              "do": "back",
-              "onStuck": "ignore",
-              "timeoutMs": 8000,
-              "expect": {
-                "anyText": [
-                  "关注"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "do": "verifyText",
-          "with": {
-            "text": "分享",
-            "message": "交卷前不在视频页（截图不是视频界面）"
-          },
-          "timeoutMs": 4000
-        },
-        {
-          "do": "submitProof",
-          "with": {
-            "taskId": "{task.id}"
-          }
-        },
-        {
-          "do": "progressDone",
-          "with": {
-            "platform": "抖音",
-            "account": "{who}",
-            "task": "{task.id}"
-          }
-        }
+     "do": "launch",
+     "app": "com.larus.nova",
+     "expect": {
+      "anyText": [
+       "豆包"
       ]
+     },
+     "timeoutMs": 15000,
+     "maxRetry": 2,
+     "ifMissing": "豆包没打开到首页"
     },
     {
-      "do": "launch",
-      "app": "com.ss.android.ugc.aweme",
-      "expect": {
-        "anyText": [
-          "首页"
-        ]
-      },
-      "timeoutMs": 15000,
-      "maxRetry": 2,
-      "ifMissing": "抖音没回到首页"
+     "do": "tap",
+     "target": {
+      "intent": "开一个新对话，清掉历史",
+      "find": [
+       {
+        "desc": "创建新对话"
+       },
+       {
+        "text": "创建新对话"
+       },
+       {
+        "desc": "新对话"
+       },
+       {
+        "text": "新对话"
+       }
+      ]
+     },
+     "timeoutMs": 4000,
+     "onStuck": "ignore"
     },
     {
-      "do": "tap",
-      "target": {
-        "intent": "底部“我”标签",
-        "find": [
+     "do": "tap",
+     "target": {
+      "intent": "豆包的输入框（第 1 批）",
+      "find": [
+       {
+        "class": "EditText"
+       }
+      ]
+     },
+     "timeoutMs": 5000,
+     "ifMissing": "豆包首页找不到输入框"
+    },
+    {
+     "do": "type",
+     "target": {
+      "intent": "豆包的输入框（第 1 批）",
+      "find": [
+       {
+        "class": "EditText"
+       }
+      ]
+     },
+     "with": {
+      "text": "根据下面这条抖音口令写 {batch} 条真实用户评论，按这条任务的要求写，每行一条。\n\n任务要求：\n{task.description}\n\n写法要求：\n口语化，像手机上手打出来的，不要书面语、不要排比、不要\"总的来说\"\"整体而言\"这类词。\n长度长短不一，别每条都一个长度。\n允许省略主语、允许半截句（比如\"想去看\"\"有点心动\"），不要每条都完整。\n有一半的句子结尾不带标点。\n少量语气词：啊、呀、吧、呢、嘛、诶，自然出现，不要每句都有。\n不要 emoji、不要编号、不要引号。\n口令：{task.linkUrl}"
+     },
+     "timeoutMs": 5000
+    },
+    {
+     "do": "verifyText",
+     "with": {
+      "text": "{batch} 条真实用户评论",
+      "message": "第 1 批打完字输入框里没出现这句（说明打字没进输入框）"
+     },
+     "timeoutMs": 6000
+    },
+    {
+     "do": "tap",
+     "target": {
+      "intent": "发送给豆包（第 1 批）",
+      "find": [
+       {
+        "desc": "发送"
+       },
+       {
+        "text": "发送"
+       }
+      ]
+     },
+     "timeoutMs": 5000,
+     "ifMissing": "豆包的发送按钮没出现"
+    },
+    {
+     "do": "verifyText",
+     "with": {
+      "text": "{batch} 条真实用户评论",
+      "message": "第 1 批点发送后会话里没出现这句（说明没发出去）"
+     },
+     "timeoutMs": 8000
+    },
+    {
+     "do": "wait",
+     "with": {
+      "kind": "reply",
+      "ms": "7000"
+     }
+    },
+    {
+     "do": "launch",
+     "app": "com.larus.nova",
+     "expect": {
+      "anyText": [
+       "豆包"
+      ]
+     },
+     "timeoutMs": 10000,
+     "maxRetry": 3,
+     "ifMissing": "豆包被切走后没拉回前台"
+    },
+    {
+     "do": "read",
+     "target": {
+      "intent": "读回复块（第 1 批）",
+      "find": [
+       {
+        "allText": {
+         "region": [
+          0,
+          0.12,
+          1,
+          0.9
+         ],
+         "after": "根据下面这条抖音口令写",
+         "skip": "搜索|篇资料|展开全部|AI 生成|发消息或按住说话|聊聊新话题|深度思考|对话|视频解析中|解析中|正在生成|生成中|深度思考"
+        }
+       }
+      ]
+     },
+     "save": "raw1",
+     "timeoutMs": 40000,
+     "maxRetry": 3,
+     "ifMissing": "没读到豆包第 1 批回复块"
+    },
+    {
+     "do": "tap",
+     "target": {
+      "intent": "豆包的输入框（第 2 批）",
+      "find": [
+       {
+        "class": "EditText"
+       }
+      ]
+     },
+     "timeoutMs": 5000,
+     "ifMissing": "豆包对话页找不到输入框（第 2 批）"
+    },
+    {
+     "do": "type",
+     "target": {
+      "intent": "豆包的输入框（第 2 批）",
+      "find": [
+       {
+        "class": "EditText"
+       }
+      ]
+     },
+     "with": {
+      "text": "根据下面这条抖音口令写 {batch} 条真实用户评论，每行一条。按上面同样的任务要求和写法要求再写 {batch} 条。"
+     },
+     "timeoutMs": 5000
+    },
+    {
+     "do": "verifyText",
+     "with": {
+      "text": "再写 {batch} 条",
+      "message": "第 2 批打完字输入框里没出现这句（说明打字没进输入框）"
+     },
+     "timeoutMs": 6000
+    },
+    {
+     "do": "tap",
+     "target": {
+      "intent": "发送给豆包（第 2 批）",
+      "find": [
+       {
+        "desc": "发送"
+       },
+       {
+        "text": "发送"
+       }
+      ]
+     },
+     "timeoutMs": 5000,
+     "ifMissing": "豆包的发送按钮没出现（第 2 批）"
+    },
+    {
+     "do": "verifyText",
+     "with": {
+      "text": "再写 {batch} 条",
+      "message": "第 2 批点发送后会话里没出现这句（说明没发出去）"
+     },
+     "timeoutMs": 8000
+    },
+    {
+     "do": "wait",
+     "with": {
+      "kind": "reply",
+      "ms": "7000"
+     }
+    },
+    {
+     "do": "launch",
+     "app": "com.larus.nova",
+     "expect": {
+      "anyText": [
+       "豆包"
+      ]
+     },
+     "timeoutMs": 10000,
+     "maxRetry": 3,
+     "ifMissing": "豆包被切走后没拉回前台（第 2 批）"
+    },
+    {
+     "do": "read",
+     "target": {
+      "intent": "读回复块（第 2 批）",
+      "find": [
+       {
+        "allText": {
+         "region": [
+          0,
+          0.12,
+          1,
+          0.9
+         ],
+         "after": "根据下面这条抖音口令写",
+         "skip": "搜索|篇资料|展开全部|AI 生成|发消息或按住说话|聊聊新话题|深度思考|对话|视频解析中|解析中|正在生成|生成中|深度思考"
+        }
+       }
+      ]
+     },
+     "save": "raw2",
+     "timeoutMs": 40000,
+     "maxRetry": 3,
+     "ifMissing": "没读到豆包第 2 批回复块"
+    },
+    {
+     "do": "tap",
+     "target": {
+      "intent": "豆包的输入框（第 3 批）",
+      "find": [
+       {
+        "class": "EditText"
+       }
+      ]
+     },
+     "timeoutMs": 5000,
+     "ifMissing": "豆包对话页找不到输入框（第 3 批）"
+    },
+    {
+     "do": "type",
+     "target": {
+      "intent": "豆包的输入框（第 3 批）",
+      "find": [
+       {
+        "class": "EditText"
+       }
+      ]
+     },
+     "with": {
+      "text": "根据下面这条抖音口令写 {batch} 条真实用户评论，每行一条。按上面同样的任务要求和写法要求继续写 {batch} 条。"
+     },
+     "timeoutMs": 5000
+    },
+    {
+     "do": "verifyText",
+     "with": {
+      "text": "继续写 {batch} 条",
+      "message": "第 3 批打完字输入框里没出现这句（说明打字没进输入框）"
+     },
+     "timeoutMs": 6000
+    },
+    {
+     "do": "tap",
+     "target": {
+      "intent": "发送给豆包（第 3 批）",
+      "find": [
+       {
+        "desc": "发送"
+       },
+       {
+        "text": "发送"
+       }
+      ]
+     },
+     "timeoutMs": 5000,
+     "ifMissing": "豆包的发送按钮没出现（第 3 批）"
+    },
+    {
+     "do": "verifyText",
+     "with": {
+      "text": "继续写 {batch} 条",
+      "message": "第 3 批点发送后会话里没出现这句（说明没发出去）"
+     },
+     "timeoutMs": 8000
+    },
+    {
+     "do": "wait",
+     "with": {
+      "kind": "reply",
+      "ms": "7000"
+     }
+    },
+    {
+     "do": "launch",
+     "app": "com.larus.nova",
+     "expect": {
+      "anyText": [
+       "豆包"
+      ]
+     },
+     "timeoutMs": 10000,
+     "maxRetry": 3,
+     "ifMissing": "豆包被切走后没拉回前台（第 3 批）"
+    },
+    {
+     "do": "read",
+     "target": {
+      "intent": "读回复块（第 3 批）",
+      "find": [
+       {
+        "allText": {
+         "region": [
+          0,
+          0.12,
+          1,
+          0.9
+         ],
+         "after": "根据下面这条抖音口令写",
+         "skip": "搜索|篇资料|展开全部|AI 生成|发消息或按住说话|聊聊新话题|深度思考|对话|视频解析中|解析中|正在生成|生成中|深度思考"
+        }
+       }
+      ]
+     },
+     "save": "raw3",
+     "timeoutMs": 40000,
+     "maxRetry": 3,
+     "ifMissing": "没读到豆包第 3 批回复块"
+    },
+    {
+     "let": {
+      "raw": "raw1 + '\n' + raw2 + '\n' + raw3",
+      "all": "humanize(within(lines(raw), 2, 80), 7)"
+     }
+    },
+    {
+     "when": "size(all) >= total",
+     "then": [
+      {
+       "forEach": "accounts",
+       "as": "acc",
+       "max": 20,
+       "body": [
+        {
+         "do": "progressGuard",
+         "with": {
+          "platform": "抖音",
+          "account": "{acc}",
+          "task": "{task.id}",
+          "instance": "main"
+         },
+         "save": "done"
+        },
+        {
+         "when": "!done",
+         "then": [
           {
-            "text": "我",
-            "exact": true
-          }
-        ]
-      },
-      "expect": {
-        "anyText": [
-          "切换账号"
-        ]
-      },
-      "timeoutMs": 12000,
-      "maxRetry": 3,
-      "ifMissing": "点「我」之后没等到个人页",
-      "onStuck": "ignore"
-    },
-    {
-      "do": "tap",
-      "target": {
-        "intent": "切换账号入口",
-        "find": [
-          {
-            "desc": "切换账号"
+           "do": "backUntil",
+           "with": {
+            "text": "首页",
+            "max": 4
+           },
+           "timeoutMs": 2000,
+           "onStuck": "ignore",
+           "cadence": false
           },
           {
-            "text": "切换账号"
-          }
-        ]
-      },
-      "expect": {
-        "anyText": [
-          "添加或注册"
-        ]
-      },
-      "timeoutMs": 8000,
-      "maxRetry": 2,
-      "ifMissing": "点「切换账号」之后没出现账号面板",
-      "onStuck": "ignore"
-    },
-    {
-      "do": "collect",
-      "target": {
-        "intent": "账号面板的账号列表",
-        "find": [
+           "do": "launch",
+           "app": "com.ss.android.ugc.aweme",
+           "expect": {
+            "anyText": [
+             "关注"
+            ]
+           },
+           "timeoutMs": 15000,
+           "maxRetry": 2,
+           "ifMissing": "抖音没回到首页"
+          },
           {
-            "class": "RecyclerView"
-          }
-        ]
-      },
-      "with": {
-        "exclude": [
-          "添加或注册"
-        ]
-      },
-      "save": "accounts",
-      "timeoutMs": 5000,
-      "ifMissing": "切换账号面板里找不到账号列表"
-    },
-    {
-      "forEach": "accounts",
-      "as": "acc",
-      "max": 10,
-      "body": [
-        {
-          "do": "progressGuard",
-          "with": {
+           "do": "tap",
+           "target": {
+            "intent": "底部“我”标签",
+            "find": [
+             {
+              "text": "我",
+              "exact": true
+             }
+            ]
+           },
+           "expect": {
+            "anyText": [
+             "切换账号",
+             "编辑资料",
+             "获赞",
+             "粉丝",
+             "作品"
+            ]
+           },
+           "timeoutMs": 9000,
+           "maxRetry": 2,
+           "ifMissing": "点「我」之后没等到个人页"
+          },
+          {
+           "do": "read",
+           "target": {
+            "intent": "当前登录账号的昵称",
+            "find": [
+             {
+              "leftOf": "切换账号"
+             },
+             {
+              "allText": {
+               "region": [
+                0.05,
+                0.08,
+                0.85,
+                0.3
+               ],
+               "skip": "抖音号|IP|编辑资料|添加朋友|切换账号|获赞|朋友|关注|粉丝|访客|作品|私密|收藏|喜欢"
+              }
+             }
+            ]
+           },
+           "save": "curNowRaw",
+           "timeoutMs": 6000,
+           "ifMissing": "读不到当前账号昵称"
+          },
+          {
+           "let": {
+            "curNow": "first(lines(curNowRaw))"
+           }
+          },
+          {
+           "when": "acc != curNow",
+           "then": [
+            {
+             "do": "tap",
+             "target": {
+              "intent": "切换账号入口",
+              "find": [
+               {
+                "desc": "切换账号"
+               },
+               {
+                "text": "切换账号"
+               }
+              ]
+             },
+             "expect": {
+              "anyText": [
+               "粉丝指数"
+              ]
+             },
+             "timeoutMs": 6000,
+             "maxRetry": 2,
+             "ifMissing": "“我”页面找不到切换账号入口",
+             "onStuck": "ignore"
+            },
+            {
+             "do": "scrollTo",
+             "target": {
+              "intent": "滚动找到目标账号 {acc}",
+              "find": [
+               {
+                "text": "{acc}"
+               }
+              ]
+             },
+             "with": {
+              "from": [
+               0.5,
+               0.8
+              ],
+              "to": [
+               0.5,
+               0.3
+              ],
+              "ms": 350,
+              "unit": "fraction"
+             },
+             "max": 3,
+             "timeoutMs": 2500,
+             "cadence": false,
+             "ifMissing": "账号面板里滑不到 {acc}",
+             "onStuck": "ignore"
+            },
+            {
+             "do": "tap",
+             "target": {
+              "intent": "切到账号 {acc}",
+              "find": [
+               {
+                "text": "{acc}"
+               }
+              ]
+             },
+             "timeoutMs": 8000,
+             "maxRetry": 2,
+             "ifMissing": "点不到账号行 {acc}",
+             "onStuck": "ignore"
+            },
+            {
+             "do": "wait",
+             "with": {
+              "kind": "reply",
+              "ms": "1500"
+             }
+            },
+            {
+             "do": "tap",
+             "target": {
+              "intent": "切号后若出现「账号安全设置」页：点右上角「跳过」",
+              "find": [
+               {
+                "text": "跳过"
+               }
+              ]
+             },
+             "timeoutMs": 4000,
+             "onStuck": "ignore"
+            },
+            {
+             "do": "wait",
+             "with": {
+              "kind": "reply",
+              "ms": "800"
+             }
+            },
+            {
+             "do": "read",
+             "target": {
+              "intent": "个人页昵称（切换账号左边那个）",
+              "find": [
+               {
+                "leftOf": "切换账号"
+               },
+               {
+                "allText": {
+                 "region": [
+                  0.05,
+                  0.08,
+                  0.85,
+                  0.3
+                 ],
+                 "skip": "抖音号|IP|编辑资料|添加朋友|切换账号|获赞|朋友|关注|粉丝|访客|作品|私密|收藏|喜欢"
+                }
+               }
+              ]
+             },
+             "save": "whoAfter",
+             "timeoutMs": 6000,
+             "ifMissing": "切号后读不到个人页昵称"
+            },
+            {
+             "let": {
+              "whoOk": "first(lines(whoAfter))"
+             }
+            },
+            {
+             "do": "assert",
+             "with": {
+              "expr": "whoOk == acc",
+              "message": "切号没生效：页面昵称是 {whoOk}，目标是 {acc}"
+             }
+            }
+           ]
+          },
+          {
+           "do": "launch",
+           "app": "com.ss.android.ugc.aweme",
+           "with": {
+            "url": "{task.url}"
+           },
+           "expect": {
+            "anyText": [
+             "关注"
+            ]
+           },
+           "timeoutMs": 15000,
+           "maxRetry": 2,
+           "ifMissing": "抖音没打开到详情页"
+          },
+          {
+           "when": "task.actions.follow",
+           "then": [
+            {
+             "do": "tap",
+             "target": {
+              "intent": "作者头像 → 作者主页（读关注状态）",
+              "find": [
+               {
+                "id": "user_avatar"
+               }
+              ]
+             },
+             "expect": {
+              "anyText": [
+               "作品"
+              ]
+             },
+             "timeoutMs": 8000,
+             "maxRetry": 2,
+             "ifMissing": "点作者头像没进作者主页"
+            },
+            {
+             "do": "tap",
+             "target": {
+              "intent": "关注（已是已关注时被 unless 过滤，不会再点）",
+              "find": [
+               {
+                "text": "关注",
+                "exact": true,
+                "clickable": true,
+                "unless": "已关注|互相关注"
+               },
+               {
+                "desc": "关注",
+                "exact": true,
+                "unless": "已关注|互相关注"
+               }
+              ]
+             },
+             "onStuck": "ignore",
+             "timeoutMs": 4000
+            },
+            {
+             "do": "back",
+             "onStuck": "ignore",
+             "timeoutMs": 8000,
+             "expect": {
+              "anyText": [
+               "关注"
+              ]
+             }
+            }
+           ]
+          },
+          {
+           "when": "task.actions.like",
+           "then": [
+            {
+             "do": "tap",
+             "target": {
+              "intent": "点赞（当前未点赞）",
+              "find": [
+               {
+                "desc": "未点赞",
+                "unless": "已点赞"
+               },
+               {
+                "text": "未点赞",
+                "unless": "已点赞"
+               },
+               {
+                "desc": "点赞",
+                "unless": "已点赞"
+               }
+              ]
+             },
+             "onStuck": "ignore",
+             "timeoutMs": 4000
+            }
+           ]
+          },
+          {
+           "when": "task.actions.favorite",
+           "then": [
+            {
+             "do": "tap",
+             "target": {
+              "intent": "收藏（当前未选中）",
+              "find": [
+               {
+                "desc": "未选中，收藏",
+                "unless": "已收藏"
+               },
+               {
+                "text": "未选中，收藏",
+                "unless": "已收藏"
+               },
+               {
+                "desc": "收藏",
+                "unless": "已收藏"
+               }
+              ]
+             },
+             "onStuck": "ignore",
+             "timeoutMs": 4000
+            }
+           ]
+          },
+          {
+           "when": "task.actions.follow || task.actions.like || task.actions.favorite",
+           "then": [
+            {
+             "do": "verifyText",
+             "with": {
+              "text": "分享",
+              "message": "交卷前不在视频页（截图不是视频界面）"
+             },
+             "timeoutMs": 4000
+            },
+            {
+             "do": "submitProof",
+             "with": {
+              "taskId": "{task.id}"
+             }
+            },
+            {
+             "do": "back",
+             "onStuck": "ignore"
+            }
+           ]
+          },
+          {
+           "when": "task.actions.comment",
+           "then": [
+            {
+             "do": "tap",
+             "target": {
+              "intent": "打开评论面板",
+              "find": [
+               {
+                "desc": "评论",
+                "clickable": true
+               },
+               {
+                "desc": "评论，按钮",
+                "clickable": true
+               },
+               {
+                "desc": "评论"
+               },
+               {
+                "at": {
+                 "right": 0.23,
+                 "top": 0.5
+                },
+                "unit": "fraction",
+                "why": "抖音视频页右侧评论气泡：视频播放时无障碍树不稳定（实测 dump 报 could not get idle state），节点找不到时按比例坐标点"
+               }
+              ]
+             },
+             "timeoutMs": 3000,
+             "ifMissing": "详情页找不到评论入口"
+            },
+            {
+             "let": {
+              "accIdx": "indexOf(accounts, acc)",
+              "mine": "slice(all, accIdx * per, per)"
+             }
+            },
+            {
+             "forEach": "mine",
+             "as": "c",
+             "max": 20,
+             "body": [
+              {
+               "do": "tap",
+               "target": {
+                "intent": "评论输入框",
+                "find": [
+                 {
+                  "class": "EditText"
+                 }
+                ]
+               },
+               "timeoutMs": 3000,
+               "ifMissing": "评论面板里找不到输入框"
+              },
+              {
+               "do": "type",
+               "target": {
+                "intent": "评论输入框",
+                "find": [
+                 {
+                  "class": "EditText"
+                 }
+                ]
+               },
+               "with": {
+                "text": "{c}"
+               },
+               "timeoutMs": 5000
+              },
+              {
+               "do": "tap",
+               "target": {
+                "intent": "发送评论",
+                "find": [
+                 {
+                  "desc": "发送"
+                 },
+                 {
+                  "text": "发送"
+                 }
+                ]
+               },
+               "timeoutMs": 3000,
+               "ifMissing": "评论输入后没有出现发送按钮"
+              },
+              {
+               "do": "verifyText",
+               "with": {
+                "text": "{c}",
+                "message": "评论没有出现在列表里（可能被抖音限流）"
+               },
+               "timeoutMs": 8000
+              },
+              {
+               "do": "wait",
+               "with": {
+                "kind": "comment"
+               }
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "do": "progressDone",
+           "with": {
             "platform": "抖音",
             "account": "{acc}",
-            "task": "{task.id}"
-          },
-          "save": "done"
-        },
-        {
-          "when": "!done && acc != who",
-          "then": [
-            {
-              "do": "tap",
-              "target": {
-                "intent": "切到这个号",
-                "find": [
-                  {
-                    "text": "{acc}"
-                  }
-                ]
-              },
-              "timeoutMs": 6000,
-              "maxRetry": 2,
-              "ifMissing": "点不到账号行 {acc}"
-            },
-            {
-              "do": "wait",
-              "with": {
-                "kind": "reply",
-                "ms": "1500"
-              }
-            },
-            {
-              "do": "read",
-              "target": {
-                "intent": "个人页昵称（切换账号左边那个）",
-                "find": [
-                  {
-                    "leftOf": "切换账号"
-                  }
-                ]
-              },
-              "save": "whoAfter",
-              "timeoutMs": 6000,
-              "ifMissing": "切号后读不到个人页昵称"
-            },
-            {
-              "let": {
-                "whoOk": "first(lines(whoAfter))"
-              }
-            },
-            {
-              "do": "assert",
-              "with": {
-                "expr": "whoOk == acc",
-                "message": "切号没生效：页面昵称是 {whoOk}，目标是 {acc}"
-              }
-            },
-            {
-              "do": "launch",
-              "app": "com.ss.android.ugc.aweme",
-              "with": {
-                "url": "{task.url}"
-              },
-              "expect": {
-                "anyText": [
-                  "关注"
-                ]
-              },
-              "timeoutMs": 15000,
-              "maxRetry": 2,
-              "ifMissing": "抖音没打开到详情页"
-            },
-            {
-              "when": "task.actions.like",
-              "then": [
-                {
-                  "do": "tap",
-                  "target": {
-                    "intent": "点赞（当前未点赞）",
-                    "find": [
-                      {
-                        "desc": "未点赞"
-                      },
-                      {
-                        "text": "未点赞"
-                      }
-                    ]
-                  },
-                  "onStuck": "ignore",
-                  "timeoutMs": 4000
-                }
-              ]
-            },
-            {
-              "when": "task.actions.favorite",
-              "then": [
-                {
-                  "do": "tap",
-                  "target": {
-                    "intent": "收藏（当前未选中）",
-                    "find": [
-                      {
-                        "desc": "未选中，收藏"
-                      },
-                      {
-                        "text": "未选中，收藏"
-                      }
-                    ]
-                  },
-                  "onStuck": "ignore",
-                  "timeoutMs": 4000
-                }
-              ]
-            },
-            {
-              "when": "task.actions.follow",
-              "then": [
-                {
-                  "do": "tap",
-                  "target": {
-                    "intent": "作者头像 → 作者主页（读关注状态）",
-                    "find": [
-                      {
-                        "id": "user_avatar"
-                      }
-                    ]
-                  },
-                  "expect": {
-                    "anyText": [
-                      "作品"
-                    ]
-                  },
-                  "timeoutMs": 8000,
-                  "maxRetry": 2,
-                  "ifMissing": "点作者头像没进作者主页"
-                },
-                {
-                  "do": "tap",
-                  "target": {
-                    "intent": "关注（已是已关注时被 unless 过滤，不会再点）",
-                    "find": [
-                      {
-                        "text": "关注",
-                        "exact": true,
-                        "clickable": true
-                      },
-                      {
-                        "desc": "关注",
-                        "exact": true
-                      }
-                    ]
-                  },
-                  "onStuck": "ignore",
-                  "timeoutMs": 4000
-                },
-                {
-                  "do": "back",
-                  "onStuck": "ignore",
-                  "timeoutMs": 8000,
-                  "expect": {
-                    "anyText": [
-                      "关注"
-                    ]
-                  }
-                }
-              ]
-            },
-            {
-              "do": "verifyText",
-              "with": {
-                "text": "分享",
-                "message": "交卷前不在视频页（截图不是视频界面）"
-              },
-              "timeoutMs": 4000
-            },
-            {
-              "do": "submitProof",
-              "with": {
-                "taskId": "{task.id}"
-              }
-            },
-            {
-              "do": "progressDone",
-              "with": {
-                "platform": "抖音",
-                "account": "{acc}",
-                "task": "{task.id}"
-              }
-            },
-            {
-              "do": "launch",
-              "app": "com.ss.android.ugc.aweme",
-              "expect": {
-                "anyText": [
-                  "关注"
-                ]
-              },
-              "timeoutMs": 15000,
-              "maxRetry": 2,
-              "ifMissing": "抖音没回到首页"
-            },
-            {
-              "do": "tap",
-              "target": {
-                "intent": "底部“我”标签",
-                "find": [
-                  {
-                    "text": "我",
-                    "exact": true
-                  }
-                ]
-              },
-              "expect": {
-                "anyText": [
-                  "切换账号"
-                ]
-              },
-              "timeoutMs": 12000,
-              "maxRetry": 3,
-              "ifMissing": "点「我」之后没等到个人页",
-              "onStuck": "ignore"
-            },
-            {
-              "do": "tap",
-              "target": {
-                "intent": "切换账号入口",
-                "find": [
-                  {
-                    "desc": "切换账号"
-                  },
-                  {
-                    "text": "切换账号"
-                  }
-                ]
-              },
-              "expect": {
-                "anyText": [
-                  "添加或注册"
-                ]
-              },
-              "timeoutMs": 8000,
-              "maxRetry": 2,
-              "ifMissing": "点「切换账号」之后没出现账号面板",
-              "onStuck": "ignore"
-            }
-          ]
+            "task": "{task.id}",
+            "instance": "main"
+           }
+          }
+         ]
         }
-      ]
+       ]
+      }
+     ]
     },
     {
-      "do": "back",
-      "onStuck": "ignore",
-      "timeoutMs": 2000
+     "when": "size(all) < total",
+     "then": [
+      {
+       "do": "tap",
+       "target": {
+        "intent": "豆包的输入框（补问）",
+        "find": [
+         {
+          "class": "EditText"
+         }
+        ]
+       },
+       "timeoutMs": 5000,
+       "ifMissing": "豆包对话页找不到输入框（补问）"
+      },
+      {
+       "do": "type",
+       "target": {
+        "intent": "豆包的输入框（补问）",
+        "find": [
+         {
+          "class": "EditText"
+         }
+        ]
+       },
+       "with": {
+        "text": "根据下面这条抖音口令写 {batch} 条真实用户评论，每行一条。按上面同样的任务要求和写法要求再补写 {batch} 条。"
+       },
+       "timeoutMs": 5000
+      },
+      {
+       "do": "verifyText",
+       "with": {
+        "text": "再补写 {batch} 条",
+        "message": "补问打完字输入框里没出现这句（说明打字没进输入框）"
+       },
+       "timeoutMs": 6000
+      },
+      {
+       "do": "tap",
+       "target": {
+        "intent": "发送给豆包（补问）",
+        "find": [
+         {
+          "desc": "发送"
+         },
+         {
+          "text": "发送"
+         }
+        ]
+       },
+       "timeoutMs": 5000,
+       "ifMissing": "豆包的发送按钮没出现（补问）"
+      },
+      {
+       "do": "verifyText",
+       "with": {
+        "text": "再补写 {batch} 条",
+        "message": "补问点发送后会话里没出现这句（说明没发出去）"
+       },
+       "timeoutMs": 8000
+      },
+      {
+       "do": "wait",
+       "with": {
+        "kind": "reply",
+        "ms": "7000"
+       }
+      },
+      {
+       "do": "launch",
+       "app": "com.larus.nova",
+       "expect": {
+        "anyText": [
+         "豆包"
+        ]
+       },
+       "timeoutMs": 10000,
+       "maxRetry": 3,
+       "ifMissing": "豆包被切走后没拉回前台（补问）"
+      },
+      {
+       "do": "read",
+       "target": {
+        "intent": "读回复块（补问）",
+        "find": [
+         {
+          "allText": {
+           "region": [
+            0,
+            0.12,
+            1,
+            0.9
+           ],
+           "after": "根据下面这条抖音口令写",
+           "skip": "搜索|篇资料|展开全部|AI 生成|发消息或按住说话|聊聊新话题|深度思考|对话|视频解析中|解析中|正在生成|生成中|深度思考"
+          }
+         }
+        ]
+       },
+       "save": "raw4",
+       "timeoutMs": 40000,
+       "maxRetry": 3,
+       "ifMissing": "没读到豆包补问的回复块"
+      },
+      {
+       "let": {
+        "rawRetry": "raw + '\n' + raw4",
+        "allRetry": "humanize(within(lines(rawRetry), 2, 80), 7)"
+       }
+      },
+      {
+       "do": "assert",
+       "with": {
+        "expr": "size(allRetry) >= total",
+        "message": "豆包只给了 {allRetry}，不足 {total} 条（{count} 个号 × 每号 {per} 条）：宁可少发也不静默欠交付"
+       }
+      },
+      {
+       "forEach": "accounts",
+       "as": "acc",
+       "max": 20,
+       "body": [
+        {
+         "do": "progressGuard",
+         "with": {
+          "platform": "抖音",
+          "account": "{acc}",
+          "task": "{task.id}",
+          "instance": "main"
+         },
+         "save": "done"
+        },
+        {
+         "when": "!done",
+         "then": [
+          {
+           "do": "backUntil",
+           "with": {
+            "text": "首页",
+            "max": 4
+           },
+           "timeoutMs": 2000,
+           "onStuck": "ignore",
+           "cadence": false
+          },
+          {
+           "do": "launch",
+           "app": "com.ss.android.ugc.aweme",
+           "expect": {
+            "anyText": [
+             "关注"
+            ]
+           },
+           "timeoutMs": 15000,
+           "maxRetry": 2,
+           "ifMissing": "抖音没回到首页"
+          },
+          {
+           "do": "tap",
+           "target": {
+            "intent": "底部“我”标签",
+            "find": [
+             {
+              "text": "我",
+              "exact": true
+             }
+            ]
+           },
+           "expect": {
+            "anyText": [
+             "切换账号",
+             "编辑资料",
+             "获赞",
+             "粉丝",
+             "作品"
+            ]
+           },
+           "timeoutMs": 9000,
+           "maxRetry": 2,
+           "ifMissing": "点「我」之后没等到个人页"
+          },
+          {
+           "do": "read",
+           "target": {
+            "intent": "当前登录账号的昵称",
+            "find": [
+             {
+              "leftOf": "切换账号"
+             },
+             {
+              "allText": {
+               "region": [
+                0.05,
+                0.08,
+                0.85,
+                0.3
+               ],
+               "skip": "抖音号|IP|编辑资料|添加朋友|切换账号|获赞|朋友|关注|粉丝|访客|作品|私密|收藏|喜欢"
+              }
+             }
+            ]
+           },
+           "save": "curNowRaw",
+           "timeoutMs": 6000,
+           "ifMissing": "读不到当前账号昵称"
+          },
+          {
+           "let": {
+            "curNow": "first(lines(curNowRaw))"
+           }
+          },
+          {
+           "when": "acc != curNow",
+           "then": [
+            {
+             "do": "tap",
+             "target": {
+              "intent": "切换账号入口",
+              "find": [
+               {
+                "desc": "切换账号"
+               },
+               {
+                "text": "切换账号"
+               }
+              ]
+             },
+             "expect": {
+              "anyText": [
+               "粉丝指数"
+              ]
+             },
+             "timeoutMs": 6000,
+             "maxRetry": 2,
+             "ifMissing": "“我”页面找不到切换账号入口",
+             "onStuck": "ignore"
+            },
+            {
+             "do": "scrollTo",
+             "target": {
+              "intent": "滚动找到目标账号 {acc}",
+              "find": [
+               {
+                "text": "{acc}"
+               }
+              ]
+             },
+             "with": {
+              "from": [
+               0.5,
+               0.8
+              ],
+              "to": [
+               0.5,
+               0.3
+              ],
+              "ms": 350,
+              "unit": "fraction"
+             },
+             "max": 3,
+             "timeoutMs": 2500,
+             "cadence": false,
+             "ifMissing": "账号面板里滑不到 {acc}",
+             "onStuck": "ignore"
+            },
+            {
+             "do": "tap",
+             "target": {
+              "intent": "切到账号 {acc}",
+              "find": [
+               {
+                "text": "{acc}"
+               }
+              ]
+             },
+             "timeoutMs": 8000,
+             "maxRetry": 2,
+             "ifMissing": "点不到账号行 {acc}",
+             "onStuck": "ignore"
+            },
+            {
+             "do": "wait",
+             "with": {
+              "kind": "reply",
+              "ms": "1500"
+             }
+            },
+            {
+             "do": "tap",
+             "target": {
+              "intent": "切号后若出现「账号安全设置」页：点右上角「跳过」",
+              "find": [
+               {
+                "text": "跳过"
+               }
+              ]
+             },
+             "timeoutMs": 4000,
+             "onStuck": "ignore"
+            },
+            {
+             "do": "wait",
+             "with": {
+              "kind": "reply",
+              "ms": "800"
+             }
+            },
+            {
+             "do": "read",
+             "target": {
+              "intent": "个人页昵称（切换账号左边那个）",
+              "find": [
+               {
+                "leftOf": "切换账号"
+               },
+               {
+                "allText": {
+                 "region": [
+                  0.05,
+                  0.08,
+                  0.85,
+                  0.3
+                 ],
+                 "skip": "抖音号|IP|编辑资料|添加朋友|切换账号|获赞|朋友|关注|粉丝|访客|作品|私密|收藏|喜欢"
+                }
+               }
+              ]
+             },
+             "save": "whoAfter",
+             "timeoutMs": 6000,
+             "ifMissing": "切号后读不到个人页昵称"
+            },
+            {
+             "let": {
+              "whoOk": "first(lines(whoAfter))"
+             }
+            },
+            {
+             "do": "assert",
+             "with": {
+              "expr": "whoOk == acc",
+              "message": "切号没生效：页面昵称是 {whoOk}，目标是 {acc}"
+             }
+            }
+           ]
+          },
+          {
+           "do": "launch",
+           "app": "com.ss.android.ugc.aweme",
+           "with": {
+            "url": "{task.url}"
+           },
+           "expect": {
+            "anyText": [
+             "关注"
+            ]
+           },
+           "timeoutMs": 15000,
+           "maxRetry": 2,
+           "ifMissing": "抖音没打开到详情页"
+          },
+          {
+           "when": "task.actions.follow",
+           "then": [
+            {
+             "do": "tap",
+             "target": {
+              "intent": "作者头像 → 作者主页（读关注状态）",
+              "find": [
+               {
+                "id": "user_avatar"
+               }
+              ]
+             },
+             "expect": {
+              "anyText": [
+               "作品"
+              ]
+             },
+             "timeoutMs": 8000,
+             "maxRetry": 2,
+             "ifMissing": "点作者头像没进作者主页"
+            },
+            {
+             "do": "tap",
+             "target": {
+              "intent": "关注（已是已关注时被 unless 过滤，不会再点）",
+              "find": [
+               {
+                "text": "关注",
+                "exact": true,
+                "clickable": true,
+                "unless": "已关注|互相关注"
+               },
+               {
+                "desc": "关注",
+                "exact": true,
+                "unless": "已关注|互相关注"
+               }
+              ]
+             },
+             "onStuck": "ignore",
+             "timeoutMs": 4000
+            },
+            {
+             "do": "back",
+             "onStuck": "ignore",
+             "timeoutMs": 8000,
+             "expect": {
+              "anyText": [
+               "关注"
+              ]
+             }
+            }
+           ]
+          },
+          {
+           "when": "task.actions.like",
+           "then": [
+            {
+             "do": "tap",
+             "target": {
+              "intent": "点赞（当前未点赞）",
+              "find": [
+               {
+                "desc": "未点赞",
+                "unless": "已点赞"
+               },
+               {
+                "text": "未点赞",
+                "unless": "已点赞"
+               },
+               {
+                "desc": "点赞",
+                "unless": "已点赞"
+               }
+              ]
+             },
+             "onStuck": "ignore",
+             "timeoutMs": 4000
+            }
+           ]
+          },
+          {
+           "when": "task.actions.favorite",
+           "then": [
+            {
+             "do": "tap",
+             "target": {
+              "intent": "收藏（当前未选中）",
+              "find": [
+               {
+                "desc": "未选中，收藏",
+                "unless": "已收藏"
+               },
+               {
+                "text": "未选中，收藏",
+                "unless": "已收藏"
+               },
+               {
+                "desc": "收藏",
+                "unless": "已收藏"
+               }
+              ]
+             },
+             "onStuck": "ignore",
+             "timeoutMs": 4000
+            }
+           ]
+          },
+          {
+           "when": "task.actions.follow || task.actions.like || task.actions.favorite",
+           "then": [
+            {
+             "do": "verifyText",
+             "with": {
+              "text": "分享",
+              "message": "交卷前不在视频页（截图不是视频界面）"
+             },
+             "timeoutMs": 4000
+            },
+            {
+             "do": "submitProof",
+             "with": {
+              "taskId": "{task.id}"
+             }
+            }
+           ]
+          },
+          {
+           "when": "task.actions.comment",
+           "then": [
+            {
+             "do": "tap",
+             "target": {
+              "intent": "打开评论面板",
+              "find": [
+               {
+                "desc": "评论",
+                "clickable": true
+               },
+               {
+                "desc": "评论，按钮",
+                "clickable": true
+               },
+               {
+                "desc": "评论"
+               },
+               {
+                "at": {
+                 "right": 0.23,
+                 "top": 0.5
+                },
+                "unit": "fraction",
+                "why": "抖音视频页右侧评论气泡：视频播放时无障碍树不稳定（实测 dump 报 could not get idle state），节点找不到时按比例坐标点"
+               }
+              ]
+             },
+             "timeoutMs": 3000,
+             "ifMissing": "详情页找不到评论入口"
+            },
+            {
+             "let": {
+              "accIdx": "indexOf(accounts, acc)",
+              "mine": "slice(allRetry, accIdx * per, per)"
+             }
+            },
+            {
+             "forEach": "mine",
+             "as": "c",
+             "max": 20,
+             "body": [
+              {
+               "do": "tap",
+               "target": {
+                "intent": "评论输入框",
+                "find": [
+                 {
+                  "class": "EditText"
+                 }
+                ]
+               },
+               "timeoutMs": 3000,
+               "ifMissing": "评论面板里找不到输入框"
+              },
+              {
+               "do": "type",
+               "target": {
+                "intent": "评论输入框",
+                "find": [
+                 {
+                  "class": "EditText"
+                 }
+                ]
+               },
+               "with": {
+                "text": "{c}"
+               },
+               "timeoutMs": 5000
+              },
+              {
+               "do": "tap",
+               "target": {
+                "intent": "发送评论",
+                "find": [
+                 {
+                  "desc": "发送"
+                 },
+                 {
+                  "text": "发送"
+                 }
+                ]
+               },
+               "timeoutMs": 3000,
+               "ifMissing": "评论输入后没有出现发送按钮"
+              },
+              {
+               "do": "verifyText",
+               "with": {
+                "text": "{c}",
+                "message": "评论没有出现在列表里（可能被抖音限流）"
+               },
+               "timeoutMs": 8000
+              },
+              {
+               "do": "wait",
+               "with": {
+                "kind": "comment"
+               }
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "do": "progressDone",
+           "with": {
+            "platform": "抖音",
+            "account": "{acc}",
+            "task": "{task.id}",
+            "instance": "main"
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ]
     }
-  ]
+   ]
+  },
+  {
+   "when": "!task.actions.comment",
+   "then": [
+    {
+     "forEach": "accounts",
+     "as": "acc",
+     "max": 20,
+     "body": [
+      {
+       "do": "progressGuard",
+       "with": {
+        "platform": "抖音",
+        "account": "{acc}",
+        "task": "{task.id}",
+        "instance": "main"
+       },
+       "save": "done"
+      },
+      {
+       "when": "!done",
+       "then": [
+        {
+         "do": "backUntil",
+         "with": {
+          "text": "首页",
+          "max": 4
+         },
+         "timeoutMs": 2000,
+         "onStuck": "ignore",
+         "cadence": false
+        },
+        {
+         "do": "launch",
+         "app": "com.ss.android.ugc.aweme",
+         "expect": {
+          "anyText": [
+           "关注"
+          ]
+         },
+         "timeoutMs": 15000,
+         "maxRetry": 2,
+         "ifMissing": "抖音没回到首页"
+        },
+        {
+         "do": "tap",
+         "target": {
+          "intent": "底部“我”标签",
+          "find": [
+           {
+            "text": "我",
+            "exact": true
+           }
+          ]
+         },
+         "expect": {
+          "anyText": [
+           "切换账号",
+           "编辑资料",
+           "获赞",
+           "粉丝",
+           "作品"
+          ]
+         },
+         "timeoutMs": 9000,
+         "maxRetry": 2,
+         "ifMissing": "点「我」之后没等到个人页"
+        },
+        {
+         "do": "read",
+         "target": {
+          "intent": "当前登录账号的昵称",
+          "find": [
+           {
+            "leftOf": "切换账号"
+           },
+           {
+            "allText": {
+             "region": [
+              0.05,
+              0.08,
+              0.85,
+              0.3
+             ],
+             "skip": "抖音号|IP|编辑资料|添加朋友|切换账号|获赞|朋友|关注|粉丝|访客|作品|私密|收藏|喜欢"
+            }
+           }
+          ]
+         },
+         "save": "curNowRaw",
+         "timeoutMs": 6000,
+         "ifMissing": "读不到当前账号昵称"
+        },
+        {
+         "let": {
+          "curNow": "first(lines(curNowRaw))"
+         }
+        },
+        {
+         "when": "acc != curNow",
+         "then": [
+          {
+           "do": "tap",
+           "target": {
+            "intent": "切换账号入口",
+            "find": [
+             {
+              "desc": "切换账号"
+             },
+             {
+              "text": "切换账号"
+             }
+            ]
+           },
+           "expect": {
+            "anyText": [
+             "粉丝指数"
+            ]
+           },
+           "timeoutMs": 6000,
+           "maxRetry": 2,
+           "ifMissing": "“我”页面找不到切换账号入口",
+           "onStuck": "ignore"
+          },
+          {
+           "do": "scrollTo",
+           "target": {
+            "intent": "滚动找到目标账号 {acc}",
+            "find": [
+             {
+              "text": "{acc}"
+             }
+            ]
+           },
+           "with": {
+            "from": [
+             0.5,
+             0.8
+            ],
+            "to": [
+             0.5,
+             0.3
+            ],
+            "ms": 350,
+            "unit": "fraction"
+           },
+           "max": 3,
+           "timeoutMs": 2500,
+           "cadence": false,
+           "ifMissing": "账号面板里滑不到 {acc}",
+           "onStuck": "ignore"
+          },
+          {
+           "do": "tap",
+           "target": {
+            "intent": "切到账号 {acc}",
+            "find": [
+             {
+              "text": "{acc}"
+             }
+            ]
+           },
+           "timeoutMs": 8000,
+           "maxRetry": 2,
+           "ifMissing": "点不到账号行 {acc}",
+           "onStuck": "ignore"
+          },
+          {
+           "do": "wait",
+           "with": {
+            "kind": "reply",
+            "ms": "1500"
+           }
+          },
+          {
+           "do": "tap",
+           "target": {
+            "intent": "切号后若出现「账号安全设置」页：点右上角「跳过」",
+            "find": [
+             {
+              "text": "跳过"
+             }
+            ]
+           },
+           "timeoutMs": 4000,
+           "onStuck": "ignore"
+          },
+          {
+           "do": "wait",
+           "with": {
+            "kind": "reply",
+            "ms": "800"
+           }
+          },
+          {
+           "do": "read",
+           "target": {
+            "intent": "个人页昵称（切换账号左边那个）",
+            "find": [
+             {
+              "leftOf": "切换账号"
+             },
+             {
+              "allText": {
+               "region": [
+                0.05,
+                0.08,
+                0.85,
+                0.3
+               ],
+               "skip": "抖音号|IP|编辑资料|添加朋友|切换账号|获赞|朋友|关注|粉丝|访客|作品|私密|收藏|喜欢"
+              }
+             }
+            ]
+           },
+           "save": "whoAfter",
+           "timeoutMs": 6000,
+           "ifMissing": "切号后读不到个人页昵称"
+          },
+          {
+           "let": {
+            "whoOk": "first(lines(whoAfter))"
+           }
+          },
+          {
+           "do": "assert",
+           "with": {
+            "expr": "whoOk == acc",
+            "message": "切号没生效：页面昵称是 {whoOk}，目标是 {acc}"
+           }
+          }
+         ]
+        },
+        {
+         "do": "launch",
+         "app": "com.ss.android.ugc.aweme",
+         "with": {
+          "url": "{task.url}"
+         },
+         "expect": {
+          "anyText": [
+           "关注"
+          ]
+         },
+         "timeoutMs": 15000,
+         "maxRetry": 2,
+         "ifMissing": "抖音没打开到详情页"
+        },
+        {
+         "when": "task.actions.follow",
+         "then": [
+          {
+           "do": "tap",
+           "target": {
+            "intent": "作者头像 → 作者主页（读关注状态）",
+            "find": [
+             {
+              "id": "user_avatar"
+             }
+            ]
+           },
+           "expect": {
+            "anyText": [
+             "作品"
+            ]
+           },
+           "timeoutMs": 8000,
+           "maxRetry": 2,
+           "ifMissing": "点作者头像没进作者主页"
+          },
+          {
+           "do": "tap",
+           "target": {
+            "intent": "关注（已是已关注时被 unless 过滤，不会再点）",
+            "find": [
+             {
+              "text": "关注",
+              "exact": true,
+              "clickable": true,
+              "unless": "已关注|互相关注"
+             },
+             {
+              "desc": "关注",
+              "exact": true,
+              "unless": "已关注|互相关注"
+             }
+            ]
+           },
+           "onStuck": "ignore",
+           "timeoutMs": 4000
+          },
+          {
+           "do": "back",
+           "onStuck": "ignore",
+           "timeoutMs": 8000,
+           "expect": {
+            "anyText": [
+             "关注"
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "when": "task.actions.like",
+         "then": [
+          {
+           "do": "tap",
+           "target": {
+            "intent": "点赞（当前未点赞）",
+            "find": [
+             {
+              "desc": "未点赞",
+              "unless": "已点赞"
+             },
+             {
+              "text": "未点赞",
+              "unless": "已点赞"
+             },
+             {
+              "desc": "点赞",
+              "unless": "已点赞"
+             }
+            ]
+           },
+           "onStuck": "ignore",
+           "timeoutMs": 4000
+          }
+         ]
+        },
+        {
+         "when": "task.actions.favorite",
+         "then": [
+          {
+           "do": "tap",
+           "target": {
+            "intent": "收藏（当前未选中）",
+            "find": [
+             {
+              "desc": "未选中，收藏",
+              "unless": "已收藏"
+             },
+             {
+              "text": "未选中，收藏",
+              "unless": "已收藏"
+             },
+             {
+              "desc": "收藏",
+              "unless": "已收藏"
+             }
+            ]
+           },
+           "onStuck": "ignore",
+           "timeoutMs": 4000
+          }
+         ]
+        },
+        {
+         "when": "task.actions.follow || task.actions.like || task.actions.favorite",
+         "then": [
+          {
+           "do": "verifyText",
+           "with": {
+            "text": "分享",
+            "message": "交卷前不在视频页（截图不是视频界面）"
+           },
+           "timeoutMs": 4000
+          },
+          {
+           "do": "submitProof",
+           "with": {
+            "taskId": "{task.id}"
+           }
+          }
+         ]
+        },
+        {
+         "do": "progressDone",
+         "with": {
+          "platform": "抖音",
+          "account": "{acc}",
+          "task": "{task.id}",
+          "instance": "main"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "do": "back",
+   "onStuck": "ignore",
+   "timeoutMs": 2000
+  }
+ ]
 }

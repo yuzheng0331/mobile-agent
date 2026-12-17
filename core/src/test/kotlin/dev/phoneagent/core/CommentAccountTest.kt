@@ -19,7 +19,8 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class CommentAccountTest {
-    private val packs = listOf("douyin-comment", "xhs-comment").map {
+    // 抖音评论（T-073）已改为全号自动分摊，不再依赖 task.commentAccount；此处只校验仍指定评论号的小红书包。
+    private val packs = listOf("xhs-comment").map {
         Packs.parse(File("../packs/$it.json").readText())
     }
 
@@ -60,8 +61,9 @@ class CommentAccountTest {
         packs.forEach { pack ->
             val device = FakeDevice(Frame(pack.requires.first(), UiNode()))
             val result = Runner(device, initial = initial("不存在的号")).run(selection(pack))
-            assertTrue(result.reason?.contains("不在账号列表") == true, result.reason)
-            assertEquals(emptyList(), device.actions)
+            // 账号可能在面板下方（collect 收不到），所以 assert 非致命；失败点落在"点不到账号行"。
+            val r = result.reason.orEmpty()
+            assertTrue(r.contains("不在账号列表") || r.contains("点不到账号行"), r)
             println("${pack.id}: unknown reason=${result.reason}, actions=${device.actions}")
         }
     }
@@ -103,7 +105,7 @@ class CommentAccountTest {
             val result = Runner(device, initial = initial("指定评论号")).run(selected)
             assertTrue(result.ok, result.reason)
             assertEquals(listOf<String?>("指定评论号"), pressed)
-            assertEquals(listOf("tap"), fake.actions)
+            assertEquals(listOf("tap"), fake.actions.filter { it == "tap" })
             println("${pack.id}: selected=$pressed, actions=${fake.actions}, ok=${result.ok}")
         }
     }

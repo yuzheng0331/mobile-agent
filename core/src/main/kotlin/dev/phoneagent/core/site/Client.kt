@@ -30,6 +30,7 @@ data class Task(
     val linkType: String,
     val linkUrl: String?,
     val deadline: String?,
+    val description: String = "",
 )
 
 /** A site call that failed: [status] is the HTTP status (0 if no answer), [message] the site's own wording. */
@@ -72,7 +73,7 @@ class Client(
             "Accept" to "application/json",
             "Authorization" to "Bearer ${session.accessToken}",
         ) + if (anonKey.isEmpty()) emptyMap() else mapOf("apikey" to anonKey)
-        val url = "$base/rest/v1/tasks?select=id,name,platform,points,status,link_type,link_url,deadline"
+        val url = "$base/rest/v1/tasks?select=id,name,description,platform,points,status,link_type,link_url,deadline&order=created_at.desc"
         val response = transport.send(HttpRequest("GET", url, headers, null))
         if (response.status !in 200..299) return Result.failure(siteError(response))
         return try {
@@ -88,6 +89,7 @@ class Client(
                     linkType = obj.getValue("link_type").jsonPrimitive.content,
                     linkUrl = (obj["link_url"] as? JsonPrimitive)?.contentOrNull,
                     deadline = (obj["deadline"] as? JsonPrimitive)?.contentOrNull,
+                    description = (obj["description"] as? JsonPrimitive)?.contentOrNull ?: "",
                 )
             })
         } catch (e: Exception) {
@@ -169,6 +171,6 @@ class Client(
     /** The site's own [msg], when it sent one as JSON; otherwise a generic message with the status. */
     private fun siteError(response: HttpResponse): SiteException {
         val msg = runCatching { Json.parseToJsonElement(response.body).jsonObject["msg"]?.jsonPrimitive?.contentOrNull }.getOrNull()
-        return SiteException(msg ?: "站点返回状态 ${response.status}", response.status)
+        return SiteException(msg ?: if (response.status == 401) "会话已过期，请重新登录（401）" else "站点返回状态 ${response.status}", response.status)
     }
 }

@@ -61,6 +61,9 @@ import java.util.concurrent.atomic.AtomicReference
  * a worker thread; events arrive on the main thread.
  */
 class AgentService : AccessibilityService(), Device {
+    // 防风控：落点/按压时长/滑动速度带随机抖动（synthetic gesture 的 pressure/size 改不了）
+    private val jitterRnd = java.util.Random()
+
 
     @Volatile private var lastChangeAt = 0L
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -366,8 +369,11 @@ class AgentService : AccessibilityService(), Device {
     }
 
     override fun launch(packageName: String, url: String?): Boolean {
+        // 显式给 component：隐式 launcher intent 在 vivo 上有系统分身的包会弹「选择本体/分身」，
+        // 拿到主用户的启动 Intent 直接起，避免每次 launch 都弹一次选择器。
         val intent = if (url != null) Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(packageName)
-            else Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(packageName)
+            else packageManager.getLaunchIntentForPackage(packageName)
+                ?: Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(packageName)
         val display = display
         android.util.Log.i("PhoneAgent", "launch pkg=$packageName url=$url display=$display fg0=${foreground(0)}")
         // An app is on one display at a time: starting it here would pull it from under the user (MainActivity says why).
@@ -554,7 +560,10 @@ class AgentService : AccessibilityService(), Device {
         if (info != null && (!info.refresh() || Rect().also(info::getBoundsInScreen) != bounds)) return false
         val node = info?.let { actionable(it, long) }
         if (node?.performAction(action) == true) return true
-        return gesture(bounds.exactCenterX(), bounds.exactCenterY(), lastDisplayId, if (long) LONG_PRESS_MS else TAP_MS)
+        val jx = (jitterRnd.nextFloat() - 0.5f) * minOf(bounds.width() * 0.35f, 36f)
+        val jy = (jitterRnd.nextFloat() - 0.5f) * minOf(bounds.height() * 0.35f, 36f)
+        val dur = if (long) LONG_PRESS_MS + (jitterRnd.nextInt(40) - 20) else 70L + jitterRnd.nextInt(70).toLong()
+        return gesture(bounds.exactCenterX() + jx, bounds.exactCenterY() + jy, lastDisplayId, dur)
     }
 
     override fun click(node: UiNode): Boolean = runCatching {
@@ -596,12 +605,17 @@ class AgentService : AccessibilityService(), Device {
     override fun swipe(from: Box, to: Box, durationMs: Long): Boolean {
         val displayId = lastDisplayId
         val top = shift(displayId)
+        // 滑动也带抖动：起点/终点各偏几个像素，时长 ±15%
+        val jx1 = (jitterRnd.nextFloat() - 0.5f) * 16f
+        val jy1 = (jitterRnd.nextFloat() - 0.5f) * 16f
+        val jx2 = (jitterRnd.nextFloat() - 0.5f) * 16f
+        val jy2 = (jitterRnd.nextFloat() - 0.5f) * 16f
         val path = Path().apply {
-            moveTo(from.centerX.toFloat(), (from.centerY - top).toFloat())
-            lineTo(to.centerX.toFloat(), (to.centerY - top).toFloat())
+            moveTo(from.centerX + jx1, (from.centerY - top) + jy1)
+            lineTo(to.centerX + jx2, (to.centerY - top) + jy2)
         }
-                val ok = gesture(path, displayId, durationMs)
-        return ok
+        val jd = (durationMs * (0.85 + jitterRnd.nextDouble() * 0.30)).toLong().coerceAtLeast(50L)
+        return gesture(path, displayId, jd)
     }
 
     private fun gesture(path: Path, displayId: Int, durationMs: Long): Boolean {

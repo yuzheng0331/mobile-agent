@@ -42,23 +42,32 @@ import dev.phoneagent.core.qr.QrCode
 import dev.phoneagent.core.run.Cadence
 import dev.phoneagent.core.run.CadenceParams
 import dev.phoneagent.core.run.CarrierSlot
+import dev.phoneagent.core.run.DouyinTaskOutcome
+import dev.phoneagent.core.run.DouyinTaskStatus
 import dev.phoneagent.core.run.Http
 import dev.phoneagent.core.run.Outcome
 import dev.phoneagent.core.run.Proof
+import dev.phoneagent.core.run.RoundResult
 import dev.phoneagent.core.run.RunHistory
 import dev.phoneagent.core.run.RunObserver
 import dev.phoneagent.core.run.Runner
 import dev.phoneagent.core.run.StepTrace
+import dev.phoneagent.core.run.WechatTaskOutcome
 import dev.phoneagent.core.run.carrierInstance
 import dev.phoneagent.core.run.carrierRoundSummary
 import dev.phoneagent.core.run.carrierSlotLabel
 import dev.phoneagent.core.run.containerInstances
 import dev.phoneagent.core.run.containerRoundSummary
+import dev.phoneagent.core.run.douyinBatchSummary
+import dev.phoneagent.core.run.hasDouyinAction
 import dev.phoneagent.core.run.parseCarrierSlots
 import dev.phoneagent.core.run.parseContainerClones
+import dev.phoneagent.core.run.progressMatrix
 import dev.phoneagent.core.run.roundPlan
 import dev.phoneagent.core.run.roundSummary
 import dev.phoneagent.core.run.runRound
+import dev.phoneagent.core.run.uploadedProgressEntries
+import dev.phoneagent.core.run.wechatBatchSummary
 import dev.phoneagent.core.site.Client
 import dev.phoneagent.core.site.Credentials
 import dev.phoneagent.core.site.SiteHttp
@@ -86,10 +95,12 @@ class MainActivity : Activity() {
     /** 测试模式：一切照跑，但不向网站写任何东西（不上传、不提交）。 */
     private var dryRun: CheckBox? = null
     private val commentAccounts by lazy { getSharedPreferences("comment_accounts", MODE_PRIVATE) }
+    private val douyinCommentsPerAccount get() = commentAccounts.getInt("douyinCommentsPerAccount", 1).coerceAtLeast(1)
     private val skipXhs get() = commentAccounts.getBoolean("skipXhs", false)
     private val useContainerXhs get() = commentAccounts.getBoolean("useContainerXhs", false)
     private val containerClonesRaw get() = commentAccounts.getString("containerClones", DEFAULT_CONTAINER_CLONES).orEmpty()
     private val carrierSlotsRaw get() = commentAccounts.getString("carrierSlots", DEFAULT_CARRIER_SLOTS).orEmpty()
+    private val wechatOnClone get() = commentAccounts.getBoolean("wechatOnClone", false)
     private val useOwnClone get() = runOnClone.isChecked
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -142,7 +153,23 @@ class MainActivity : Activity() {
                 setOnClickListener { login(accountInput.text.toString(), passwordInput.text.toString()) }
             })
             addView(loginStatus)
-            listOf("douyin" to "抖音", "xhs" to "小红书").forEach { (platform, name) ->
+            addView(TextView(context).apply { text = "每个号发几条评论" })
+            addView(EditText(context).apply {
+                hint = "每个号发几条评论"
+                contentDescription = "每个号发几条评论"
+                setSingleLine(true)
+                inputType = InputType.TYPE_CLASS_NUMBER
+                setText(douyinCommentsPerAccount.toString())
+                addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                        val value = s?.toString()?.trim()?.toIntOrNull()?.takeIf { it > 0 } ?: 1
+                        commentAccounts.edit().putInt("douyinCommentsPerAccount", value).apply()
+                    }
+                    override fun afterTextChanged(s: Editable?) {}
+                })
+            })
+            listOf("xhs" to "小红书").forEach { (platform, name) ->
                 val title = "${name}评论号账号名"
                 val key = "commentAccount.$platform"
                 addView(TextView(context).apply { text = title })
@@ -177,14 +204,6 @@ class MainActivity : Activity() {
                     refreshPacks()
                 }
             })
-            addView(Button(context).apply {
-                text = "跑一条网站任务"
-                setOnClickListener { runSiteTask() }
-            })
-            addView(Button(context).apply {
-                text = "跑一条评论任务"
-                setOnClickListener { runSiteTask("douyin-comment") }
-            })
             addView(xhsCommentButton)
             addView(xhsTaskButton)
             addView(TextView(context).apply {
@@ -203,14 +222,6 @@ class MainActivity : Activity() {
                         commentAccounts.edit().putString("containerClones", s?.toString() ?: "").apply()
                     }
                 })
-            })
-            addView(Button(context).apply {
-                text = "跑一条容器互动任务"
-                setOnClickListener {
-                    android.util.Log.i("PhoneAgent", "container button clicked")
-                    runContainerRound()
-                    android.util.Log.i("PhoneAgent", "container round returned")
-                }
             })
             addView(TextView(context).apply {
                 text = "分身槽位（每行：类型|包名|分身名）"
@@ -238,6 +249,28 @@ class MainActivity : Activity() {
                     runCarrierRound()
                 }
             })
+            // 一键全跑：本体+系统分身 与 分身槽位 串在同一轮里，共用同一停止窗会话。
+            addView(Button(context).apply {
+                text = "跑全部（本体+分身，一次跑完）"
+                setOnClickListener {
+                    Log.i(TAG, "run all clicked")
+                    runMainAndCarrierRound()
+                }
+            })
+            addView(Button(context).apply {
+                text = "跑所有小红书任务（逐条）"
+                setOnClickListener {
+                    Log.i(TAG, "run all xhs tasks clicked")
+                    runAllXhsTasks()
+                }
+            })
+            addView(Button(context).apply {
+                text = "跑所有抖音任务（逐条）"
+                setOnClickListener {
+                    Log.i(TAG, "run all douyin tasks clicked")
+                    runAllDouyinTasks()
+                }
+            })
             addView(TextView(context).apply {
                 text = "微信切号（填微信号，如 xyf563005）"
                 textSize = 14f
@@ -253,10 +286,6 @@ class MainActivity : Activity() {
                     override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
                 })
             })
-            addView(Button(context).apply {
-                text = "跑一条扫码任务（微信）"
-                setOnClickListener { runScanTask() }
-            })
             addView(EditText(context).apply {
                 hint = "微信任务链接"
                 contentDescription = "微信任务链接"
@@ -270,6 +299,13 @@ class MainActivity : Activity() {
                     override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
                 })
             })
+            addView(CheckBox(context).apply {
+                text = "微信也用系统分身"
+                isChecked = wechatOnClone
+                setOnCheckedChangeListener { _, on ->
+                    commentAccounts.edit().putBoolean("wechatOnClone", on).apply()
+                }
+            })
             addView(Button(context).apply {
                 text = "切到指定微信账号"
                 setOnClickListener { runWechatSwitch() }
@@ -279,8 +315,8 @@ class MainActivity : Activity() {
                 setOnClickListener { runScanTask("wechat-follow-account") }
             })
             addView(Button(context).apply {
-                text = "微信视频号任务（用当前任务链接）"
-                setOnClickListener { runWechatTask() }
+                text = "跑微信视频号任务（当前号）"
+                setOnClickListener { runAllWechatTasks() }
             })
             addView(service)
             addView(inBackground)
@@ -294,12 +330,18 @@ class MainActivity : Activity() {
             })
         addView(CheckBox(context).apply {
             text = "测试模式（不写网站：不上传、不提交）"
-            isChecked = true
+            val prefs = context.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE)
+            isChecked = prefs.getBoolean("dryRun", true)
+            setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("dryRun", checked).apply() }
             dryRun = this
         })
             addView(Button(context).apply {
                 text = "最近的运行"
                 setOnClickListener { showRecentRuns() }
+            })
+            addView(Button(context).apply {
+                text = "完成情况（任务 × 号位）"
+                setOnClickListener { showProgressMatrix() }
             })
             addView(status)
             addView(Button(context).apply {
@@ -345,7 +387,8 @@ class MainActivity : Activity() {
         val session = PrefsSessionStore(this).load() ?: return
         val client = Client(config.base, config.domain, UrlConnectionTransport(), config.anonKey)
         siteHttp = SiteHttp(client, session, PrefsSessionStore(this), UrlConnectionTransport())
-        loginStatus.text = "已登录：${session.userId}"
+        loginStatus.text = if (session.expiresAtMs <= System.currentTimeMillis())
+            "会话已过期，请重新登录：${session.userId}" else "已登录：${session.userId}"
     }
 
     private fun login(account: String, password: String) {
@@ -452,12 +495,58 @@ class MainActivity : Activity() {
         status.text = RunHistory.recentSummary(java.io.File(filesDir, "last-run.txt"), java.io.File(filesDir, "runs/"))
     }
 
+    /** T-071 完成情况矩阵：读站点全部任务 + 本地进度，渲染后显示到状态栏并写 `files/progress-report.txt`。 */
+    private fun showProgressMatrix() {
+        val slots = parseCarrierSlots(carrierSlotsRaw)
+        val app = applicationContext
+        val reportFile = java.io.File(app.filesDir, "progress-report.txt")
+        val site = siteHttp
+        val config = SiteConfigStore(this).load()
+        if (site == null || config == null) {
+            val entries = uploadedProgressEntries(Progress(PrefsProgressStore(app)).snapshot())
+            val report = progressMatrix(emptyList(), entries, slots)
+            runCatching { reportFile.writeText(report) }
+                .onFailure { Log.w(TAG, "write progress-report.txt failed: ${it.message}") }
+            status.text = "未登录，仅按本地进度统计：\n$report"
+            return
+        }
+        status.text = "统计完成情况中…"
+        worker.execute {
+            val fetched = fetchSiteTaskList(site, config)
+            val tasks = fetched.getOrNull().orEmpty().map { it.id to it.name }
+            val entries = uploadedProgressEntries(Progress(PrefsProgressStore(app)).snapshot())
+            val report = progressMatrix(tasks, entries, slots)
+            runCatching { reportFile.writeText(report) }
+                .onFailure { Log.w(TAG, "write progress-report.txt failed: ${it.message}") }
+            val display = if (fetched.isFailure) {
+                val error = fetched.exceptionOrNull()?.message ?: "未知"
+                "取站点任务失败（$error），仅按本地进度统计：\n$report"
+            } else {
+                report
+            }
+            runOnUiThread { status.text = display }
+        }
+    }
+
 
     /** 跑微信扫码包：不取网站任务，直接用相册里最新一张（调试用，真流程要先把二维码写进相册）。 */
 
     private val wechatAccountPrefs by lazy { getSharedPreferences("wechat_account", MODE_PRIVATE) }
 
     /** 跑微信切号包：目标账号来自上面那个输入框（微信号，面板里唯一）。 */
+    private fun runScanTask(packId: String = "wechat-scan-album") {
+        val pack = runCatching { Packs.parse(assets.open("$packId.json").bufferedReader().readText()) }.getOrNull()
+        if (pack == null) {
+            status.text = "$packId 包加载失败"
+            return
+        }
+        val vars = mapOf("task" to buildJsonObject {
+            put("id", "debug-" + System.currentTimeMillis())
+            put("title", "微信调试")
+        })
+        run(pack, vars, platform = "微信")
+    }
+
     private fun runWechatSwitch() {
         val wxid = wechatAccountPrefs.getString("wechatAccount", "").orEmpty().trim()
         if (wxid.isEmpty()) {
@@ -473,20 +562,245 @@ class MainActivity : Activity() {
         run(pack, vars, platform = "微信")
     }
 
-    private fun runScanTask(packId: String = "wechat-scan-album") {
-        val pack = runCatching { Packs.parse(assets.open("$packId.json").bufferedReader().readText()) }.getOrNull()
-        if (pack == null) {
-            status.text = "$packId 包加载失败"
+    
+    private fun runWechatTask() = runAllWechatTasks()
+
+    /**
+     * T-076 跑所有微信视频号任务：
+     * - 按 `commentAccounts/wechatOnClone` 决定实例列表 `["main"]` 或 `["main", "clone"]`（本体在前）；
+     * - 每个实例跑一遍 `wechat-task`（内含切号+视频号关注+二维码试三格），单实例失败不中断；
+     * - 实例之间回桌面并 `force-stop` 微信，与小红书轮一致；
+     * - 每次写入相册的二维码在 `executePackOnce` 的 `finally` 里清理（成功/失败/取消都删，删失败只记日志）。
+     */
+    private fun runAllWechatTasks() {
+        val device = AgentService.instance ?: return run { status.text = "请先开启无障碍服务" }
+        val site = siteHttp
+        val config = SiteConfigStore(this).load()
+        val manualLink = wechatAccountPrefs.getString("wechatLink", "").orEmpty().trim()
+        if ((site == null || config == null) && manualLink.isEmpty()) {
+            status.text = if (site == null) "未登录，没法跑网站任务" else "未配置站点"
             return
         }
-        val vars = mapOf("task" to buildJsonObject {
-            put("id", "debug-" + System.currentTimeMillis())
-            put("title", "微信调试")
-        })
-        run(pack, vars, platform = "微信")
+        val includeClone = wechatOnClone
+        val ctx = buildRoundContext(device)
+        status.text = "取微信视频号任务列表中…"
+        worker.execute {
+            val tasks: List<Task> = if (site != null && config != null) {
+                val fetched = fetchSiteTaskList(site, config)
+                if (fetched.isFailure) {
+                    // 取任务失败（token 过期、断网等）但填了手动链接：退回手动链接继续跑，不中止
+                    val error = fetched.exceptionOrNull()?.message ?: "未知"
+                    if (manualLink.isEmpty()) {
+                        runOnUiThread { status.text = "取任务失败：$error（也没填手动链接，没法跑）" }
+                        return@execute
+                    }
+                    runOnUiThread { status.text = "取任务失败：$error —— 改用手动链接继续" }
+                }
+                val active = fetched.getOrNull().orEmpty().filter {
+                    it.status == "active" && it.platform == "微信" && !it.name.contains("扫码") && it.linkUrl.orEmpty().contains("http")
+                }
+                if (active.isNotEmpty()) {
+                    active
+                } else if (manualLink.isNotEmpty()) {
+                    listOf(
+                        Task(
+                            id = "debug-wechat-task",
+                            name = "微信视频号调试",
+                            platform = "微信",
+                            points = 0,
+                            status = "active",
+                            linkType = "video",
+                            linkUrl = manualLink,
+                            deadline = null,
+                        ),
+                    )
+                } else {
+                    emptyList()
+                }
+            } else {
+                listOf(
+                    Task(
+                        id = "debug-wechat-task",
+                        name = "微信视频号调试",
+                        platform = "微信",
+                        points = 0,
+                        status = "active",
+                        linkType = "video",
+                        linkUrl = manualLink,
+                        deadline = null,
+                    ),
+                )
+            }
+            if (tasks.isEmpty()) {
+                runOnUiThread { status.text = "没有可跑的微信视频号任务" }
+                return@execute
+            }
+            val pack = loadPackAsset("wechat-task")
+            if (pack == null) {
+                runOnUiThread { status.text = "wechat-task 包加载失败" }
+                return@execute
+            }
+
+            val outcomes = mutableListOf<WechatTaskOutcome>()
+            val startedAt = android.os.SystemClock.uptimeMillis()
+            Log.i(TAG, "ALL_WECHAT start count=${tasks.size} includeClone=$includeClone")
+            traceFile("wechat-all-tasks count=${tasks.size} includeClone=$includeClone", truncate = true)
+
+            val (_, stopped) = withStopOverlay(ctx.app, "微信(${tasks.size})") { hint ->
+                for ((idx, task) in tasks.withIndex()) {
+                    if (stopRequested) break
+                    val displayName = task.name.trim().ifBlank { task.id }
+                    val prefix = "[${idx + 1}/${tasks.size}] ${shortTaskName(task)} "
+                    Log.i(TAG, "ALL_WECHAT task ${idx + 1}/${tasks.size} id=${task.id} name=${task.name}")
+                    traceFile("TASK ${idx + 1}/${tasks.size} ${task.id}")
+
+                    if (task.linkUrl.isNullOrBlank()) {
+                        Log.i(TAG, "ALL_WECHAT fail task=${task.id} reason=缺少任务链接")
+                        traceFile("FAIL 缺少任务链接")
+                        outcomes += WechatTaskOutcome(displayName, "", listOf("缺少任务链接"))
+                        continue
+                    }
+
+                    if (site != null && site.current().expiresAtMs <= System.currentTimeMillis() + 600_000L) {
+                        runCatching { site.refreshNow() }
+                    }
+
+                    val outcome = runCatching {
+                        runWechatFor(
+                            task = task,
+                            pack = pack,
+                            includeClone = includeClone,
+                            ctx = ctx,
+                            truncateTrace = false,
+                            titlePrefix = prefix,
+                            extraHeaderLine = if (idx == 0) hint else null,
+                            firstTask = idx == 0,
+                        )
+                    }
+                    if (stopRequested) break
+                    outcome.onSuccess { res ->
+                        outcomes += WechatTaskOutcome(displayName, res.summary, res.failureLines)
+                    }.onFailure { e ->
+                        val msg = e.message ?: e::class.simpleName ?: "运行出错"
+                        Log.e(TAG, "ALL_WECHAT task crashed task=${task.id}", e)
+                        traceFile("FAIL ${task.id} $msg")
+                        outcomes += WechatTaskOutcome(displayName, "", listOf(msg))
+                    }
+                }
+            }
+
+            val summary = wechatBatchSummary(outcomes, includeClone)
+            val failedCount = outcomes.count { !it.ok }
+            val tookMs = android.os.SystemClock.uptimeMillis() - startedAt
+            Log.i(TAG, "ALL_WECHAT end tasks=${outcomes.size}/${tasks.size} failed=$failedCount total=${tookMs}ms stopped=$stopped")
+            traceFile(if (stopped) "END 已手动停止 tasks=${outcomes.size}/${tasks.size}" else "END tasks=${outcomes.size} failed=$failedCount")
+            device.hideHint()
+            if (stopped) {
+                device.showHint("Phone Agent 已手动停止")
+                Handler(Looper.getMainLooper()).postDelayed({ device.hideHint() }, STOP_HINT_MS)
+                runOnUiThread {
+                    status.text = if (outcomes.isEmpty()) "已手动停止" else "已手动停止\n$summary"
+                }
+            } else {
+                if (failedCount > 0) {
+                    device.showHint("Phone Agent 微信视频号任务有 $failedCount 条失败，请查看状态栏")
+                    Handler(Looper.getMainLooper()).postDelayed({ device.hideHint() }, STOP_HINT_MS)
+                }
+                runOnUiThread { status.text = summary }
+            }
+        }
     }
 
-    private fun runWechatTask() = runSiteTask("wechat-task")
+    /** 对单条微信视频号任务按 `roundPlan(includeClone)`（本体在前）逐实例执行 `wechat-task`，实例间回桌面并 force-stop 微信。 */
+    private fun runWechatFor(
+        task: Task,
+        pack: Pack,
+        includeClone: Boolean,
+        ctx: RoundContext,
+        truncateTrace: Boolean = true,
+        titlePrefix: String = "",
+        extraHeaderLine: String? = null,
+        firstTask: Boolean = false,
+    ): MainRoundOutcome {
+        val device = ctx.device
+        val app = ctx.app
+        val plan = roundPlan(includeClone)
+        val baseVars = taskVariables(task, parseQuota(task.name)) + ("firstRun" to JsonPrimitive(firstTask))
+        val progress = Progress(PrefsProgressStore(app))
+        val proof = buildProof(ctx.isDryRun, device, progress, "微信", app)
+        val cadence = Cadence(CadenceParams(InstallId.of(app)), seed = System.nanoTime(), sleep = Thread::sleep)
+        val ocr = "ocr" in pack.needs
+        if (firstTask) {
+            // 单号包：整批任务只在第一条前把微信带到前台一次（避免每条都弹分身选择器）
+            runCatching { device.launch("com.tencent.mm") }
+            device.awaitSettle(900)
+            // vivo 有系统分身时会弹「选择要使用的应用」：点本体「微信」
+            runCatching {
+                val fr = device.capture()
+                if (fr.packageName?.contains("intentresolver") == true) {
+                    val node = fr.tree?.walk()?.firstOrNull { it.text == "微信" }
+                    if (node != null) device.click(node)
+                }
+            }
+            device.awaitSettle(1500)
+        }
+        device.useOcr(ocr)
+        val startedAt = android.os.SystemClock.uptimeMillis()
+        val lines = java.util.Collections.synchronizedList(mutableListOf<String>())
+        if (extraHeaderLine != null) lines += extraHeaderLine
+        Log.i(TAG, "WECHAT_ROUND start ${pack.id} task=${task.id} plan=$plan")
+        traceFile(pack.id, truncate = truncateTrace)
+        runOnUiThread {
+            val head = "运行中：${titlePrefix}${pack.id}"
+            status.text = if (extraHeaderLine != null) "$head\n$extraHeaderLine" else head
+        }
+        val roundResult = runRound(
+            instances = plan,
+            resetBetween = { resetBetweenInstances(device, pack.requires) },
+            stop = { stopRequested },
+        ) { inst ->
+            val instLabel = if (inst == "clone") "分身" else "本体"
+            val title = if (plan.size > 1) "运行中：${titlePrefix}${pack.id}（$instLabel）" else "运行中：${titlePrefix}${pack.id}"
+            Log.i(TAG, "WECHAT_ROUND instance ${pack.id} inst=$inst")
+            traceFile("INSTANCE $inst")
+            if (plan.size > 1) {
+                lines += "—— $instLabel ——"
+                val snapshot = synchronized(lines) { lines.joinToString("\n") }
+                runOnUiThread { status.text = "$title\n$snapshot" }
+            }
+            executePackOnce(
+                pack = pack,
+                variables = baseVars,
+                instance = inst,
+                device = device,
+                progress = progress,
+                proof = proof,
+                cadence = cadence,
+                background = ctx.background,
+                ocr = ocr,
+                width = ctx.width,
+                height = ctx.height,
+                statusBar = ctx.statusBar,
+                dpi = ctx.dpi,
+                app = app,
+                lines = lines,
+                runningTitle = title,
+            )
+        }
+        val summary = roundSummary(progress, task.id, "微信")
+        val failureLines = roundResult.failures.map { failure ->
+            val label = if (failure.instance == "clone") "分身" else "本体"
+            "$label 失败：${failure.error}"
+        }
+        val tookMs = android.os.SystemClock.uptimeMillis() - startedAt
+        Log.i(TAG, "WECHAT_ROUND end ${pack.id} $summary failures=${roundResult.failures.size} total=${tookMs}ms")
+        // 微信不 force-stop：下轮本体直接用活着的微信（冷启动会弹系统分身选择器）
+        traceFile(if (stopRequested) "END 已手动停止（$summary）" else "END $summary")
+        device.hideHint()
+        val header = (listOf(summary) + failureLines).joinToString("\n")
+        val body = synchronized(lines) { lines.joinToString("\n") }
+        return MainRoundOutcome(roundResult, summary, failureLines, header, body)
+    }
 
     private data class FetchedSiteTask(
         val error: String?,
@@ -497,12 +811,70 @@ class MainActivity : Activity() {
         val skippedXhs: Int,
     )
 
-    private fun fetchSiteTask(site: SiteHttp, config: SiteConfig, packId: String): FetchedSiteTask {
+    private data class RoundContext(
+        val device: AgentService,
+        val background: Boolean,
+        val isDryRun: Boolean,
+        val commentAccount: String,
+        val width: Int,
+        val height: Int,
+        val statusBar: Int,
+        val dpi: Int,
+        val app: android.content.Context,
+    )
+
+    private data class MainRoundOutcome(
+        val roundResult: RoundResult,
+        val summary: String,
+        val failureLines: List<String>,
+        val header: String,
+        val body: String,
+    )
+
+    private data class CarrierRoundOutcome(
+        val roundResult: RoundResult,
+        val summary: String,
+        val body: String,
+    )
+
+    private fun buildRoundContext(device: AgentService): RoundContext {
+        val metrics = windowManager.maximumWindowMetrics
+        val statusBar = metrics.windowInsets.getInsets(WindowInsets.Type.statusBars()).top
+        return RoundContext(
+            device = device,
+            background = inBackground.isChecked,
+            isDryRun = dryRun?.isChecked == true,
+            commentAccount = commentAccounts.getString("commentAccount.xhs", "") ?: "",
+            width = metrics.bounds.width(),
+            height = metrics.bounds.height() - statusBar,
+            statusBar = statusBar,
+            dpi = resources.displayMetrics.densityDpi,
+            app = applicationContext,
+        )
+    }
+
+    private fun loadPackAsset(packId: String): Pack? =
+        runCatching { Packs.parse(assets.open("$packId.json").bufferedReader().readText()) }.getOrNull()
+
+    private fun resolveXhsAppUrl(task: Task): String? =
+        if (task.platform == "小红书" && task.linkUrl?.contains("xhslink") == true) {
+            runCatching {
+                val url = task.linkUrl?.let { Regex("""https?://xhslink\.(?:cn|com)/o/[A-Za-z0-9]+""").find(it)?.value }
+                XhsShortLink.noteId(url?.let { UrlConnectionTransport().resolve(it) })?.let { "xhsdiscover://item/$it" }
+            }.getOrNull()
+        } else null
+
+    private fun fetchSiteTaskList(site: SiteHttp, config: SiteConfig): Result<List<Task>> {
         val client = Client(config.base, config.domain, UrlConnectionTransport(), config.anonKey)
         // A token from yesterday would 401; refresh first when it has expired, and once more if the call fails.
         if (site.current().expiresAtMs <= System.currentTimeMillis()) site.refreshNow()
         var fetched = client.tasks(site.current())
         if (fetched.isFailure && site.refreshNow()) fetched = client.tasks(site.current())
+        return fetched
+    }
+
+    private fun fetchSiteTask(site: SiteHttp, config: SiteConfig, packId: String): FetchedSiteTask {
+        val fetched = fetchSiteTaskList(site, config)
         // 微信任务允许缺链接进入入口校验，明确提示 task.url 缺失。
         val wantPlatform = when {
             packId == "wechat-task" -> "微信"
@@ -510,7 +882,7 @@ class MainActivity : Activity() {
             else -> "抖音"
         }
         val skippedWechat = if (packId == "wechat-task") 0 else fetched.getOrNull().orEmpty().count {
-            it.status == "active" && it.platform == "微信"
+            it.status == "active" && it.platform == "微信" && !it.name.contains("扫码") && it.linkUrl.orEmpty().contains("http")
         }
         val skippedXhs = if (!skipXhs) 0 else fetched.getOrNull().orEmpty().count {
             it.status == "active" && it.platform == "小红书"
@@ -518,17 +890,12 @@ class MainActivity : Activity() {
         val task = fetched.getOrNull()?.firstOrNull {
             it.status == "active" && it.platform == wantPlatform && (packId == "wechat-task" || !it.linkUrl.isNullOrBlank()) &&
                 (!skipXhs || it.platform != "小红书") &&
-                (packId == "wechat-task" || it.platform != "微信")
+                (packId == "wechat-task" || it.platform != "微信") &&
+                // 评论包只挑真有评论要求的任务（名字里有「评」），否则会把点赞任务当评论任务跑
+                (!packId.endsWith("-comment") || it.name.contains("评"))
         }
-        val pack = task?.let {
-            runCatching { Packs.parse(assets.open("$packId.json").bufferedReader().readText()) }.getOrNull()
-        }
-        val resolvedAppUrl = if (task?.platform == "小红书" && task.linkUrl?.contains("xhslink") == true) {
-            runCatching {
-                val url = task.linkUrl?.let { Regex("""https?://xhslink\.(?:cn|com)/o/[A-Za-z0-9]+""").find(it)?.value }
-                XhsShortLink.noteId(url?.let { UrlConnectionTransport().resolve(it) })?.let { "xhsdiscover://item/$it" }
-            }.getOrNull()
-        } else null
+        val pack = task?.let { loadPackAsset(packId) }
+        val resolvedAppUrl = task?.let(::resolveXhsAppUrl)
         val error = if (fetched.isFailure) fetched.exceptionOrNull()?.message ?: "未知" else null
         return FetchedSiteTask(error, task, pack, resolvedAppUrl, skippedWechat, skippedXhs)
     }
@@ -536,8 +903,8 @@ class MainActivity : Activity() {
     private fun runSiteTask(packId: String = "douyin-task") {
         val site = siteHttp ?: return run { status.text = "未登录，没法跑网站任务" }
         val config = SiteConfigStore(this).load() ?: return run { status.text = "未配置站点" }
-        val commentPlatform = if (packId.startsWith("xhs")) "xhs" else "douyin"
-        val commentAccount = commentAccounts.getString("commentAccount.$commentPlatform", "")
+        val commentAccount = if (packId.startsWith("xhs")) commentAccounts.getString("commentAccount.xhs", "") else ""
+        val commentsPerAccount = douyinCommentsPerAccount
         status.text = "取任务中…"
         worker.execute {
             val fetched = fetchSiteTask(site, config, packId)
@@ -548,13 +915,54 @@ class MainActivity : Activity() {
                     fetched.pack == null -> status.text = "$packId 包加载失败"
                     else -> run(
                         fetched.pack,
-                        taskVariables(fetched.task, parseQuota(fetched.task.name), resolvedAppUrl = fetched.resolvedAppUrl, commentAccount = commentAccount),
+                        taskVariables(
+                            fetched.task,
+                            parseQuota(fetched.task.name),
+                            resolvedAppUrl = fetched.resolvedAppUrl,
+                            commentAccount = commentAccount,
+                            commentsPerAccount = commentsPerAccount,
+                        ),
                         platform = fetched.task.platform,
                     )
                 }
                 if (fetched.skippedWechat > 0) status.append("\n微信任务暂时短路，跳过 ${fetched.skippedWechat} 条")
                 if (fetched.skippedXhs > 0) status.append("\n小红书任务已跳过 ${fetched.skippedXhs} 条（使用自己的应用分身）")
             }
+        }
+    }
+
+    private fun stopOverlayFor(app: android.content.Context): StopOverlay =
+        synchronized(this@MainActivity.javaClass) {
+            stopOverlay ?: StopOverlay(app).also { stopOverlay = it }
+        }
+
+    /**
+     * T-072 统一管理一轮任务的悬浮停止窗生命周期与 [stopRequested] 复位：
+     * - 开始时复位 [stopRequested] 并尝试显示悬浮停止窗；无权限时不弹窗，只在状态栏提示；
+     * - 结束时（成功 / 失败 / 被取消 / 异常）一律隐藏悬浮窗并复位 [stopRequested]；
+     * - 返回 `(结果, 本轮是否被手动停止)`。
+     */
+    private inline fun <T> withStopOverlay(
+        app: android.content.Context,
+        taskLabel: String? = null,
+        block: (noOverlayHint: String?) -> T,
+    ): Pair<T, Boolean> {
+        stopRequested = false
+        val overlay = stopOverlayFor(app)
+        val shown = overlay.show(taskLabel) {
+            stopRequested = true
+            Log.i(TAG, "manual stop requested via overlay")
+        }
+        val hint = if (shown) null else "悬浮停止窗：授予悬浮窗权限后可用"
+        if (hint != null) {
+            runOnUiThread { status.text = hint }
+        }
+        return try {
+            val value = block(hint)
+            value to stopRequested
+        } finally {
+            overlay.hide()
+            stopRequested = false
         }
     }
 
@@ -571,13 +979,7 @@ class MainActivity : Activity() {
         val config = SiteConfigStore(this).load() ?: return run { status.text = "未配置站点" }
         val device = AgentService.instance ?: return run { status.text = "请先开启无障碍服务" }
         val includeClone = useOwnClone
-        val background = inBackground.isChecked
-        val isDryRun = dryRun?.isChecked == true
-        val commentAccount = commentAccounts.getString("commentAccount.xhs", "")
-        val metrics = windowManager.maximumWindowMetrics
-        val statusBar = metrics.windowInsets.getInsets(WindowInsets.Type.statusBars()).top
-        val dpi = resources.displayMetrics.densityDpi
-        val app = applicationContext
+        val ctx = buildRoundContext(device)
         status.text = "取任务中…"
         worker.execute {
             val fetched = fetchSiteTask(site, config, "xhs-task")
@@ -593,70 +995,170 @@ class MainActivity : Activity() {
                 }
                 return@execute
             }
-            val task = fetched.task
-            val pack = fetched.pack
-            val plan = roundPlan(includeClone)
-            val quota = parseQuota(task.name)
-            Log.i(TAG, "carrier task name=${task.name} quota like=${quota.like} follow=${quota.follow} favorite=${quota.favorite}")
-            val baseVars = taskVariables(task, quota, resolvedAppUrl = fetched.resolvedAppUrl, commentAccount = commentAccount)
-            val progress = Progress(PrefsProgressStore(app))
-            val proof = buildProof(isDryRun, device, progress, task.platform, app)
-            val cadence = Cadence(CadenceParams(InstallId.of(app)), seed = System.nanoTime(), sleep = Thread::sleep)
-            val ocr = "ocr" in pack.needs
-            device.useOcr(ocr)
-            val startedAt = android.os.SystemClock.uptimeMillis()
-            val lines = java.util.Collections.synchronizedList(mutableListOf<String>())
-            Log.i(TAG, "ROUND start ${pack.id} task=${task.id} plan=$plan")
-            traceFile(pack.id, truncate = true)
-            runOnUiThread { status.text = "运行中：${pack.id}" }
-            val roundResult = runRound(
-                instances = plan,
-                resetBetween = { resetBetweenInstances(device, pack.requires) },
-            ) { inst ->
-                val instLabel = if (inst == "clone") "分身" else "本体"
-                Log.i(TAG, "ROUND instance ${pack.id} inst=$inst")
-                traceFile("INSTANCE $inst")
-                if (plan.size > 1) {
-                    lines += "—— $instLabel ——"
-                    val snapshot = synchronized(lines) { lines.joinToString("\n") }
-                    runOnUiThread { status.text = "运行中：${pack.id}（$instLabel）\n$snapshot" }
-                }
-                executePackOnce(
-                    pack = pack,
-                    variables = baseVars,
-                    instance = inst,
-                    device = device,
-                    progress = progress,
-                    proof = proof,
-                    cadence = cadence,
-                    background = background,
-                    ocr = ocr,
-                    width = metrics.bounds.width(),
-                    height = metrics.bounds.height() - statusBar,
-                    statusBar = statusBar,
-                    dpi = dpi,
-                    app = app,
-                    lines = lines,
-                    runningTitle = if (plan.size > 1) "运行中：${pack.id}（$instLabel）" else "运行中：${pack.id}",
-                )
+            val (outcome, stopped) = withStopOverlay(ctx.app, shortTaskName(fetched.task)) { hint ->
+                runMainFor(fetched.task, fetched.pack, fetched.resolvedAppUrl, includeClone, ctx, extraHeaderLine = hint)
             }
-            val summary = roundSummary(progress, task.id, task.platform)
-            val failureLines = roundResult.failures.map { failure ->
-                val label = if (failure.instance == "clone") "分身" else "本体"
-                "$label 失败：${failure.error}"
-            }
-            val tookMs = android.os.SystemClock.uptimeMillis() - startedAt
-            Log.i(TAG, "ROUND end ${pack.id} $summary failures=${roundResult.failures.size} total=${tookMs}ms")
-            traceFile("END $summary")
-            device.hideHint()
-            if (failureLines.isNotEmpty()) {
-                device.showHint("Phone Agent $summary（${failureLines.joinToString("；")}）")
+            if (stopped) {
+                device.showHint("Phone Agent 已手动停止")
                 Handler(Looper.getMainLooper()).postDelayed({ device.hideHint() }, STOP_HINT_MS)
+                runOnUiThread { status.text = if (outcome.body.isEmpty()) "已手动停止" else "已手动停止\n${outcome.body}" }
+            } else {
+                if (outcome.failureLines.isNotEmpty()) {
+                    device.showHint("Phone Agent ${outcome.summary}（${outcome.failureLines.joinToString("；")}）")
+                    Handler(Looper.getMainLooper()).postDelayed({ device.hideHint() }, STOP_HINT_MS)
+                }
+                runOnUiThread { status.text = if (outcome.body.isEmpty()) outcome.header else "${outcome.header}\n${outcome.body}" }
             }
-            val header = (listOf(summary) + failureLines).joinToString("\n")
-            val body = synchronized(lines) { lines.joinToString("\n") }
-            runOnUiThread { status.text = if (body.isEmpty()) header else "$header\n$body" }
         }
+    }
+
+    /** 一键全跑（本体+系统分身 + 分身槽位）：在同一停止窗会话里串行执行，点一次「停」两段都停。 */
+    private fun runMainAndCarrierRound() {
+        val slots = parseCarrierSlots(carrierSlotsRaw)
+        if (skipXhs && slots.isEmpty()) {
+            status.text = "小红书任务已跳过，且未配置分身槽位"
+            return
+        }
+        val site = siteHttp ?: return run { status.text = "未登录，没法跑网站任务" }
+        val config = SiteConfigStore(this).load() ?: return run { status.text = "未配置站点" }
+        val device = AgentService.instance ?: return run { status.text = "请先开启无障碍服务" }
+        val includeClone = useOwnClone
+        val ctx = buildRoundContext(device)
+        status.text = "取任务中…"
+        worker.execute {
+            val fetchedMain = if (!skipXhs) fetchSiteTask(site, config, "xhs-task") else null
+            val fetchedCarrier = if (slots.isNotEmpty()) fetchSiteTask(site, config, "xhs-carrier-task") else null
+            val firstTask = fetchedMain?.task ?: fetchedCarrier?.task
+            if (firstTask == null) {
+                val err = fetchedMain?.error ?: fetchedCarrier?.error
+                runOnUiThread {
+                    status.text = if (err != null) "取任务失败：$err" else "没有可跑的网站任务"
+                }
+                return@execute
+            }
+            val sections = mutableListOf<String>()
+            var hasFailure = false
+            val (_, stopped) = withStopOverlay(ctx.app, shortTaskName(firstTask)) { hint ->
+                var hintUsed = false
+                if (fetchedMain?.task != null && fetchedMain.pack != null) {
+                    val outcome = runMainFor(
+                        fetchedMain.task,
+                        fetchedMain.pack,
+                        fetchedMain.resolvedAppUrl,
+                        includeClone,
+                        ctx,
+                        extraHeaderLine = hint,
+                    )
+                    hintUsed = true
+                    if (outcome.failureLines.isNotEmpty()) hasFailure = true
+                    sections += if (outcome.body.isEmpty()) outcome.header else "${outcome.header}\n${outcome.body}"
+                }
+                if (!stopRequested && fetchedCarrier?.task != null && fetchedCarrier.pack != null && slots.isNotEmpty()) {
+                    val outcome = runCarrierFor(
+                        fetchedCarrier.task,
+                        fetchedCarrier.pack,
+                        fetchedCarrier.resolvedAppUrl,
+                        slots,
+                        ctx,
+                        truncateTrace = !hintUsed,
+                        extraHeaderLine = if (hintUsed) null else hint,
+                    )
+                    if (!outcome.roundResult.allOk) hasFailure = true
+                    sections += if (outcome.body.isEmpty()) outcome.summary else "${outcome.summary}\n${outcome.body}"
+                }
+            }
+            val joined = sections.joinToString("\n")
+            if (stopped) {
+                device.showHint("Phone Agent 已手动停止")
+                Handler(Looper.getMainLooper()).postDelayed({ device.hideHint() }, STOP_HINT_MS)
+                runOnUiThread { status.text = if (joined.isEmpty()) "已手动停止" else "已手动停止\n$joined" }
+            } else {
+                if (hasFailure) {
+                    device.showHint("Phone Agent 本轮有失败项，请查看状态栏")
+                    Handler(Looper.getMainLooper()).postDelayed({ device.hideHint() }, STOP_HINT_MS)
+                }
+                runOnUiThread { status.text = joined.ifEmpty { "完成" } }
+            }
+        }
+    }
+
+    /** 对单条小红书任务执行本体（+可选系统分身）一轮（原 `runXhsRound` 里 fetch 之后的主体）。 */
+    private fun runMainFor(
+        task: Task,
+        pack: Pack,
+        resolvedAppUrl: String?,
+        includeClone: Boolean,
+        ctx: RoundContext,
+        truncateTrace: Boolean = true,
+        titlePrefix: String = "",
+        extraHeaderLine: String? = null,
+    ): MainRoundOutcome {
+        val device = ctx.device
+        val app = ctx.app
+        val plan = roundPlan(includeClone)
+        val quota = parseQuota(task.name)
+        Log.i(TAG, "carrier task name=${task.name} quota like=${quota.like} follow=${quota.follow} favorite=${quota.favorite}")
+        val baseVars = taskVariables(task, quota, resolvedAppUrl = resolvedAppUrl, commentAccount = ctx.commentAccount)
+        val progress = Progress(PrefsProgressStore(app))
+        val proof = buildProof(ctx.isDryRun, device, progress, task.platform, app)
+        val cadence = Cadence(CadenceParams(InstallId.of(app)), seed = System.nanoTime(), sleep = Thread::sleep)
+        val ocr = "ocr" in pack.needs
+        device.useOcr(ocr)
+        val startedAt = android.os.SystemClock.uptimeMillis()
+        val lines = java.util.Collections.synchronizedList(mutableListOf<String>())
+        if (extraHeaderLine != null) lines += extraHeaderLine
+        Log.i(TAG, "ROUND start ${pack.id} task=${task.id} plan=$plan")
+        traceFile(pack.id, truncate = truncateTrace)
+        runOnUiThread {
+            val head = "运行中：${titlePrefix}${pack.id}"
+            status.text = if (extraHeaderLine != null) "$head\n$extraHeaderLine" else head
+        }
+        val roundResult = runRound(
+            instances = plan,
+            resetBetween = { resetBetweenInstances(device, pack.requires) },
+            stop = { stopRequested },
+        ) { inst ->
+            val instLabel = if (inst == "clone") "分身" else "本体"
+            val title = if (plan.size > 1) "运行中：${titlePrefix}${pack.id}（$instLabel）" else "运行中：${titlePrefix}${pack.id}"
+            Log.i(TAG, "ROUND instance ${pack.id} inst=$inst")
+            traceFile("INSTANCE $inst")
+            if (plan.size > 1) {
+                lines += "—— $instLabel ——"
+                val snapshot = synchronized(lines) { lines.joinToString("\n") }
+                runOnUiThread { status.text = "$title\n$snapshot" }
+            }
+            executePackOnce(
+                pack = pack,
+                variables = baseVars,
+                instance = inst,
+                device = device,
+                progress = progress,
+                proof = proof,
+                cadence = cadence,
+                background = ctx.background,
+                ocr = ocr,
+                width = ctx.width,
+                height = ctx.height,
+                statusBar = ctx.statusBar,
+                dpi = ctx.dpi,
+                app = app,
+                lines = lines,
+                runningTitle = title,
+            )
+        }
+        val summary = roundSummary(progress, task.id, task.platform)
+        val failureLines = roundResult.failures.map { failure ->
+            val label = if (failure.instance == "clone") "分身" else "本体"
+            "$label 失败：${failure.error}"
+        }
+        val tookMs = android.os.SystemClock.uptimeMillis() - startedAt
+        Log.i(TAG, "ROUND end ${pack.id} $summary failures=${roundResult.failures.size} total=${tookMs}ms")
+        if (!stopRequested) cleanupAfterRound(device, listOf("com.xingin.xhs"))
+        traceFile(if (stopRequested) "END 已手动停止（$summary）" else "END $summary")
+        device.hideHint()
+        val header = (listOf(summary) + failureLines).joinToString("\n")
+        val body = synchronized(lines) { lines.joinToString("\n") }
+        return MainRoundOutcome(roundResult, summary, failureLines, header, body)
     }
 
     /**
@@ -716,53 +1218,65 @@ class MainActivity : Activity() {
             val lines = java.util.Collections.synchronizedList(mutableListOf<String>())
             Log.i(TAG, "CONTAINER_ROUND start ${pack.id} task=${task.id} clones=$clones instances=$instances")
             traceFile(pack.id, truncate = true)
-            runOnUiThread { status.text = "运行中：${pack.id}" }
-            val roundResult = runRound(
-                instances = instances,
-                resetBetween = { resetBetweenInstances(device, pack.requires) },
-            ) { inst ->
-                val clone = inst.substringAfter('#', inst)
-                Log.i(TAG, "CONTAINER_ROUND clone ${pack.id} clone=$clone inst=$inst")
-                traceFile("INSTANCE $inst")
-                if (instances.size > 1) {
-                    lines += "—— $clone ——"
-                    val snapshot = synchronized(lines) { lines.joinToString("\n") }
-                    runOnUiThread { status.text = "运行中：${pack.id}（$clone）\n$snapshot" }
+            val (roundResult, stopped) = withStopOverlay(app, shortTaskName(task)) { hint ->
+                if (hint != null) lines += hint
+                runOnUiThread {
+                    status.text = if (hint != null) "运行中：${pack.id}\n$hint" else "运行中：${pack.id}"
                 }
-                val cloneVars = baseVars + ("task" to JsonObject(
-                    ((baseVars["task"] as? JsonObject)?.toMap() ?: emptyMap()) +
-                        ("containerClone" to JsonPrimitive(clone)),
-                ))
-                executePackOnce(
-                    pack = pack,
-                    variables = cloneVars,
-                    instance = inst,
-                    device = device,
-                    progress = progress,
-                    proof = proof,
-                    cadence = cadence,
-                    background = background,
-                    ocr = ocr,
-                    width = metrics.bounds.width(),
-                    height = metrics.bounds.height() - statusBar,
-                    statusBar = statusBar,
-                    dpi = dpi,
-                    app = app,
-                    lines = lines,
-                    runningTitle = if (instances.size > 1) "运行中：${pack.id}（$clone）" else "运行中：${pack.id}",
-                )
+                runRound(
+                    instances = instances,
+                    resetBetween = { resetBetweenInstances(device, pack.requires) },
+                    stop = { stopRequested },
+                ) { inst ->
+                    val clone = inst.substringAfter('#', inst)
+                    Log.i(TAG, "CONTAINER_ROUND clone ${pack.id} clone=$clone inst=$inst")
+                    traceFile("INSTANCE $inst")
+                    if (instances.size > 1) {
+                        lines += "—— $clone ——"
+                        val snapshot = synchronized(lines) { lines.joinToString("\n") }
+                        runOnUiThread { status.text = "运行中：${pack.id}（$clone）\n$snapshot" }
+                    }
+                    val cloneVars = baseVars + ("task" to JsonObject(
+                        ((baseVars["task"] as? JsonObject)?.toMap() ?: emptyMap()) +
+                            ("containerClone" to JsonPrimitive(clone)),
+                    ))
+                    executePackOnce(
+                        pack = pack,
+                        variables = cloneVars,
+                        instance = inst,
+                        device = device,
+                        progress = progress,
+                        proof = proof,
+                        cadence = cadence,
+                        background = background,
+                        ocr = ocr,
+                        width = metrics.bounds.width(),
+                        height = metrics.bounds.height() - statusBar,
+                        statusBar = statusBar,
+                        dpi = dpi,
+                        app = app,
+                        lines = lines,
+                        runningTitle = if (instances.size > 1) "运行中：${pack.id}（$clone）" else "运行中：${pack.id}",
+                    )
+                }
             }
             val summary = containerRoundSummary(roundResult)
             val tookMs = android.os.SystemClock.uptimeMillis() - startedAt
             Log.i(TAG, "CONTAINER_ROUND end ${pack.id} $summary failures=${roundResult.failures.size} total=${tookMs}ms")
-            traceFile("END $summary")
+            traceFile(if (stopped) "END 已手动停止（$summary）" else "END $summary")
             device.hideHint()
-            if (!roundResult.allOk) {
-                device.showHint("Phone Agent $summary")
-                Handler(Looper.getMainLooper()).postDelayed({ device.hideHint() }, STOP_HINT_MS)
-            }
             val body = synchronized(lines) { lines.joinToString("\n") }
-            runOnUiThread { status.text = if (body.isEmpty()) summary else "$summary\n$body" }
+            if (stopped) {
+                device.showHint("Phone Agent 已手动停止")
+                Handler(Looper.getMainLooper()).postDelayed({ device.hideHint() }, STOP_HINT_MS)
+                runOnUiThread { status.text = if (body.isEmpty()) "已手动停止" else "已手动停止\n$body" }
+            } else {
+                if (!roundResult.allOk) {
+                    device.showHint("Phone Agent $summary")
+                    Handler(Looper.getMainLooper()).postDelayed({ device.hideHint() }, STOP_HINT_MS)
+                }
+                runOnUiThread { status.text = if (body.isEmpty()) summary else "$summary\n$body" }
+            }
         }
     }
 
@@ -782,13 +1296,7 @@ class MainActivity : Activity() {
         val site = siteHttp ?: return run { Log.i(TAG, "carrier: no site session"); status.text = "未登录，没法跑网站任务" }
         val config = SiteConfigStore(this).load() ?: return run { Log.i(TAG, "carrier: no site config"); status.text = "未配置站点" }
         val device = AgentService.instance ?: return run { Log.i(TAG, "carrier: no accessibility service"); status.text = "请先开启无障碍服务" }
-        val background = inBackground.isChecked
-        val isDryRun = dryRun?.isChecked == true
-        val commentAccount = commentAccounts.getString("commentAccount.xhs", "")
-        val metrics = windowManager.maximumWindowMetrics
-        val statusBar = metrics.windowInsets.getInsets(WindowInsets.Type.statusBars()).top
-        val dpi = resources.displayMetrics.densityDpi
-        val app = applicationContext
+        val ctx = buildRoundContext(device)
         status.text = "取任务中…"
         worker.execute {
             val fetched = fetchSiteTask(site, config, "xhs-carrier-task")
@@ -805,75 +1313,431 @@ class MainActivity : Activity() {
                 }
                 return@execute
             }
-            val task = fetched.task
-            val pack = fetched.pack
-            val baseVars = taskVariables(task, parseQuota(task.name), resolvedAppUrl = fetched.resolvedAppUrl, commentAccount = commentAccount)
-            val slotByInstance = LinkedHashMap<String, CarrierSlot>()
-            for (slot in slots) {
-                slotByInstance.putIfAbsent(carrierInstance(slot), slot)
+            val (outcome, stopped) = withStopOverlay(ctx.app, shortTaskName(fetched.task)) { hint ->
+                runCarrierFor(fetched.task, fetched.pack, fetched.resolvedAppUrl, slots, ctx, extraHeaderLine = hint)
             }
-            val instances = slotByInstance.keys.toList()
-            val resetPackages = (pack.requires + slotByInstance.values.map { it.pkg }).distinct()
-            val progress = Progress(PrefsProgressStore(app))
-            val proof = buildProof(isDryRun, device, progress, task.platform, app)
-            val cadence = Cadence(CadenceParams(InstallId.of(app)), seed = System.nanoTime(), sleep = Thread::sleep)
+            if (stopped) {
+                device.showHint("Phone Agent 已手动停止")
+                Handler(Looper.getMainLooper()).postDelayed({ device.hideHint() }, STOP_HINT_MS)
+                runOnUiThread { status.text = if (outcome.body.isEmpty()) "已手动停止" else "已手动停止\n${outcome.body}" }
+            } else {
+                if (!outcome.roundResult.allOk) {
+                    device.showHint("Phone Agent ${outcome.summary}")
+                    Handler(Looper.getMainLooper()).postDelayed({ device.hideHint() }, STOP_HINT_MS)
+                }
+                runOnUiThread { status.text = if (outcome.body.isEmpty()) outcome.summary else "${outcome.summary}\n${outcome.body}" }
+            }
+        }
+    }
+
+    /** 对单条小红书任务按分身槽位逐个跑 `xhs-carrier-task`（原 `runCarrierRound` 里 fetch 之后的主体）。 */
+    private fun runCarrierFor(
+        task: Task,
+        pack: Pack,
+        resolvedAppUrl: String?,
+        slots: List<CarrierSlot>,
+        ctx: RoundContext,
+        truncateTrace: Boolean = true,
+        titlePrefix: String = "",
+        extraHeaderLine: String? = null,
+    ): CarrierRoundOutcome {
+        val device = ctx.device
+        val app = ctx.app
+        val carrierQuota = parseQuota(task.name)
+        device.debugLog("carrier quota name='${task.name}' follow=${carrierQuota.follow} like=${carrierQuota.like} favorite=${carrierQuota.favorite} unknown=${carrierQuota.unknown}")
+        val baseVars = taskVariables(task, carrierQuota, resolvedAppUrl = resolvedAppUrl, commentAccount = ctx.commentAccount)
+        val slotByInstance = LinkedHashMap<String, CarrierSlot>()
+        for (slot in slots) {
+            slotByInstance.putIfAbsent(carrierInstance(slot), slot)
+        }
+        val instances = slotByInstance.keys.toList()
+        val resetPackages = (pack.requires + slotByInstance.values.map { it.pkg }).distinct()
+        val progress = Progress(PrefsProgressStore(app))
+        val proof = buildProof(ctx.isDryRun, device, progress, task.platform, app)
+        val cadence = Cadence(CadenceParams(InstallId.of(app)), seed = System.nanoTime(), sleep = Thread::sleep)
+        val ocr = "ocr" in pack.needs
+        device.useOcr(ocr)
+        val startedAt = android.os.SystemClock.uptimeMillis()
+        val lines = java.util.Collections.synchronizedList(mutableListOf<String>())
+        if (extraHeaderLine != null) lines += extraHeaderLine
+        Log.i(TAG, "CARRIER_ROUND start ${pack.id} task=${task.id} instances=$instances")
+        traceFile(pack.id, truncate = truncateTrace)
+        runOnUiThread {
+            val head = "运行中：${titlePrefix}${pack.id}"
+            status.text = if (extraHeaderLine != null) "$head\n$extraHeaderLine" else head
+        }
+        val roundResult = runRound(
+            instances = instances,
+            resetBetween = { resetBetweenInstances(device, resetPackages) },
+            stop = { stopRequested },
+        ) { inst ->
+            val slot = slotByInstance.getValue(inst)
+            val label = carrierSlotLabel(slot)
+            val title = if (instances.size > 1) "运行中：${titlePrefix}${pack.id}（$label）" else "运行中：${titlePrefix}${pack.id}"
+            Log.i(TAG, "CARRIER_ROUND slot ${pack.id} label=$label inst=$inst")
+            traceFile("INSTANCE $inst")
+            if (instances.size > 1) {
+                lines += "—— $label ——"
+                val snapshot = synchronized(lines) { lines.joinToString("\n") }
+                runOnUiThread { status.text = "$title\n$snapshot" }
+            }
+            val slotVars = baseVars + ("task" to JsonObject(
+                ((baseVars["task"] as? JsonObject)?.toMap() ?: emptyMap()) +
+                    ("carrierKind" to JsonPrimitive(slot.kind)) +
+                    ("carrierPkg" to JsonPrimitive(slot.pkg)) +
+                    ("carrierClone" to JsonPrimitive(slot.clone)) +
+                    // 各容器首页的标志文字（backUntil 用）：只在首页出现、详情页没有的词
+                    ("carrierHomeText" to JsonPrimitive(
+                        when (slot.pkg) {
+                            "info.red.virtual" -> "新增分身"
+                            "com.xmei.xiyoufs" -> "本机应用"
+                            "com.bly.dkplat" -> "做积分任务"
+                            else -> ""
+                        },
+                    )),
+            ))
+            executePackOnce(
+                pack = pack,
+                variables = slotVars,
+                instance = inst,
+                device = device,
+                progress = progress,
+                proof = proof,
+                cadence = cadence,
+                background = ctx.background,
+                ocr = ocr,
+                width = ctx.width,
+                height = ctx.height,
+                statusBar = ctx.statusBar,
+                dpi = ctx.dpi,
+                app = app,
+                lines = lines,
+                runningTitle = title,
+            )
+        }
+        val summary = carrierRoundSummary(roundResult)
+        val tookMs = android.os.SystemClock.uptimeMillis() - startedAt
+        Log.i(TAG, "CARRIER_ROUND end ${pack.id} $summary failures=${roundResult.failures.size} total=${tookMs}ms")
+        if (!stopRequested) cleanupAfterRound(device, pack.requires + slots.map { it.pkg })
+        traceFile(if (stopRequested) "END 已手动停止（$summary）" else "END $summary")
+        device.hideHint()
+        val body = synchronized(lines) { lines.joinToString("\n") }
+        return CarrierRoundOutcome(roundResult, summary, body)
+    }
+
+    /**
+     * T-070 跑所有小红书任务（逐条）：拉取站点上全部 active 的小红书任务，在单线程 `worker` 上按顺序逐条跑两段
+     *（第一段本体+系统分身 `xhs-task`，第二段分身槽位 `xhs-carrier-task`），单条失败不中断，全部结束后汇总。
+     */
+    private fun runAllXhsTasks() {
+        if (skipXhs) {
+            status.text = "小红书任务已跳过（使用自己的应用分身）"
+            return
+        }
+        val site = siteHttp ?: return run { status.text = "未登录，没法跑网站任务" }
+        val config = SiteConfigStore(this).load() ?: return run { status.text = "未配置站点" }
+        val device = AgentService.instance ?: return run { status.text = "请先开启无障碍服务" }
+        val includeClone = useOwnClone
+        val slots = parseCarrierSlots(carrierSlotsRaw)
+        val ctx = buildRoundContext(device)
+        status.text = "取小红书任务列表中…"
+        worker.execute {
+            val fetched = fetchSiteTaskList(site, config)
+            if (fetched.isFailure) {
+                val error = fetched.exceptionOrNull()?.message ?: "未知"
+                runOnUiThread { status.text = "取任务失败：$error" }
+                return@execute
+            }
+            val tasks = fetched.getOrNull().orEmpty().filter {
+                it.status == "active" && it.platform == "小红书" && !it.linkUrl.isNullOrBlank()
+            }
+            if (tasks.isEmpty()) {
+                runOnUiThread { status.text = "没有可跑的小红书任务" }
+                return@execute
+            }
+            val mainPack = loadPackAsset("xhs-task")
+            if (mainPack == null) {
+                runOnUiThread { status.text = "xhs-task 包加载失败" }
+                return@execute
+            }
+            val carrierPack = if (slots.isNotEmpty()) {
+                loadPackAsset("xhs-carrier-task") ?: run {
+                    runOnUiThread { status.text = "xhs-carrier-task 包加载失败" }
+                    return@execute
+                }
+            } else null
+
+            val progress = Progress(PrefsProgressStore(ctx.app))
+            val taskSummaries = mutableListOf<String>()
+            val detailLines = mutableListOf<String>()
+            var totalFailures = 0
+            val startedAt = android.os.SystemClock.uptimeMillis()
+            Log.i(TAG, "ALL_XHS start count=${tasks.size} includeClone=$includeClone slots=${slots.size}")
+            traceFile("xhs-all-tasks count=${tasks.size}", truncate = true)
+
+            val (_, stopped) = withStopOverlay(ctx.app, "小红书(${tasks.size})") { hint ->
+                if (hint != null) detailLines += hint
+                for ((idx, task) in tasks.withIndex()) {
+                    if (stopRequested) break
+                    val shortName = shortTaskName(task)
+                    val prefix = "[${idx + 1}/${tasks.size}] $shortName "
+                    Log.i(TAG, "ALL_XHS task ${idx + 1}/${tasks.size} id=${task.id} name=${task.name}")
+                    traceFile("TASK ${idx + 1}/${tasks.size} ${task.id}")
+
+                    // 长批跑过程中若会话快过期，先主动续期，避免后半段交卷 401。
+                    if (site.current().expiresAtMs <= System.currentTimeMillis() + 600_000L) {
+                        runCatching { site.refreshNow() }
+                    }
+
+                    val beforeUploaded = uploadedTaskKeys(progress, task.id, task.platform)
+                    var taskFailures = 0
+                    val resolvedAppUrl = resolveXhsAppUrl(task)
+
+                    // 第一段：本体 + 系统分身（xhs-task）
+                    val mainOutcome = runCatching {
+                        runMainFor(
+                            task = task,
+                            pack = mainPack,
+                            resolvedAppUrl = resolvedAppUrl,
+                            includeClone = includeClone,
+                            ctx = ctx,
+                            truncateTrace = false,
+                            titlePrefix = prefix,
+                            extraHeaderLine = if (idx == 0) hint else null,
+                        )
+                    }
+                    mainOutcome.onSuccess { res ->
+                        taskFailures += res.roundResult.failures.size
+                        detailLines += "$prefix[本体] ${res.header}"
+                    }.onFailure { e ->
+                        taskFailures += 1
+                        val msg = e.message ?: e::class.simpleName ?: "运行出错"
+                        Log.e(TAG, "ALL_XHS main failed task=${task.id}", e)
+                        traceFile("MAIN_ERROR $msg")
+                        detailLines += "$prefix[本体] 异常：$msg"
+                    }
+
+                    // 第二段：分身槽位（xhs-carrier-task）
+                    if (!stopRequested && carrierPack != null && slots.isNotEmpty()) {
+                        val carrierOutcome = runCatching {
+                            runCarrierFor(
+                                task = task,
+                                pack = carrierPack,
+                                resolvedAppUrl = resolvedAppUrl,
+                                slots = slots,
+                                ctx = ctx,
+                                truncateTrace = false,
+                                titlePrefix = prefix,
+                            )
+                        }
+                        carrierOutcome.onSuccess { res ->
+                            taskFailures += res.roundResult.failures.size
+                            detailLines += "$prefix[槽位] ${res.summary}"
+                        }.onFailure { e ->
+                            taskFailures += 1
+                            val msg = e.message ?: e::class.simpleName ?: "运行出错"
+                            Log.e(TAG, "ALL_XHS carrier failed task=${task.id}", e)
+                            traceFile("CARRIER_ERROR $msg")
+                            detailLines += "$prefix[槽位] 异常：$msg"
+                        }
+                    }
+
+                    val afterUploaded = uploadedTaskKeys(progress, task.id, task.platform)
+                    val succeeded = (afterUploaded - beforeUploaded).size
+                    totalFailures += taskFailures
+                    val itemSummary = formatTaskBatchItem(shortName, succeeded, taskFailures)
+                    taskSummaries += itemSummary
+                    Log.i(TAG, "ALL_XHS task end ${idx + 1}/${tasks.size} $itemSummary")
+                    if (stopRequested) break
+                }
+            }
+
+            val summary = "任务：${taskSummaries.joinToString("、")}"
+            val tookMs = android.os.SystemClock.uptimeMillis() - startedAt
+            Log.i(TAG, "ALL_XHS end $summary totalFailures=$totalFailures total=${tookMs}ms stopped=$stopped")
+            traceFile(if (stopped) "END 已手动停止 tasks=${taskSummaries.size}/${tasks.size}" else "END tasks=${tasks.size} failures=$totalFailures")
+            device.hideHint()
+            val body = detailLines.joinToString("\n")
+            if (stopped) {
+                device.showHint("Phone Agent 已手动停止")
+                Handler(Looper.getMainLooper()).postDelayed({ device.hideHint() }, STOP_HINT_MS)
+                runOnUiThread {
+                    val tail = listOf(summary, body).filter { it.isNotEmpty() }.joinToString("\n")
+                    status.text = if (tail.isEmpty()) "已手动停止" else "已手动停止\n$tail"
+                }
+            } else {
+                if (totalFailures > 0) {
+                    device.showHint("Phone Agent $summary")
+                    Handler(Looper.getMainLooper()).postDelayed({ device.hideHint() }, STOP_HINT_MS)
+                }
+                runOnUiThread { status.text = if (body.isEmpty()) summary else "$summary\n$body" }
+            }
+        }
+    }
+
+    /**
+     * T-075 跑所有抖音任务（逐条）：拉取站点上全部 active 的抖音任务，全部统一走 `douyin-task` 包
+     *（包内按 `task.actions.*` 决定关注/点赞/收藏/评论）；不含 关/赞/藏/评 的跳过并计入汇总；单条失败不中断。
+     */
+    private fun runAllDouyinTasks() {
+        val site = siteHttp ?: return run { status.text = "未登录，没法跑网站任务" }
+        val config = SiteConfigStore(this).load() ?: return run { status.text = "未配置站点" }
+        val device = AgentService.instance ?: return run { status.text = "请先开启无障碍服务" }
+        val ctx = buildRoundContext(device)
+        val commentsPerAccount = douyinCommentsPerAccount
+        status.text = "取抖音任务列表中…"
+        worker.execute {
+            val fetched = fetchSiteTaskList(site, config)
+            if (fetched.isFailure) {
+                val error = fetched.exceptionOrNull()?.message ?: "未知"
+                runOnUiThread { status.text = "取任务失败：$error" }
+                return@execute
+            }
+            val tasks = fetched.getOrNull().orEmpty().filter {
+                it.status == "active" && it.platform == "抖音"
+            }
+            if (tasks.isEmpty()) {
+                runOnUiThread { status.text = "没有可跑的抖音任务" }
+                return@execute
+            }
+            val pack = loadPackAsset("douyin-task")
+            if (pack == null) {
+                runOnUiThread { status.text = "douyin-task 包加载失败" }
+                return@execute
+            }
+
+            val progress = Progress(PrefsProgressStore(ctx.app))
+            val proof = buildProof(ctx.isDryRun, device, progress, "抖音", ctx.app)
+            val cadence = Cadence(CadenceParams(InstallId.of(ctx.app)), seed = System.nanoTime(), sleep = Thread::sleep)
             val ocr = "ocr" in pack.needs
             device.useOcr(ocr)
+
+            val outcomes = mutableListOf<DouyinTaskOutcome>()
             val startedAt = android.os.SystemClock.uptimeMillis()
-            val lines = java.util.Collections.synchronizedList(mutableListOf<String>())
-            Log.i(TAG, "CARRIER_ROUND start ${pack.id} task=${task.id} instances=$instances")
-            traceFile(pack.id, truncate = true)
-            runOnUiThread { status.text = "运行中：${pack.id}" }
-            val roundResult = runRound(
-                instances = instances,
-                resetBetween = { resetBetweenInstances(device, resetPackages) },
-            ) { inst ->
-                val slot = slotByInstance.getValue(inst)
-                val label = carrierSlotLabel(slot)
-                Log.i(TAG, "CARRIER_ROUND slot ${pack.id} label=$label inst=$inst")
-                traceFile("INSTANCE $inst")
-                if (instances.size > 1) {
-                    lines += "—— $label ——"
-                    val snapshot = synchronized(lines) { lines.joinToString("\n") }
-                    runOnUiThread { status.text = "运行中：${pack.id}（$label）\n$snapshot" }
+            Log.i(TAG, "ALL_DOUYIN start count=${tasks.size}")
+            traceFile("douyin-all-tasks count=${tasks.size}", truncate = true)
+
+            val (_, stopped) = withStopOverlay(ctx.app, "抖音(${tasks.size})") { hint ->
+                for ((idx, task) in tasks.withIndex()) {
+                    if (stopRequested) break
+                    val displayName = task.name.trim().ifBlank { task.id }
+                    val prefix = "[${idx + 1}/${tasks.size}] ${shortTaskName(task)} "
+                    Log.i(TAG, "ALL_DOUYIN task ${idx + 1}/${tasks.size} id=${task.id} name=${task.name}")
+                    traceFile("TASK ${idx + 1}/${tasks.size} ${task.id}")
+
+                    if (!hasDouyinAction(task.name)) {
+                        Log.i(TAG, "ALL_DOUYIN skip task=${task.id} reason=没有互动要求")
+                        traceFile("SKIP 没有互动要求")
+                        outcomes += DouyinTaskOutcome(displayName, DouyinTaskStatus.SKIPPED, "没有互动要求")
+                        continue
+                    }
+                    if (task.linkUrl.isNullOrBlank()) {
+                        Log.i(TAG, "ALL_DOUYIN fail task=${task.id} reason=缺少任务链接")
+                        traceFile("FAIL 缺少任务链接")
+                        outcomes += DouyinTaskOutcome(displayName, DouyinTaskStatus.FAILED, "缺少任务链接")
+                        continue
+                    }
+
+                    // 长批跑过程中若会话快过期，先主动续期，避免后半段交卷 401。
+                    if (site.current().expiresAtMs <= System.currentTimeMillis() + 600_000L) {
+                        runCatching { site.refreshNow() }
+                    }
+
+                    val vars = taskVariables(
+                        task = task,
+                        quota = parseQuota(task.name),
+                        commentsPerAccount = commentsPerAccount,
+                    )
+                    val taskLines = java.util.Collections.synchronizedList(mutableListOf<String>())
+                    if (idx == 0 && hint != null) taskLines += hint
+                    val title = "运行中：${prefix}${pack.id}"
+                    runOnUiThread {
+                        status.text = if (idx == 0 && hint != null) "$title\n$hint" else title
+                    }
+                    val runOutcome = runCatching {
+                        executePackOnce(
+                            pack = pack,
+                            variables = vars,
+                            instance = "main",
+                            device = device,
+                            progress = progress,
+                            proof = proof,
+                            cadence = cadence,
+                            background = ctx.background,
+                            ocr = ocr,
+                            width = ctx.width,
+                            height = ctx.height,
+                            statusBar = ctx.statusBar,
+                            dpi = ctx.dpi,
+                            app = ctx.app,
+                            lines = taskLines,
+                            runningTitle = title,
+                        )
+                    }
+                    if (stopRequested) break
+                    val failure = runOutcome.fold(
+                        onSuccess = { it },
+                        onFailure = { e ->
+                            Log.e(TAG, "ALL_DOUYIN task crashed task=${task.id}", e)
+                            e.message ?: e::class.simpleName ?: "运行出错"
+                        },
+                    )
+                    if (failure == null) {
+                        traceFile("DONE ${task.id}")
+                        outcomes += DouyinTaskOutcome(displayName, DouyinTaskStatus.DONE)
+                    } else {
+                        traceFile("FAIL ${task.id} $failure")
+                        outcomes += DouyinTaskOutcome(displayName, DouyinTaskStatus.FAILED, failure)
+                    }
                 }
-                val slotVars = baseVars + ("task" to JsonObject(
-                    ((baseVars["task"] as? JsonObject)?.toMap() ?: emptyMap()) +
-                        ("carrierKind" to JsonPrimitive(slot.kind)) +
-                        ("carrierPkg" to JsonPrimitive(slot.pkg)) +
-                        ("carrierClone" to JsonPrimitive(slot.clone)),
-                ))
-                executePackOnce(
-                    pack = pack,
-                    variables = slotVars,
-                    instance = inst,
-                    device = device,
-                    progress = progress,
-                    proof = proof,
-                    cadence = cadence,
-                    background = background,
-                    ocr = ocr,
-                    width = metrics.bounds.width(),
-                    height = metrics.bounds.height() - statusBar,
-                    statusBar = statusBar,
-                    dpi = dpi,
-                    app = app,
-                    lines = lines,
-                    runningTitle = if (instances.size > 1) "运行中：${pack.id}（$label）" else "运行中：${pack.id}",
-                )
             }
-            val summary = carrierRoundSummary(roundResult)
+
+            val summary = douyinBatchSummary(outcomes)
+            val failedCount = outcomes.count { it.status == DouyinTaskStatus.FAILED }
             val tookMs = android.os.SystemClock.uptimeMillis() - startedAt
-            Log.i(TAG, "CARRIER_ROUND end ${pack.id} $summary failures=${roundResult.failures.size} total=${tookMs}ms")
-            traceFile("END $summary")
+            Log.i(TAG, "ALL_DOUYIN end tasks=${outcomes.size}/${tasks.size} failed=$failedCount total=${tookMs}ms stopped=$stopped")
+            traceFile(if (stopped) "END 已手动停止 tasks=${outcomes.size}/${tasks.size}" else "END tasks=${outcomes.size} failed=$failedCount")
             device.hideHint()
-            if (!roundResult.allOk) {
-                device.showHint("Phone Agent $summary")
+            if (stopped) {
+                device.showHint("Phone Agent 已手动停止")
                 Handler(Looper.getMainLooper()).postDelayed({ device.hideHint() }, STOP_HINT_MS)
+                runOnUiThread {
+                    status.text = if (outcomes.isEmpty()) "已手动停止" else "已手动停止\n$summary"
+                }
+            } else {
+                if (failedCount > 0) {
+                    device.showHint("Phone Agent 抖音任务有 $failedCount 条失败，请查看状态栏")
+                    Handler(Looper.getMainLooper()).postDelayed({ device.hideHint() }, STOP_HINT_MS)
+                }
+                runOnUiThread { status.text = summary }
             }
-            val body = synchronized(lines) { lines.joinToString("\n") }
-            runOnUiThread { status.text = if (body.isEmpty()) summary else "$summary\n$body" }
         }
+    }
+
+    private fun shortTaskName(task: Task): String =
+        task.name.trim().ifBlank { task.id }.take(8)
+
+    private fun uploadedTaskKeys(progress: Progress, taskId: String, platform: String): Set<String> {
+        val wantPlatform = platform.replace("|", "_").replace("·", "_")
+        val wantTask = taskId.replace("|", "_").replace("·", "_")
+        return progress.snapshot().entries.asSequence()
+            .filter { (rawKey, state) ->
+                if (state != "uploaded") return@filter false
+                val parts = rawKey.split('|')
+                parts.size == 4 && parts[0] == wantPlatform && parts[3] == wantTask && parts[2].isNotBlank()
+            }
+            .map { it.key }
+            .toSet()
+    }
+
+    private fun formatTaskBatchItem(label: String, succeeded: Int, failed: Int): String {
+        val detail = when {
+            succeeded == 0 && failed == 0 -> "全跳过"
+            succeeded > 0 && failed > 0 -> "${succeeded}成功${failed}失败"
+            succeeded > 0 -> "${succeeded}成功"
+            else -> "${failed}失败"
+        }
+        return "$label($detail)"
     }
 
     /** 两个实例之间的状态复位：回桌面（ACTION_MAIN + CATEGORY_HOME），并 force-stop 目标 App。 */
@@ -897,9 +1761,30 @@ class MainActivity : Activity() {
         device.awaitSettle(RESET_SETTLE_MS)
     }
 
+    /** 一轮跑完后收尾：回桌面（目标先进后台），再结束容器与克隆进程，回收内存。不碰任何数据。 */
+    private fun cleanupAfterRound(device: AgentService, packages: List<String>) {
+        if (packages.isEmpty()) return
+        Log.i(TAG, "round cleanup start: $packages")
+        runCatching {
+            device.startActivity(
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+        device.awaitSettle(800)
+        for (pkg in packages.distinct()) Log.i(TAG, "round cleanup kill $pkg ok=${forceStopPackage(pkg)}")
+        device.awaitSettle(500)
+    }
+
     private fun forceStopPackage(targetPackage: String): Boolean {
         if (targetPackage.isBlank() || targetPackage == packageName) return false
         if (runCatching { Shell.server?.forceStop(targetPackage) == true }.getOrDefault(false)) return true
+        // 没有 shell 服务时退一步：killBackgroundProcesses（需要 KILL_BACKGROUND_PROCESSES 普通权限）。
+        // 目标必须已在后台，所以调用方要先回桌面。
+        val killed = runCatching {
+            (getSystemService(android.app.ActivityManager::class.java))?.killBackgroundProcesses(targetPackage)
+        }.isSuccess
+        if (killed) Log.i(TAG, "force-stop $targetPackage via killBackgroundProcesses")
         return runCatching {
             val process = ProcessBuilder("am", "force-stop", targetPackage).redirectErrorStream(true).start()
             val output = process.inputStream.bufferedReader().readText()
@@ -986,7 +1871,7 @@ class MainActivity : Activity() {
                         else -> "本体"
                     })),
             ))
-            Runner(device, http = siteHttp, proof = proof, progress = progress, instances = LauncherAppsCatalog(app), initial = runVariables, cadence = cadence, observer = object : RunObserver {
+            Runner(device, http = siteHttp, proof = proof, progress = progress, instances = LauncherAppsCatalog(app), initial = runVariables, cadence = cadence, cancel = { stopRequested }, observer = object : RunObserver {
                 override fun onStep(trace: StepTrace) {
                     device.hideHint()
                     val line = timing(trace)
@@ -994,7 +1879,7 @@ class MainActivity : Activity() {
                     traceFile(line)
                     // 失败即时截图（只在 debug 构建）：排查时能看到"出错那一刻"的画面，
                     // 而不是事后手动截的。只存本机 files/debug-fails/，不上传、不进轨迹、每轮开始清空。
-                    if (BuildConfig.DEBUG && trace.outcome != Outcome.SUCCESS) {
+                    if (BuildConfig.DEBUG && trace.outcome != Outcome.SUCCESS && trace.action != "cancel") {
                         runCatching { saveDebugShot(app, device, trace) }
                     }
                     lines += line
@@ -1017,9 +1902,13 @@ class MainActivity : Activity() {
             // Back to the user's keyboard whatever happened (a crash is covered on the next service start).
             if (fast) device.useFastCores(false)
             qrHandle?.let { handle ->
-                if (pictures != null && !pictures.deleteImage(handle)) {
-                    Log.w(TAG, "临时二维码删除失败")
-                    lines += "临时二维码删除失败，请在相册中手动删除"
+                if (pictures != null) {
+                    val deleted = runCatching { pictures.deleteImage(handle) }
+                        .onFailure { Log.w(TAG, "临时二维码删除异常：$handle", it) }
+                        .getOrDefault(false)
+                    if (!deleted) {
+                        Log.w(TAG, "临时二维码删除失败：$handle")
+                    }
                 }
             }
         }
@@ -1129,59 +2018,66 @@ class MainActivity : Activity() {
                 val cadence = Cadence(CadenceParams(InstallId.of(this)), seed = System.nanoTime(), sleep = Thread::sleep)
                 Log.i(TAG, "RUN begin ${pack.id} at ${startedAt}")
                 traceFile(pack.id, truncate = true)
-                val result = try {
-                    val runVariables = variables + ("task" to JsonObject(
-                        ((variables["task"] as? JsonObject)?.toMap() ?: emptyMap()) +
-                            ("inst" to JsonPrimitive(instance)) + // task.inst controls launch; task.instance remains the progress label.
-                            ("instance" to JsonPrimitive(when {
-                                pack.id.endsWith("-container") -> "容器"
-                                pack.id.endsWith("-clone") -> "分身"
-                                else -> "本体"
-                            })),
-                    ))
-                    Runner(device, http = siteHttp, proof = proof, progress = progress, instances = LauncherAppsCatalog(app), initial = runVariables, cadence = cadence, observer = object : RunObserver {
-                        override fun onStep(trace: StepTrace) {
-                            device.hideHint()
-                            val line = timing(trace)
-                            Log.i(TAG, "RUN step ${trace.index} ${trace.outcome} ${trace.findMs + trace.actMs + trace.settleMs + trace.checkMs}ms | $line")
-                            traceFile(line)
-                            runOnUiThread { lines += line; status.text = "运行中：${pack.id}\n" + lines.joinToString("\n") }
-                        }
+                val (result, stopped) = withStopOverlay(app, pack.id) { hint ->
+                    if (hint != null) lines += hint
+                    try {
+                        val runVariables = variables + ("task" to JsonObject(
+                            ((variables["task"] as? JsonObject)?.toMap() ?: emptyMap()) +
+                                ("inst" to JsonPrimitive(instance)) + // task.inst controls launch; task.instance remains the progress label.
+                                ("instance" to JsonPrimitive(when {
+                                    pack.id.endsWith("-container") -> "容器"
+                                    pack.id.endsWith("-clone") -> "分身"
+                                    else -> "本体"
+                                })),
+                        ))
+                        Runner(device, http = siteHttp, proof = proof, progress = progress, instances = LauncherAppsCatalog(app), initial = runVariables, cadence = cadence, cancel = { stopRequested }, observer = object : RunObserver {
+                            override fun onStep(trace: StepTrace) {
+                                device.hideHint()
+                                val line = timing(trace)
+                                Log.i(TAG, "RUN step ${trace.index} ${trace.outcome} ${trace.findMs + trace.actMs + trace.settleMs + trace.checkMs}ms | $line")
+                                traceFile(line)
+                                runOnUiThread { lines += line; status.text = "运行中：${pack.id}\n" + lines.joinToString("\n") }
+                            }
 
-                        // The service's overlay strip: vivo drops toasts while this activity is in the background.
-                        // A dialog on the virtual display can't be seen, let alone closed, by the user.
-                        override fun onStuck(reason: String) {
-                            device.showHint(
-                                if (display != 0) "Phone Agent 后台任务卡住：$reason"
-                                else "Phone Agent：$reason\n如果有弹窗，请手动关掉，关掉后会自动重试（最多等 20 秒）",
-                            )
+                            // The service's overlay strip: vivo drops toasts while this activity is in the background.
+                            // A dialog on the virtual display can't be seen, let alone closed, by the user.
+                            override fun onStuck(reason: String) {
+                                device.showHint(
+                                    if (display != 0) "Phone Agent 后台任务卡住：$reason"
+                                    else "Phone Agent：$reason\n如果有弹窗，请手动关掉，关掉后会自动重试（最多等 20 秒）",
+                                )
+                            }
+                        }).let { runner ->
+                            try {
+                                runner.run(pack)
+                            } catch (e: Exception) {
+                                Log.e(TAG, "RUN crashed ${pack.id}", e)
+                                runOnUiThread { status.text = "运行出错：${e.message ?: e::class.simpleName}" }
+                                return@execute
+                            }
                         }
-                    }).let { runner ->
-                        try {
-                            runner.run(pack)
-                        } catch (e: Exception) {
-                            Log.e(TAG, "RUN crashed ${pack.id}", e)
-                            runOnUiThread { status.text = "运行出错：${e.message ?: e::class.simpleName}" }
-                            return@execute
-                        }
+                    } finally {
+                        device.display = 0
+                        if (Background.owns(display)) Background.release()
+                        // Back to the user's keyboard whatever happened (a crash is covered on the next service start).
+                        if (fast) device.useFastCores(false)
                     }
-                } finally {
-                    device.display = 0
-                    if (Background.owns(display)) Background.release()
-                    // Back to the user's keyboard whatever happened (a crash is covered on the next service start).
-                    if (fast) device.useFastCores(false)
                 }
                 // A required app the user has open on the main display: it left the virtual one (wrong app), or the run
                 // would not start it there (launch failed), as that would take it from the user.
-                traceFile("END ${result.reason ?: "完成"}")
+                traceFile("END ${if (stopped) "已手动停止" else (result.reason ?: "完成")}")
                 val last = result.steps.lastOrNull()
                 val inUse = device.foreground(0).takeIf { display != 0 && it in pack.requires }
                     ?.let { runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(it, 0)) }.getOrDefault(it) }
-                val reason = result.reason?.let {
-                    when {
-                        inUse != null && last?.outcome == Outcome.WRONG_APP -> "$it（$inUse 在主屏打开了，后台任务没法再操作它）"
-                        inUse != null && last?.outcome == Outcome.ACTION_FAILED && last.action == "launch" -> "$it（$inUse 正在主屏使用，后台任务不会把它拉走；离开它后再试）"
-                        else -> it
+                val reason = if (stopped) {
+                    "已手动停止"
+                } else {
+                    result.reason?.let {
+                        when {
+                            inUse != null && last?.outcome == Outcome.WRONG_APP -> "$it（$inUse 在主屏打开了，后台任务没法再操作它）"
+                            inUse != null && last?.outcome == Outcome.ACTION_FAILED && last.action == "launch" -> "$it（$inUse 正在主屏使用，后台任务不会把它拉走；离开它后再试）"
+                            else -> it
+                        }
                     }
                 }
                 val tookMs = android.os.SystemClock.uptimeMillis() - startedAt
@@ -1190,7 +2086,7 @@ class MainActivity : Activity() {
                 // The target app hides this screen, so say why it stopped over it, on the service's overlay
                 // strip: vivo drops toasts from a background app. It goes away by itself.
                 reason?.let {
-                    device.showHint("Phone Agent 已停止：$it")
+                    device.showHint(if (stopped) "Phone Agent 已手动停止" else "Phone Agent 已停止：$it")
                     Handler(Looper.getMainLooper()).postDelayed({ device.hideHint() }, STOP_HINT_MS)
                 }
                 runOnUiThread { status.text = (reason ?: "完成") + "\n" + lines.joinToString("\n") }
@@ -1199,9 +2095,11 @@ class MainActivity : Activity() {
                 runOnUiThread { status.text = "运行出错：${e.message ?: e::class.simpleName}" }
             } finally {
                 qrHandle?.let { handle ->
-                    if (!pictures.deleteImage(handle)) {
-                        Log.w(TAG, "临时二维码删除失败")
-                        runOnUiThread { status.append("\n临时二维码删除失败，请在相册中手动删除") }
+                    val deleted = runCatching { pictures.deleteImage(handle) }
+                        .onFailure { Log.w(TAG, "临时二维码删除异常：$handle", it) }
+                        .getOrDefault(false)
+                    if (!deleted) {
+                        Log.w(TAG, "临时二维码删除失败：$handle")
                     }
                 }
             }
@@ -1212,6 +2110,8 @@ class MainActivity : Activity() {
         // The process's, not this activity's: the system destroys a background activity when memory
         // runs low (it did mid-run on 2026-10-26), and the run must go on to its end and restore the keyboard.
         val worker = Executors.newSingleThreadExecutor()
+        @Volatile var stopRequested = false
+        private var stopOverlay: StopOverlay? = null
         const val TAG = "PhoneAgent"
         const val STOP_HINT_MS = 6_000L
         const val RESET_SETTLE_MS = 1_500L

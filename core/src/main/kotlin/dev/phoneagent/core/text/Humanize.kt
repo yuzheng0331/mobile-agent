@@ -55,8 +55,8 @@ class Humanizer(seed: Long) {
         var text = line
         var hits = 0
 
-        // 颜文字：去标点后 ≤10 字，10%，句尾追加固定表里的一个。
-        if (hits < 2 && stripPunct(text).length <= 10 && rnd.nextDouble() < 0.10) {
+        // 颜文字：去标点后 ≤10 字，30%，句尾追加固定表里的一个（短评论最容易看到的痕迹）。
+        if (hits < 2 && stripPunct(text).length <= 10 && rnd.nextDouble() < 0.30) {
             text += KAOMOJI[rnd.nextInt(KAOMOJI.size)]
             kaomoji++
             hits++
@@ -95,8 +95,8 @@ class Humanizer(seed: Long) {
             }
         }
 
-        // 同音错字：去标点后 ≥15 字，4%，只用固定表换 1 个字。
-        if (hits < 2 && stripPunct(text).length >= 15 && rnd.nextDouble() < 0.04) {
+        // 同音错字：去标点后 ≥8 字，10%，只用固定表换 1 个字。
+        if (hits < 2 && stripPunct(text).length >= 8 && rnd.nextDouble() < 0.10) {
             val candidates = text.indices.filter { HOMOPHONES.containsKey(text[it]) }
             if (candidates.isNotEmpty()) {
                 val pick = candidates[rnd.nextInt(candidates.size)]

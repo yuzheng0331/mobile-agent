@@ -56,4 +56,14 @@ class QuotaTest {
         val q = parseQuota("５０关注")
         assertEquals(50, q.follow)
     }
+
+    @Test
+    fun `spaces between action words still count each of them`() {
+        // 站点任务名实测：「⑥杭州西投银.180关,赞 藏 评共200」——关键词之间有空格
+        val q = parseQuota("⑥杭州西投银.180关,赞 藏 评共200")
+        assertEquals(180, q.follow)
+        // 「共200」不拆到各动作，但要点名它包含哪些动作
+        assertEquals(200, q.shared)
+        assertEquals(setOf("LIKE", "FAVORITE", "COMMENT"), q.sharedActions)
+    }
 }

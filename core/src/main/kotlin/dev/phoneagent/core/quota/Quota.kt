@@ -9,6 +9,8 @@ data class Quota(
     val forward: Int = 0,
     /** `共N` 这种合计数：拆不开就不猜，原样放这里 */
     val shared: Int? = null,
+    /** `共N` 里提到的动作（如「赞藏评共200」→ 点赞/收藏/评论）：合计值不拆，但"要不要做"要留证据 */
+    val sharedActions: Set<String> = emptySet(),
     /** 没看懂的片段，供人工核对 */
     val unknown: List<String> = emptyList(),
 )
@@ -46,7 +48,12 @@ private fun blank(buf: StringBuilder, range: IntRange) {
     for (i in range) buf[i] = ' '
 }
 
-private fun parseClause(clause: String, counts: MutableMap<Action, Int>, unknown: MutableList<String>): Int? {
+private fun parseClause(
+    clause: String,
+    counts: MutableMap<Action, Int>,
+    unknown: MutableList<String>,
+    sharedActions: MutableSet<Action>,
+): Int? {
     val buf = StringBuilder(clause)
     var shared: Int? = null
 
@@ -56,6 +63,7 @@ private fun parseClause(clause: String, counts: MutableMap<Action, Int>, unknown
             tokenizeActions(m.groupValues[1]).forEach { counts[it] = n }
         } else {
             shared = (shared ?: 0) + n
+            sharedActions += tokenizeActions(m.groupValues[1])
         }
         blank(buf, m.range)
     }
@@ -77,14 +85,16 @@ private fun parseClause(clause: String, counts: MutableMap<Action, Int>, unknown
 }
 
 fun parseQuota(name: String): Quota {
-    val halfWidth = name.map { c -> if (c in '０'..'９') '0' + (c - '０') else c }.joinToString("")
+    // 关键词之间可能有空格（如「赞 藏 评共200」）：先去掉所有空白，再按逗号切分句。
+    val halfWidth = name.map { c -> if (c in '０'..'９') '0' + (c - '０') else c }.joinToString("").filterNot { it.isWhitespace() }
     val noParens = parens.replace(halfWidth, "")
 
     val counts = mutableMapOf<Action, Int>()
     val unknown = mutableListOf<String>()
+    val sharedActions = mutableSetOf<Action>()
     var shared: Int? = null
     for (clause in noParens.split(',', '，')) {
-        val clauseShared = parseClause(clause, counts, unknown)
+        val clauseShared = parseClause(clause, counts, unknown, sharedActions)
         if (clauseShared != null) shared = (shared ?: 0) + clauseShared
     }
 
@@ -95,6 +105,7 @@ fun parseQuota(name: String): Quota {
         comment = counts.getOrDefault(Action.COMMENT, 0),
         forward = counts.getOrDefault(Action.FORWARD, 0),
         shared = shared,
+        sharedActions = sharedActions.map { it.name }.toSet(),
         unknown = unknown,
     )
 }

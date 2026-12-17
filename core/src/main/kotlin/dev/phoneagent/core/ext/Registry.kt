@@ -44,6 +44,10 @@ class Registry(
             // 文字和描述都要查——抖音的按钮状态常常只在 desc 上。
             val blocked = value.content.split("|").map(String::trim).filter(String::isNotEmpty)
             if (frame.nodes().any { n -> blocked.any { w -> n.text?.contains(w) == true || n.desc?.contains(w) == true } }) return null
+            if (frame.ocr(null).any { hit ->
+                val clean = hit.text.filterNot(Char::isWhitespace)
+                blocked.any { w -> w.filterNot(Char::isWhitespace) in clean }
+            }) return null
         }
         return finders[spec.keys.first()]?.find(frame, spec, this)
     }

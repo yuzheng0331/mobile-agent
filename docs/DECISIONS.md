@@ -153,3 +153,19 @@
 | 2026-12-09 | 第三方容器（影分身 `com.oin.multix`）判定可用：四项闸门 + 剪贴板跳链接全过；系统深链（VIEW/SEND）到不了容器，`query-activities` 只认本体包 | 真机实测：容器内 28 节点可读、点击生效、QQ 授权唤起宿主 QQ（账号 155.03 可选）、剪贴板链接弹出「查看笔记」；`am start -p com.oin.multix` 两种 Intent 均 `unable to resolve` | 实测 | 是 | docs/STATE.md |
 | 2026-12-10 | 容器承载定为**悟空分身** `info.red.virtual`，影分身 `com.oin.multix` 淘汰 | 影分身手机号登录报「网络环境异常」、QQ/微信授权点同意了无反应（真机复现）；悟空手机号登录成功、节点可读 | 用户实测 + 我的复现 | 是 | docs/STATE.md |
 | 2026-12-12 | 容器承载改用**分身大师** `com.qihoo.magic`；悟空降级为备用 | 分身大师每分身独立外壳包可直接启动、节点可读可点、剪贴板可用、QQ 授权通；悟空持续闪退 | 实测 | 是 | docs/STATE.md |
+
+## 2026-12-14 → 17（微信单号 / 视频号）
+
+| 日期 | 决定 | 理由 / 依据 | 来源 | 可逆 | 落点 |
+|---|---|---|---|---|---|
+| 2026-12-14 | 微信只做**单号**任务包，停掉多号轮转（去掉账号枚举/切号/forEach） | 03:4x 的 13 分钟 5 个号 4 次切号后，04:24 账号被微信风控「检测到外挂」；单号包此前没出事 | 用户实测 | 是 | `packs/wechat-task.json` `docs/STATE.md` |
+| 2026-12-14 | 恢复 `cadence`（删 9 处 `cadence:false`）；`press/swipe` 加落点、按压时长、滑动抖动 | 动作秒连发、正中心 50ms 点击太像机器；合成手势的 pressure/size 改不了，只能改路径与时长 | 用户 | 是 | `AgentService.kt` `wechat-task.json` |
+| 2026-12-15 | 微信轮结束不再 force-stop 微信；微信任务每轮开头只在第一条前 launch 一次（`firstTask`），选择器出现时点「微信」 | 冷启动/反复 force-stop 会弹 vivo 分身选择器；频繁杀进程可能触发安全验证（推测） | 用户 | 是 | `MainActivity.kt` |
+| 2026-12-16 | 单号包不读「我」页，`curId` 固定 `当前号`；进度键= `微信|main|当前号|task` | 单号无切号，读微信号只为进度键；换取少一步 OCR | 用户 | 是（换号会串进度） | `wechat-task.json` |
+| 2026-12-16 | `actions.heart`：微信任务名含 ❤/❤️/爱心 → 视频号爱心（点赞）；`30` 不解析 | 视频号爱心是独有的动作；数量不参与执行（沿用既有规则） | 用户 | 是 | `TaskVariables.kt` `Validator.kt` |
+| 2026-12-16 | 视频号页没有无障碍树 → 全程 OCR；爱心点用 `ocrAt{评论, dx:-2.14, dy:-2.09, unit:"anchor"}` | 树为空（uiautomator 1 节点）；爱心是底部栏「评论」左边第 3 个按钮，按评论框宽高量偏移，随字体/dpi 缩放 | 实测 | 是 | `Builtins.kt` `wechat-task.json` |
+| 2026-12-16 | `read` 存文本要用 `ocrAllText`，不能用 `ocrText` | Runner 保存值取 `hit.value.node?.text`，ocrText 只返回 bounds → `followed` 永远空 | 实测 | 是 | `wechat-task.json` |
+| 2026-12-16 | 爱心计数：读底部栏 OCR 文本（region 0.90–1.0），`lastnum` 取最后一个数字，点前/点后比较；`after<before` 再点一次 | 爱心是 toggle，需要知道自己是否已赞；不猜数字区域，直接读底部整段文本 | 用户思路 | 是 | `Expr.kt` `wechat-task.json` |
+| 2026-12-16 | 站点会话：401 文案改「会话已过期，请重新登录」；过期判断改显示在登录状态；刷新提前量 60s→10min | 会话是 Supabase access token 1h + refresh token 轮换；前端 signOut 默认 global（一台退出全设备失效） | 逆向 + 实测 | 是 | `Client.kt` `MainActivity.kt` |
+| 2026-12-16 | 「测试模式」勾选写 SharedPreferences `ui/dryRun`；微信任务过滤：非「扫码」且 linkUrl 含 http | 界面重建会打回默认勾选；微信按钮只跑视频号任务（扫码/无链接=图片类不跑） | 用户 | 是 | `MainActivity.kt` |
+| 2026-12-17 | 关注流程：点底部商家名字（`ocrAt 评论 dx -0.647`）→ 半屏账号页 → 点「关注」（exact，unless 已关注）→ wait → read `ocrAllText 已关注` → submit | 用户确认点底部名字进半屏页（不是点名字进主页，也不要用头像死坐标）；半屏页未关注是「关注」，点完变「√已关注」 | 用户确认 + 实测 | 是 | `wechat-task.json` |

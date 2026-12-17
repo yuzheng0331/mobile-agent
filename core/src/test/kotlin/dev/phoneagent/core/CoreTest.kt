@@ -135,7 +135,11 @@ private fun pack(steps: String, requires: String = """["$QQ"]""", needs: String 
 
 class CoreTest {
     
-    private val qqPack = Packs.parse(File("../packs/qq-latest-to-douyin.json").readText())
+    private val qqPack = Packs.parse(
+        listOf(File("../packs/qq-latest-to-douyin.json"), File("../archive/packs/qq-latest-to-douyin.json"))
+            .first { it.isFile }
+            .readText(),
+    )
 
     @Test
     fun `shipped packs validate`() {

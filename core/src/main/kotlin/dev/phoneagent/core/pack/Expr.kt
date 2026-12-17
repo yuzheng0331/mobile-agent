@@ -9,13 +9,15 @@ import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.math.BigDecimal
 
 /**
  * The pack's expressions: a fixed subset in the spirit of CEL, not Turing-complete, so evaluation
  * time is linear in the expression's length. Literals (`'text'`, `12`, `true`, `null`), paths
  * (`t.points`), `== != < <= > >=`, `in` (substring, or member of a list), `&& || !`, `+` (numbers or
- * strings), `-`, `size(x)`, `string(x)`, `lines(x)`, parentheses. Types are checked when the pack loads ([type]),
- * so evaluation ([eval]) trusts them.
+ * strings), `-`, `*`, `/`, `size(x)`, `string(x)`, `lines(x)`, `union(a, b)`, `indexOf(xs, x)`,
+ * `slice(xs, start, n)`, `choose(cond, a, b)`, parentheses. Types are checked when the pack loads
+ * ([type]), so evaluation ([eval]) trusts them.
  */
 sealed interface Expr {
     data class Lit(val value: JsonElement) : Expr
@@ -29,7 +31,7 @@ sealed interface Expr {
     }
 }
 
-private val TOKEN = Regex("""\s*(?:(\d+(?:\.\d+)?)|'((?:[^'\\]|\\.)*)'|([A-Za-z_]\w*)|(==|!=|<=|>=|&&|\|\||[<>!+\-(),.]))""")
+private val TOKEN = Regex("""\s*(?:(\d+(?:\.\d+)?)|'((?:[^'\\]|\\.)*)'|([A-Za-z_]\w*)|(==|!=|<=|>=|&&|\|\||[<>!+\-*/(),.]))""")
 
 private class Parser(private val text: String) {
     private val tokens = buildList {
@@ -57,7 +59,8 @@ private class Parser(private val text: String) {
         take()
         return Expr.Op(op, left, add())
     }
-    private fun add(): Expr = binary(listOf("+", "-"), ::unary)
+    private fun add(): Expr = binary(listOf("+", "-"), ::mul)
+    private fun mul(): Expr = binary(listOf("*", "/"), ::unary)
     private fun unary(): Expr = if (peek() == "!") { take(); Expr.Not(unary()) } else primary()
 
     private fun binary(ops: List<String>, operand: () -> Expr): Expr {
@@ -71,7 +74,7 @@ private class Parser(private val text: String) {
         "(" -> or().also { expect(")") }
         "true", "false" -> Expr.Lit(JsonPrimitive(token == "true"))
         "null" -> Expr.Lit(JsonNull)
-        "size", "string", "lines" -> { expect("("); Expr.Fn(token as String, or()).also { expect(")") } }
+        "size", "string", "lines", "num", "lastnum" -> { expect("("); Expr.Fn(token as String, or()).also { expect(")") } }
         "first" -> { expect("("); Expr.Fn("first", or()).also { expect(")") } }
         "humanize" -> {
             expect("(")
@@ -94,6 +97,26 @@ private class Parser(private val text: String) {
             val n = or(); expect(")")
             Expr.Fn("take", list, listOf(list, n))
         }
+        "union" -> {
+            expect("(")
+            val a = or(); expect(",")
+            val b = or(); expect(")")
+            Expr.Fn("union", a, listOf(a, b))
+        }
+        "indexOf" -> {
+            expect("(")
+            val list = or(); expect(",")
+            val item = or(); expect(")")
+            Expr.Fn("indexOf", list, listOf(list, item))
+        }
+        "slice" -> {
+            expect("(")
+            val all = mutableListOf(or())
+            while (peek() == ",") { take(); all += or() }
+            expect(")")
+            require(all.size == 3) { "slice takes a list, a start index and a count" }
+            Expr.Fn("slice", all[0], all)
+        }
         "fits" -> {
             expect("(")
             val all = mutableListOf(or())
@@ -101,6 +124,14 @@ private class Parser(private val text: String) {
             expect(")")
             require(all.size == 3) { "fits takes a list, a low and a high bound" }
             Expr.Fn("fits", all[0], all)
+        }
+        "choose" -> {
+            expect("(")
+            val all = mutableListOf(or())
+            while (peek() == ",") { take(); all += or() }
+            expect(")")
+            require(all.size == 3) { "choose takes a bool and two branches" }
+            Expr.Fn("choose", all[0], all)
         }
         is String -> if (token.first().isLetter() || token.first() == '_') {
             val parts = mutableListOf(token)
@@ -140,11 +171,41 @@ fun Expr.type(scope: Map<String, Type>): Type = when (this) {
             require(arg.type(scope) is Type.ListOf) { "take takes a list" }
             need(args[1], scope, "number")
         }
+        "union" -> {
+            val a = args[0].type(scope)
+            val b = args[1].type(scope)
+            require(a is Type.ListOf && b is Type.ListOf && a.item == b.item) { "union takes two lists of the same item type" }
+            a
+        }
+        "indexOf" -> NUMBER.also {
+            val listType = args[0].type(scope)
+            require(listType is Type.ListOf) { "indexOf takes a list and an item" }
+            require(comparable(args[1].type(scope), listType.item)) { "indexOf item type does not match list" }
+        }
+        "slice" -> {
+            val listType = args[0].type(scope)
+            require(listType is Type.ListOf) { "slice takes a list" }
+            require(args.size == 3) { "slice takes a list, a start index and a count" }
+            need(args[1], scope, "number")
+            need(args[2], scope, "number")
+            listType
+        }
         "fits" -> NUMBER.also {
             require(arg.type(scope) is Type.ListOf) { "fits takes a list" }
             require(args.size == 3) { "fits takes a list, a low and a high bound" }
             need(args[1], scope, "number")
             need(args[2], scope, "number")
+        }
+        "choose" -> {
+            require(args.size == 3) { "choose takes a bool and two branches" }
+            need(args[0], scope, "bool")
+            val a = args[1].type(scope)
+            val b = args[2].type(scope)
+            when {
+                a is Type.ListOf && b is Type.ListOf && a.item == b.item -> a
+                a is Type.Scalar && b is Type.Scalar && a.kind == b.kind && !a.nullable && !b.nullable -> Type.Scalar(a.kind)
+                else -> throw IllegalArgumentException("choose branches must have matching non-null types")
+            }
         }
         else -> STRING.also { require(arg.type(scope) is Type.Scalar && !arg.type(scope).nullable()) { "string takes a value that is never null" } }
     }
@@ -160,9 +221,11 @@ fun Expr.type(scope: Map<String, Type>): Type = when (this) {
             }
             "+" -> listOf("number", "string").firstOrNull { l.isScalar(it) && r.isScalar(it) }?.let { Type.Scalar(it) }
                 ?: throw IllegalArgumentException("+ takes two numbers or two strings that are never null")
-            else -> (if (op == "-") listOf("number") else listOf("number", "string"))
-                .firstOrNull { l.isScalar(it) && r.isScalar(it) }?.let { if (op == "-") NUMBER else BOOL }
-                ?: throw IllegalArgumentException("$op takes two numbers${if (op == "-") "" else " or two strings"} that are never null")
+            "-", "*", "/" -> NUMBER.also {
+                require(l.isScalar("number") && r.isScalar("number")) { "$op takes two numbers that are never null" }
+            }
+            else -> listOf("number", "string").firstOrNull { l.isScalar(it) && r.isScalar(it) }?.let { BOOL }
+                ?: throw IllegalArgumentException("$op takes two numbers or two strings that are never null")
         }
     }
 }
@@ -192,6 +255,8 @@ fun Expr.eval(vars: Map<String, JsonElement>): JsonElement = when (this) {
     is Expr.Path -> parts.drop(1).fold(vars.getValue(parts[0])) { value, field -> value.jsonObject.getValue(field) }
     is Expr.Not -> JsonPrimitive(!arg.eval(vars).jsonPrimitive.boolean)
     is Expr.Fn -> when (name) {
+        "lastnum" -> JsonPrimitive(Regex("\\d+").findAll(arg.eval(vars).jsonPrimitive.content).lastOrNull()?.value?.toLongOrNull() ?: 0L)
+        "num" -> JsonPrimitive(arg.eval(vars).jsonPrimitive.content.filter(Char::isDigit).toLongOrNull() ?: 0L)
         // Split on \n only (CEL-style escapes are out of scope); trim each line, drop blanks (also merges
         // runs of empty lines), cap at 200 so a runaway reply can't blow up a forEach's step budget.
         "first" -> {
@@ -212,12 +277,33 @@ fun Expr.eval(vars: Map<String, JsonElement>): JsonElement = when (this) {
             val n = args[1].eval(vars).jsonPrimitive.content.toDouble().toInt()
             JsonArray(arg.eval(vars).jsonArray.take(n.coerceAtLeast(0)))
         }
+        "union" -> {
+            val a = args[0].eval(vars).jsonArray
+            val b = args[1].eval(vars).jsonArray
+            val merged = LinkedHashSet<JsonElement>(a.size + b.size)
+            merged.addAll(a)
+            merged.addAll(b)
+            JsonArray(merged.toList())
+        }
+        "indexOf" -> {
+            val items = args[0].eval(vars).jsonArray
+            val target = args[1].eval(vars)
+            JsonPrimitive(items.indexOfFirst { same(it, target) })
+        }
+        "slice" -> {
+            val items = args[0].eval(vars).jsonArray
+            val start = args[1].eval(vars).jsonPrimitive.content.toDouble().toInt().coerceAtLeast(0)
+            val count = args[2].eval(vars).jsonPrimitive.content.toDouble().toInt().coerceAtLeast(0)
+            if (items.isEmpty() || count == 0) JsonArray(emptyList())
+            else JsonArray(List(count) { i -> items[(start + i) % items.size] })
+        }
         "fits" -> {
             val items = arg.eval(vars).jsonArray
             val lo = args[1].eval(vars).jsonPrimitive.content.toDouble().toInt()
             val hi = args[2].eval(vars).jsonPrimitive.content.toDouble().toInt()
             JsonPrimitive(items.count { it.jsonPrimitive.content.length in lo..hi }.toDouble())
         }
+        "choose" -> if (args[0].eval(vars).jsonPrimitive.boolean) args[1].eval(vars) else args[2].eval(vars)
         "lines" -> JsonArray(arg.eval(vars).jsonPrimitive.content.split("\n")
                 // 只剥「1.」「2)」「-」这类短序号：三位以上数字（如账号名 155.03）不是序号；
                 // 序号后紧跟数字的也不剥，否则 12.5 这种小数会被切掉前半。
@@ -243,6 +329,12 @@ fun Expr.eval(vars: Map<String, JsonElement>): JsonElement = when (this) {
                 "in" -> JsonPrimitive(if (r is JsonArray) r.any { same(l, it) } else l.jsonPrimitive.content in r.jsonPrimitive.content)
                 "+" -> if (l.jsonPrimitive.isString) JsonPrimitive(l.jsonPrimitive.content + r.jsonPrimitive.content) else JsonPrimitive(num(l) + num(r))
                 "-" -> JsonPrimitive(num(l) - num(r))
+                "*" -> JsonPrimitive(num(l) * num(r))
+                "/" -> {
+                    val divisor = num(r)
+                    require(divisor.compareTo(BigDecimal.ZERO) != 0) { "除数为 0" }
+                    JsonPrimitive(BigDecimal(num(l).divideToIntegralValue(divisor).toBigInteger()))
+                }
                 else -> {
                     val order = if (l.jsonPrimitive.isString) l.jsonPrimitive.content.compareTo(r.jsonPrimitive.content) else num(l).compareTo(num(r))
                     JsonPrimitive(when (op) { "<" -> order < 0; "<=" -> order <= 0; ">" -> order > 0; else -> order >= 0 })

@@ -1,191 +1,640 @@
 {
-  "schemaVersion": 1,
-  "id": "wechat-task",
-  "version": "0.1.0",
-  "author": "phone-agent",
-  "requires": [
-    "com.tencent.mm"
-  ],
-  "needs": [
-    "ocr"
-  ],
-  "steps": [
+ "schemaVersion": 1,
+ "id": "wechat-task",
+ "version": "0.8.4",
+ "author": "phone-agent",
+ "requires": [
+  "com.tencent.mm"
+ ],
+ "needs": [
+  "ocr",
+  "qr"
+ ],
+ "steps": [
+  {
+   "do": "backUntil",
+   "with": {
+    "text": "通讯录",
+    "max": 3
+   },
+   "timeoutMs": 2500,
+   "onStuck": "ignore"
+  },
+  {
+   "let": {
+    "curId": "'当前号'"
+   }
+  },
+  {
+   "do": "progressGuard",
+   "with": {
+    "platform": "微信",
+    "instance": "{task.inst}",
+    "account": "{curId}",
+    "task": "{task.id}"
+   },
+   "save": "done"
+  },
+  {
+   "when": "!done",
+   "then": [
     {
-      "do": "launch",
-      "app": "com.tencent.mm",
-      "expect": {
-        "ocrAnyText": "微信"
-      },
-      "timeoutMs": 15000,
-      "maxRetry": 2,
-      "ifMissing": "微信没打开到聊天列表"
+     "do": "backUntil",
+     "with": {
+      "text": "通讯录",
+      "max": 4
+     },
+     "timeoutMs": 2500,
+     "onStuck": "ignore"
     },
     {
-      "do": "tap",
-      "target": {
-        "intent": "聊天列表右上角的加号",
+     "do": "tap",
+     "target": {
+      "intent": "聊天列表右上角的加号",
+      "find": [
+       {
+        "at": {
+         "left": 0.926,
+         "top": 0.039
+        },
+        "why": "加号是自绘图标，无障碍树里没有文字节点，只能按比例坐标点；版面守卫见下一步",
+        "unit": "fraction"
+       }
+      ]
+     },
+     "timeoutMs": 4000,
+     "onStuck": "ignore"
+    },
+    {
+     "do": "tap",
+     "target": {
+      "intent": "加号菜单里的「扫一扫」",
+      "find": [
+       {
+        "at": {
+         "left": 0.835,
+         "top": 0.265
+        },
+        "why": "菜单项文字在自绘面板上，树里读不到；用下一步的「轻触照亮」确认进对了页面",
+        "unit": "fraction"
+       }
+      ]
+     },
+     "expect": {
+      "ocrAnyText": "轻触照亮"
+     },
+     "timeoutMs": 8000,
+     "maxRetry": 2,
+     "ifMissing": "没进扫一扫（加号菜单版面变了？）"
+    },
+    {
+     "do": "tap",
+     "target": {
+      "intent": "扫一扫右下角的相册图标",
+      "find": [
+       {
+        "at": {
+         "left": 0.88,
+         "top": 0.897
+        },
+        "why": "相册是纯图形按钮，树里没有节点；实测中心 (950,2080)px / 1080x2400",
+        "unit": "fraction"
+       }
+      ]
+     },
+     "expect": {
+      "ocrAnyText": "所有图片"
+     },
+     "timeoutMs": 8000,
+     "maxRetry": 2,
+     "ifMissing": "没打开微信相册（版面变了或相册图标失效）",
+     "onStuck": "ignore"
+    },
+    {
+     "do": "tap",
+     "target": {
+      "intent": "相册第 1 格：认出「拍摄照片」就取它右边第 1 格，否则取第 1 格比例坐标",
+      "find": [
+       {
+        "ocrCellRight": {
+         "text": "拍摄照片",
+         "cell": 0.25
+        },
+        "why": "「拍摄照片」按钮占掉第 1 格时，最新一张在它右边 0.25 屏宽处"
+       },
+       {
+        "at": {
+         "left": 0.131,
+         "top": 0.145
+        },
+        "unit": "fraction",
+        "why": "没有「拍摄照片」时最新一张在第 1 格；比例坐标跨机型"
+       }
+      ]
+     },
+     "expect": {
+      "ocrAnyText": [
+       "完成",
+       "评论"
+      ]
+     },
+     "timeoutMs": 8000,
+     "maxRetry": 1,
+     "onStuck": "ignore"
+    },
+    {
+     "do": "tap",
+     "target": {
+      "intent": "预览页的「完成」（第 1 格）",
+      "find": [
+       {
+        "ocrText": "完成",
+        "exact": true
+       }
+      ]
+     },
+     "timeoutMs": 4000,
+     "maxRetry": 1,
+     "onStuck": "ignore"
+    },
+    {
+     "do": "read",
+     "target": {
+      "intent": "确认第 1 格已打开视频号页面",
+      "find": [
+       {
+        "ocrAllText": {
+         "match": "评论|重试"
+        }
+       }
+      ]
+     },
+     "save": "qrHit1",
+     "timeoutMs": 15000,
+     "onStuck": "ignore"
+    },
+    {
+     "when": "qrHit1 == ''",
+     "then": [
+      {
+       "do": "backUntil",
+       "with": {
+        "text": "所有图片",
+        "max": 2
+       },
+       "timeoutMs": 2500,
+       "onStuck": "ignore"
+      },
+      {
+       "do": "read",
+       "target": {
+        "intent": "检查返回后是否落回扫一扫页",
         "find": [
-          {
-            "at": {
-              "left": 0.926,
-              "top": 0.039
-            },
-            "why": "加号是自绘图标，无障碍树里没有文字节点，只能按 dp 贴边点；版面守卫见下一步",
-            "unit": "fraction"
+         {
+          "ocrAllText": {
+           "match": "轻触照亮"
           }
+         }
         ]
+       },
+       "save": "onScan2",
+       "timeoutMs": 1500,
+       "onStuck": "ignore"
       },
-      "timeoutMs": 4000,
-      "onStuck": "ignore"
-    },
-    {
-      "do": "tap",
-      "target": {
-        "intent": "加号菜单里的「扫一扫」",
-        "find": [
-          {
+      {
+       "when": "onScan2 != ''",
+       "then": [
+        {
+         "do": "tap",
+         "target": {
+          "intent": "重新点开扫一扫右下角相册图标（第 2 格）",
+          "find": [
+           {
             "at": {
-              "left": 0.835,
-              "top": 0.265
-            },
-            "why": "菜单项文字在自绘面板上，树里读不到；用下一步的「轻触照亮」确认进对了页面",
-            "unit": "fraction"
-          }
-        ]
-      },
-      "expect": {
-        "ocrAnyText": "轻触照亮"
-      },
-      "timeoutMs": 8000,
-      "maxRetry": 2,
-      "ifMissing": "没进扫一扫（加号菜单版面变了？）"
-    },
-    {
-      "do": "tap",
-      "target": {
-        "intent": "扫一扫右下角的相册图标",
-        "find": [
-          {
-            "at": {
-              "left": 0.88,
-              "top": 0.897
-            },
-            "why": "相册是纯图形按钮，树里没有节点；实测中心 (950,2080)px / 1080x2400",
-            "unit": "fraction"
-          }
-        ]
-      },
-      "expect": {
-        "ocrAnyText": "所有图片"
-      },
-      "timeoutMs": 8000,
-      "maxRetry": 2,
-      "ifMissing": "没打开微信相册（版面变了或相册图标失效）"
-    },
-    {
-      "do": "tap",
-      "target": {
-        "intent": "相册里最新那张：认出「拍摄照片」就取它右边一格，否则取第一格",
-        "find": [
-          {
-            "ocrCellRight": {
-              "text": "拍摄照片",
-              "cell": 0.25
-            },
-            "why": "微信相册是自绘网格、无障碍树是空的；「拍摄照片」按钮会占掉第一格，只能靠 OCR 认出它再往右偏一格"
-          },
-          {
-            "at": {
-              "left": 0.131,
-              "top": 0.145
+             "left": 0.88,
+             "top": 0.897
             },
             "unit": "fraction",
-            "why": "没有「拍摄照片」时最新一张就在第一格；比例坐标跨机型"
-          }
-        ]
+            "why": "扫一扫右下角的相册图标，纯图形无文字节点；本机实测中心 950,2080 / 1080x2400"
+           }
+          ]
+         },
+         "expect": {
+          "ocrAnyText": "所有图片"
+         },
+         "timeoutMs": 8000,
+         "onStuck": "ignore"
+        }
+       ]
       },
-      "expect": {
-        "ocrAnyText": "完成"
-      },
-      "timeoutMs": 12000,
-      "maxRetry": 3,
-      "ifMissing": "没选中相册第一格（相册里没有图，或版面变了）",
-      "onStuck": "ignore"
-    },
-    {
-      "do": "tap",
-      "target": {
-        "intent": "预览页的「完成」（没进预览页时找不到就不点，避免点到页面右上角的菜单）",
+      {
+       "do": "tap",
+       "target": {
+        "intent": "相册第 2 格（二维码可能被更新的图片挤到第 2 格）",
         "find": [
+         {
+          "ocrCellRight": {
+           "text": "拍摄照片",
+           "cell": 0.5
+          }
+         },
+         {
+          "at": {
+           "left": 0.381,
+           "top": 0.145
+          },
+          "unit": "fraction",
+          "why": "微信相册第 2 格（拍摄照片占第 1 格时最新一张）；比例坐标来自本机实测"
+         }
+        ]
+       },
+       "expect": {
+        "ocrAnyText": [
+         "完成",
+         "评论"
+        ]
+       },
+       "timeoutMs": 8000,
+       "maxRetry": 1,
+       "onStuck": "ignore"
+      },
+      {
+       "do": "tap",
+       "target": {
+        "intent": "预览页的「完成」（第 2 格）",
+        "find": [
+         {
+          "ocrText": "完成",
+          "exact": true
+         }
+        ]
+       },
+       "timeoutMs": 4000,
+       "maxRetry": 1,
+       "onStuck": "ignore"
+      },
+      {
+       "do": "read",
+       "target": {
+        "intent": "确认第 2 格已打开视频号页面",
+        "find": [
+         {
+          "ocrAllText": {
+           "match": "评论"
+          }
+         }
+        ]
+       },
+       "save": "qrHit2",
+       "timeoutMs": 12000,
+       "onStuck": "ignore"
+      },
+      {
+       "when": "qrHit2 == ''",
+       "then": [
+        {
+         "do": "backUntil",
+         "with": {
+          "text": "所有图片",
+          "max": 2
+         },
+         "timeoutMs": 2500,
+         "onStuck": "ignore"
+        },
+        {
+         "do": "read",
+         "target": {
+          "intent": "检查返回后是否落回扫一扫页",
+          "find": [
+           {
+            "ocrAllText": {
+             "match": "轻触照亮"
+            }
+           }
+          ]
+         },
+         "save": "onScan3",
+         "timeoutMs": 1500,
+         "onStuck": "ignore"
+        },
+        {
+         "when": "onScan3 != ''",
+         "then": [
           {
+           "do": "tap",
+           "target": {
+            "intent": "重新点开扫一扫右下角相册图标（第 3 格）",
+            "find": [
+             {
+              "at": {
+               "left": 0.88,
+               "top": 0.897
+              },
+              "unit": "fraction",
+              "why": "扫一扫右下角的相册图标，纯图形无文字节点；本机实测中心 950,2080 / 1080x2400"
+             }
+            ]
+           },
+           "expect": {
+            "ocrAnyText": "所有图片"
+           },
+           "timeoutMs": 8000,
+           "onStuck": "ignore"
+          }
+         ]
+        },
+        {
+         "do": "tap",
+         "target": {
+          "intent": "相册第 3 格（二维码可能被更新的图片挤到第 3 格）",
+          "find": [
+           {
+            "ocrCellRight": {
+             "text": "拍摄照片",
+             "cell": 0.75
+            }
+           },
+           {
+            "at": {
+             "left": 0.631,
+             "top": 0.145
+            },
+            "unit": "fraction",
+            "why": "微信相册第 3 格；比例坐标来自本机实测"
+           }
+          ]
+         },
+         "expect": {
+          "ocrAnyText": [
+           "完成",
+           "评论"
+          ]
+         },
+         "timeoutMs": 8000,
+         "maxRetry": 1,
+         "onStuck": "ignore"
+        },
+        {
+         "do": "tap",
+         "target": {
+          "intent": "预览页的「完成」（第 3 格）",
+          "find": [
+           {
             "ocrText": "完成",
             "exact": true
-          }
-        ]
-      },
-      "timeoutMs": 6000,
-      "ifMissing": "没点到「完成」",
-      "onStuck": "ignore",
-      "maxRetry": 1
+           }
+          ]
+         },
+         "timeoutMs": 4000,
+         "maxRetry": 1,
+         "onStuck": "ignore"
+        },
+        {
+         "do": "read",
+         "target": {
+          "intent": "确认第 3 格已打开视频号页面",
+          "find": [
+           {
+            "ocrAllText": {
+             "match": "评论"
+            }
+           }
+          ]
+         },
+         "save": "qrHit3",
+         "timeoutMs": 12000,
+         "onStuck": "ignore"
+        },
+        {
+         "do": "assert",
+         "with": {
+          "expr": "qrHit3 != ''",
+          "message": "相册里最新的三张都不是二维码"
+         },
+         "onStuck": "ignore"
+        }
+       ]
+      }
+     ]
     },
     {
-      "do": "tap",
-      "target": {
-        "intent": "视频号那一栏里的名字（点名字和点头像都能进账号页；名字是文字，比图形头像好认）",
-        "find": [
-          {
+     "when": "'评论' in qrHit1",
+     "then": [
+      {
+       "when": "task.actions.heart",
+       "then": [
+        {
+         "do": "read",
+         "target": {
+          "intent": "底部栏文字（点前）",
+          "find": [
+           {
+            "ocrAllText": {
+             "region": [
+              0,
+              0.9,
+              1,
+              1.0
+             ]
+            }
+           }
+          ]
+         },
+         "save": "bottomBefore",
+         "timeoutMs": 3000,
+         "onStuck": "ignore"
+        },
+        {
+         "do": "tap",
+         "target": {
+          "intent": "视频号爱心（点赞）",
+          "find": [
+           {
             "ocrAt": {
-              "text": "评论",
-              "dx": -0.647,
-              "dy": 0.0
+             "text": "评论",
+             "dx": -2.14,
+             "dy": -2.09,
+             "unit": "anchor"
             },
-            "why": "视频号操作栏的竖直位置随文案变；「评论」是这条里最右的文字、每页都有，名字在它左边 0.647 屏宽处（实测名字 (331,2236)、评论 (1030,2280)）"
+            "region": [
+             0,
+             0.85,
+             1,
+             1.0
+            ],
+            "why": "视频号页无 UI 树；爱心在底部栏「评论」左边第 3 个按钮，用评论框的宽高量偏移"
+           }
+          ]
+         },
+         "timeoutMs": 3000,
+         "onStuck": "ignore"
+        },
+        {
+         "do": "wait",
+         "with": {
+          "kind": "reply",
+          "ms": "800"
+         }
+        },
+        {
+         "do": "read",
+         "target": {
+          "intent": "底部栏文字（点后）",
+          "find": [
+           {
+            "ocrAllText": {
+             "region": [
+              0,
+              0.9,
+              1,
+              1.0
+             ]
+            }
+           }
+          ]
+         },
+         "save": "bottomAfter",
+         "timeoutMs": 3000,
+         "onStuck": "ignore"
+        },
+        {
+         "when": "lastnum(bottomAfter) < lastnum(bottomBefore)",
+         "then": [
+          {
+           "do": "tap",
+           "target": {
+            "intent": "视频号爱心（点赞）",
+            "find": [
+             {
+              "ocrAt": {
+               "text": "评论",
+               "dx": -2.14,
+               "dy": -2.09,
+               "unit": "anchor"
+              },
+              "region": [
+               0,
+               0.85,
+               1,
+               1.0
+              ],
+              "why": "视频号页无 UI 树；爱心在底部栏「评论」左边第 3 个按钮，用评论框的宽高量偏移"
+             }
+            ]
+           },
+           "timeoutMs": 3000,
+           "onStuck": "ignore"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "when": "task.actions.follow",
+       "then": [
+        {
+         "do": "tap",
+         "target": {
+          "intent": "视频号那一栏底部的商家名字（点名字/头像都能进半屏账号页）",
+          "find": [
+           {
+            "ocrAt": {
+             "text": "评论",
+             "dx": -0.647,
+             "dy": 0.0
+            },
+            "why": "视频号页无 UI 树；名字是底部栏里「评论」左边一行的文字（用户确认：点底部名字就进半屏页）"
+           }
+          ]
+         },
+         "expect": {
+          "ocrAnyText": "私信"
+         },
+         "timeoutMs": 5000,
+         "onStuck": "ignore"
+        },
+        {
+         "do": "tap",
+         "target": {
+          "intent": "半屏页「关注」按钮（已关注时不点）",
+          "find": [
+           {
+            "ocrText": "关注",
+            "exact": true,
+            "unless": "已关注"
+           }
+          ]
+         },
+         "onStuck": "ignore",
+         "timeoutMs": 5000
+        },
+        {
+         "do": "wait",
+         "with": {
+          "ms": "1500"
+         }
+        },
+        {
+         "do": "read",
+         "target": {
+          "intent": "看是否已关注",
+          "find": [
+           {
+            "ocrAllText": {
+             "match": "已关注"
+            }
+           }
+          ]
+         },
+         "save": "followed",
+         "timeoutMs": 6000,
+         "onStuck": "ignore"
+        },
+        {
+         "when": "followed != ''",
+         "then": [
+          {
+           "do": "submitProof",
+           "with": {
+            "taskId": "{task.id}"
+           }
           },
           {
-            "at": {
-              "left": 0.083,
-              "bottom": 0.026
-            },
-            "why": "视频页无障碍树是空的（1 节点 0 文字），头像纯图形；横向比例 + 从底边量（实测 (90,2256)/1080x2400）",
-            "unit": "fraction"
+           "do": "progressDone",
+           "with": {
+            "platform": "微信",
+            "instance": "{task.inst}",
+            "account": "{curId}",
+            "task": "{task.id}"
+           }
           }
-        ]
+         ]
+        }
+       ]
       },
-      "expect": {
-        "ocrAnyText": "私信"
-      },
-      "timeoutMs": 8000,
-      "maxRetry": 2,
-      "ifMissing": "点头像后没弹出商家半屏页（版面变了？）"
-    },
-    {
-      "do": "tap",
-      "target": {
-        "intent": "半屏页里的「关注」（已关注时被 exact 挡掉，不会取消关注）",
-        "find": [
-          {
-            "ocrText": "关注",
-            "exact": true
-          }
-        ]
-      },
-      "onStuck": "ignore",
-      "timeoutMs": 5000
-    },
-    {
-      "do": "wait",
-      "expect": {
-        "ocrAnyText": "已关注"
-      },
-      "timeoutMs": 6000,
-      "maxRetry": 1,
-      "ifMissing": "关注之后没看到「已关注」——可能没点上"
-    },
-    {
-      "do": "submitProof",
-      "with": {
-        "taskId": "debug-wechat-task"
+      {
+       "when": "!(task.actions.follow) && task.actions.heart",
+       "then": [
+        {
+         "do": "submitProof",
+         "with": {
+          "taskId": "{task.id}"
+         }
+        },
+        {
+         "do": "progressDone",
+         "with": {
+          "platform": "微信",
+          "instance": "{task.inst}",
+          "account": "{curId}",
+          "task": "{task.id}"
+         }
+        }
+       ]
       }
+     ]
     }
-  ]
+   ]
+  }
+ ]
 }

@@ -15,21 +15,17 @@ import kotlinx.serialization.json.put
  */
 class ShippedPacksTest {
     @Test
-    fun `wechat task preserves scan and follow steps and validates`() {
+    fun `wechat task merges switch, 3-cell qr scan, and channels follow and validates`() {
         val dir = listOf(File("../packs"), File("packs")).first { it.isDirectory }
-        val scan = Packs.parse(File(dir, "wechat-scan-album.json").readText())
-        val follow = Packs.parse(File(dir, "wechat-follow-account.json").readText())
-        val task = Packs.parse(File(dir, "wechat-task.json").readText())
-        assertEquals(10, task.steps.size)
-        assertEquals(scan.steps.take(6), task.steps.take(6))
-        // The standalone follow pack has two debug entry steps before the shared follow flow.
-        assertEquals(follow.steps.drop(2).dropLast(1), task.steps.drop(6).dropLast(1))
-        assertEquals("wait", task.steps[8].action)
-        assertEquals(buildJsonObject { put("ocrAnyText", "已关注") }, task.steps[8].expect)
-        assertEquals(follow.steps.last().copy(with = buildJsonObject { put("taskId", "debug-wechat-task") }), task.steps.last())
-        assertEquals(scan.requires, task.requires)
-        assertEquals(scan.needs, task.needs)
+        val raw = File(dir, "wechat-task.json").readText()
+        val task = Packs.parse(raw)
+        assertEquals("wechat-task", task.id)
+        assertEquals(listOf("com.tencent.mm"), task.requires)
+        assertEquals(listOf("ocr", "qr"), task.needs)
         assertTrue(validate(task).isEmpty(), validate(task).joinToString("\n"))
+        assertTrue("{task.inst}" in raw)
+        assertTrue("相册里最新的三张都不是二维码" in raw)
+        assertTrue("已关注" in raw)
     }
 
     @Test
@@ -43,7 +39,10 @@ class ShippedPacksTest {
             val error = result.exceptionOrNull()
             when {
                 error != null -> "${file.name}: ${error.message}"
-                else -> null
+                else -> {
+                    val problems = validate(result.getOrThrow())
+                    if (problems.isNotEmpty()) "${file.name}: ${problems.joinToString("; ")}" else null
+                }
             }
         }
         assertTrue(broken.isEmpty(), "以下任务包不合法：\n" + broken.joinToString("\n"))

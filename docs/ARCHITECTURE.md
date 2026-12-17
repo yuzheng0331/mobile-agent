@@ -1,374 +1,138 @@
-# 手机端自动化 Agent v1 架构
+# 手机端自动化 Agent 架构（现状）
 
-下一阶段的需求和优先级见 `docs/research/next-phase-design-review.md`。标“建议”的是 Agent 的提议，等你确认；标“M4”的是计划在 M4 做、现在代码里还没有的部分；标“待真机定”的等真机结果再决定。
+本文只写**现在是什么样**。为什么这样、以前怎么改的看 [DECISIONS.md](DECISIONS.md)，现在到哪、已知缺口看 [STATE.md](STATE.md)。
+最后整体重写：2026-12-17。
 
-## 1. 现在做什么
+## 1. 做什么
 
-**一条龙**：登录网站 → 拉任务 → 跳到目标 App 完成互动 → 截图 → 上传 → 回网站确认。
-**多账号**：点赞 / 收藏 / 关注每个号各做一次（当前规模 18 号 × 3 条视频/天）；评论固定用一个号跑满 N 条（N = 账号数），放在所有点击类动作之后。
+**一条龙**：登录网站 → 拉 `active` 任务 → 跳到目标 App → 按任务名里的动作关键字做互动 → 截图凭证 → 上传 → 记进度。
 
-**评论号由用户指定（2026-12-02）**：App 每个平台各有一个输入框写「评论号账号名」，随输入自动保存、随时可改。跑任务时：
-- 没填 → 该平台的评论阶段**整段跳过**，状态里写明「未输入<平台>评论号账号名，已跳过评论」；
-- 填了 → 其他号把这条任务的其它动作做完后，**切到这个号**再发评论；
-- 填的名字不在账号列表里 → 同样跳过，并给出「<X> 不在账号列表（现有 A/B/C）」。
-评论号本身也参与点赞/收藏/关注（它就是账号之一），只是评论只在它身上发。
-**账号数的来源**：读应用切号界面里的账号条目数；有应用分身时把各分身的账号相加（分身是独立包名，要写进 `requires`）。
-**动作组合**：一条任务要做哪些动作，由**任务名里出现了哪些动作**决定（出现即做），不看数量；任务包里不写动作开关。
-**职责边界（2026-11-20）**：`app` 是状态机——拉任务列表、逐条调度、进度落盘、限流退避、汇总；`pack` 是无状态流程——一条任务里的界面操作（枚举账号、切号、做动作、交卷）。循环任务在 app，循环账号在 pack（切号是界面操作，pack 才做得到）。
-**账号集合按平台算**：抖音的账号与小红书的账号互不相通，各数各的；进度按「平台 + 账号」记，不能跨平台相加。
+**一条任务做哪些动作**由任务名里出现的字决定（出现即做，不看数量，见 `TaskVariables`）：
 
-默认在前台跑；可选后台运行（虚拟屏，用户照常用手机）。
-
-**还没做**：补教（学习模式的最小部分）、`PackSource`、运行清单与悬浮面板、编辑器。这些是 `next-phase-design-review.md` 的下一阶段内容。
-
-**不做**：独立的任务列表界面（v1 只负责把任务跑完）、多设备协同、在 App 里嵌 WebView。应用分身待半天实验，见 §2。
-
-历史：三个任务（微信→小红书、QQ→抖音、夸克书签）属于 M1–M3，已完成，状态与遗留项见 `docs/STATE.md`；长期目标（同一任务包适应不同设备与账号）见 `docs/research/next-phase-design-review.md` 开头。
-
-
-## 2. 实测依据（第 0–3 关）
-
-| 项 | 结论 | 对架构的影响 |
+| 关键字 | 动作（`task.actions`） | 平台/说明 |
 |---|---|---|
-| 界面树 | QQ、夸克可用（会话行有 content-desc，“复制”、书签行有文字）；**微信在真实无障碍服务下也几乎为空**（微信自己的节点 1–8 个，0 个带文字） | QQ、夸克走界面树；微信走截图 + OCR |
-| 截图 | 各 App 均未禁止截图 | 无障碍 `takeScreenshot`（API 30）可用 |
-| 速度 | 界面树每步约 0.7–2.8 s，主要是 App 自己的响应；手机上 OCR 每步约 1 s 以内（第 0 关的粗测，后来的实测见 `docs/ocr-experiments.md`） | 不追求更快的感知，等待策略比感知速度更重要 |
-| 启动 | 按包名 Intent 启动小红书、抖音成功；**应用分身启动失败** | 用 Intent 启动；v1 不支持分身 |
-| 复制确认 | 微信复制有 toast“已复制”；QQ 没有 | 微信用 toast 确认；QQ 用“菜单关闭且无错误”弱确认 |
-| 保活 | 打开“后台高耗电”后服务稳定 | 写进安装引导 |
-| 开发能力 | 构建、安装、调试已走通（`D:\gui-agent\spikes\a11y_probe`，不在本仓库） | 用 Kotlin，探针代码可直接迁移 |
-| 系统版本 | Neo5 当前 Android 14（2026-10-29 从 13 升级） | minSdk 30，13 起侧载应用要“允许受限设置” |
+| 关 | `follow` | 小红书、抖音、微信视频号 |
+| 赞 | `like` | 小红书、抖音 |
+| 藏 | `favorite` | 小红书、抖音 |
+| 评 | `comment` | 小红书、抖音（豆包生成文本） |
+| ❤ / ❤️ / 爱心 | `heart` | **仅微信**：视频号点赞（视频号专属） |
 
-## 3. 结构
+数量（如 `(铭)30❤️④` 里的 30）不参与解析。评论每号条数由 `description` 的「每个号N条」优先，其次任务名，再其次 App 输入框。
 
-两个 Gradle 模块，加任务包和小工具。不另起框架。
+**微信当前只做单号任务包**：不枚举账号、不切号、不读「我」页；进度键账号段固定为 `当前号`（用户决定，2026-12-15：多号轮转触发过微信风控）。有「用系统分身」勾选，但目前不做切号。
 
-`core` 按子包组织，包名 `dev.phoneagent.core.<子包>`（2026-10-25 拆分，见决定记录）。`core/CLAUDE.md`、`app/CLAUDE.md` 是各模块的开发说明：
+**职责边界**：`app` 是状态机（拉任务列表、逐条调度、进度落盘、节奏、汇总）；`pack` 是无状态流程（一条任务里的界面操作）。循环任务在 app，循环账号在 pack。
+抖音、小红书的循环账号仍在 pack 里；微信只有单号。
 
-```
-core/    纯 Kotlin（JVM 单测，秒级）
-  pack/        任务包数据类 + JSON 解析与校验（kotlinx.serialization）：Pack.kt、Validator.kt、Site.kt（site 定义与类型）、Expr.kt（表达式求值）
-  run/         解释器：逐步执行、找目标、等稳定、检查预期、失败停下：Runner.kt、Device.kt、Frame.kt、Http.kt（site 请求与应答判定）
-  route/       一句话 → 任务（别名匹配）：Router.kt。保留不接界面：固定任务包用按钮、快捷方式一键启动（决定记录）
-  ext/         扩展点注册表和 v1 内置实现：Registry.kt、Builtins.kt、ChatLayout.kt（微信截图的版面规则）
-  ocr/         PP-OCR：PpOcr.kt（检测框提取、CTC 解码；推理经 OcrModels 接口，onnxruntime 实现是 OrtModels）、OcrScore.kt（判分）
-  site/        账号后端：GoTrue 登录、token 刷新、任务列表、multipart 上传、提交记录（Client.kt），以及把会话接到 pack 上的适配器（SiteHttp.kt：带 Bearer、401 刷新一次并重试、写回 SessionStore），走注入的 Transport，自己不联网
-  media/       任务图片投递：MediaLibrary / BinaryTransport / ImageInbox（下载、命名、存相册、删除）
-  quota/       任务名数量解析：parseQuota（"赞藏各300,评论100" → 各动作目标数）
-  text/        评论文本后处理：Humanizer（人味噪声）、bandOf/mixByLength（长度分档）
-
-app/     Android
-  AgentService （AccessibilityService，实现 core 的 Device 接口；读树、截图、手势都按 displayId）
-  MainActivity 任务列表（每个任务包一个按钮，跑完显示原因和每步耗时；“后台运行”勾选）
-  LiteRtModels 识别用 LiteRT（GPU，退路是 LiteRT 的 CPU），检测用 onnxruntime CPU
-  AgentIme     无键盘输入法：OCR 任务运行时临时选中，让进程用上全部核
-  Background、shell/  后台模式：角色模式下自己建虚拟屏，否则用 shell 服务（ShellServer、ShellProvider、Shell）
-  site/        账号接线：PrefsSessionStore（SharedPreferences 存会话）、UrlConnectionTransport（HttpURLConnection，不跟随重定向、响应截断）、SiteConfig + SiteConfigStore（base/domain/anonKey 由用户填，不进仓库）
-  ui/          运行清单（每步状态 + 补教/跳过/停止）、安装引导——M4
-
-packs/   官方任务包 JSON：QQ → 抖音、夸克书签、微信 → 小红书
-tools/   probe/：抓树和截图（probe.py）、OCR 标注与模型转换（ocr_*）、虚拟屏实验（vd/）、启动 shell 服务（shell_start.sh）
-```
-
-`Device` 接口：`capture`（取一帧）、`launch`、`press`（点 / 长按）、`back`、`awaitSettle`（等稳定）、`nowMs`。它不只是“屏幕”，还管启动、返回和等待，所以不叫 `Screen`（见决定记录）。
-
-任务包校验不另写脚本：`core` 的测试 `shipped packs validate` 校验 `packs/` 里的每个文件，`.githooks/pre-push` 在推送前跑 `:core:test`。
-
-`core` 不依赖 Android，这样解释器、匹配、任务包校验都能用录下来的界面树在电脑上测。
-
-### 扩展点
-
-依据 `docs/research/bettergi-speed-and-plugins.md` 与 `docs/research/onedragon-speed-and-plugins.md`。两个项目的可插拔都是“**代码封闭、数据开放**”：社区贡献的是数据（识别配置、YAML/JSON 策略），数据只能引用代码里已注册的名字。v1 照此办理：**任务包只能是数据；扩展点是按名字注册的实现（`core/ext/` 里的 `Builtins.registry`），编译期注册，未知名字在加载任务包时由 `validate` 拒收**。不做运行时代码插件、脚本引擎，不动态加载 dex。2026-10-29 起任务包可以有受限的变量和表达式（单次赋值、非图灵完备的固定子集，界面上读到的值不能进网络请求，见决定记录）。
-
-| 扩展点 | 形态 | v1 内置 | 状态 |
-|---|---|---|---|
-| `Perception` | `capture(): Frame`。`Frame` 带 `id`、前台包名、可选界面树、可选截图，以及按需计算的 `ocr(region)`，同一帧同一区域只识别一次 | OCR 背后再隔一层 `TextRecognizer`，方便换模型或推理后端（现在识别用 LiteRT 的 GPU） | 已有（M3）：`Perception` 接口（`Device` 继承它）、`Frame.id`、`Frame.screenshot`（第一次用到时才截图，只在内存里）、按区域缓存的 `ocr(region)` 和单行的 `ocrLine`、`TextRecognizer`（`PpOcr` 实现，`AgentService` 接上）。`AgentService` 一个类同时读树和截图，不拆成 `TreePerception` / `ScreenshotOcrPerception` 两个类 |
-| `Finder` 注册表 | 名字 → 实现；每个 Finder 声明自己需要的能力（`ocrText` 需要 `ocr`），任务包 `needs` 里没写就拒收；截图在找法第一次用到时才截 | 已有：`text` `desc`（可 `exact`）`id` `listItem`（`in` 指定容器，不写就用最大的可滚动节点；负数从末尾数）`lastMessage`（聊天区最下面一条消息气泡，跳过整行宽的系统提示）`ocrText`（可带 `region`）`lastBubble`（界面树为空时按截图版面找最下面一条消息）`chatRow`（截图里的会话列表，跳过 `skip` 里的名字）`at`（dp 贴边坐标，给无文字锚点的页面）`class`（按控件类名后缀找，多个命中取面积最大的；用来找输入框这类占位符会变的控件）`longestText`（取最长的一段文字，跳过 `EditText`，给读 AI 回复用）`allText`（把 `region` 矩形内所有文字按自上而下拼成一段，跳过单字噪音；`region` 是屏幕比例矩形，**读 AI 长回复必须给**，否则标题栏和按钮也会被拼进来） | 锚点叫 `in` 还是 `under` 待定；其他找法是否也支持 `region` 待定；预留 `template` |
-- **`allText` 的 `skip` 词表（2026-11-22）**：`{"allText": {"skip": "搜索|篇资料"}}` 丢弃含这些词的节点。豆包会在回复区里插检索提示条，不挡掉就会被当成评论发出去。
-- **`allText` 的 `after`/`before` 双锚点（2026-11-21）**：`{"allText": {"after": "提问开头", "before": "重新生成|复制"}}` 只取「提问下方、工具条上方」之间的文字。实测豆包的排版是：提问块 → 回复块 → 工具条（复制/朗读/点赞/点踩/分享/重新生成）→ 底部菜单，所以单个 `below` 会抓到菜单、单个 `above` 会连提问一起抓。锚点找不到就返回空，让包里的 `assert` 中止。
-- **显式等待与校验（2026-11-21）**：动作 `wait`（`with.kind`：`comment` 走评论节奏 1–3 秒、`reply` 走固定毫秒）、动作 `assert`（`with.expr` 不成立就中止整轮并给出 `with.message`）、表达式 `take(list, n)`（只取前 n 条，包用它把“豆包多写了几行”压回 n 条）、表达式 `within(list, lo, hi)`（丢掉长度不合格的行，而不是整批作废）、表达式 `humanize(list, seed)`（按 `core/text` 的人味规则逐条加噪：错字/重复字/多标点/断句/缺标点/颜文字，每条最多命中 2 条，同 seed 同结果；评论包用它把豆包的干净句子改成手打感）、动作 `verifyText`（`with.text` 必须在界面上出现才算成功、- **滚动手势与比例坐标（2026-12-03）**：动作 `swipe`/`scrollTo` 的 `with.from`/`with.to` 默认按 **dp**，写 `"unit":"fraction"` 时按屏幕宽高比例。实测教训：`with.from` 一旦按像素写给到 dp 口径，落点会跑到屏幕外，手势仍返回“完成”，页面却不动。`scrollTo` 的命中要求目标**与屏幕相交**——无障碍树包含屏幕外节点，只看“树里有没有”会立刻误判成功。
-找法 `rightOf`（2026-12-05）：`leftOf` 的镜像，取同一行锚点右边最近的文字节点；`ocrLine`（读出区域里那一行字，`read` 可存值，微信这种树为空的界面靠它读昵称）；`ocrLeftmost`（取区域内最左那段文字的中心点；T-031）；`ocrAt`（OCR 文字锚点 + 屏幕比例偏移取点，用在“位置随内容变化”的操作栏上；T-030）；`ocrCellRight`（OCR 认出锚点后往右偏一格，相册网格里「拍摄照片」占掉第一格时用它取最新图片）。
-找法 `leftOf`（2026-12-03）：`{"leftOf": "切换账号"}` 取同一行、锚点左边最近的文字节点。抖音的 `resource-id` 是混淆短串（`tq-`/`oy_`），昵称只能靠结构定位；`allText` 的 `before` 判定的是“节点底部早于锚点顶部”，同一行会被一起排除，所以不能用文字锚点，更不该退回屏幕区域。
-动作 `read`（找到目标只存它的文字、**不点下去**——读账号面板/读回复都用它；`tap` 会真的点中，小红书账号面板就是被这样点切了号）、动作 `progressGuard`（按 `platform/account/task` 查进度表，结果存成布尔变量，包用 `when: "!done"` 决定做不做）与 `progressDone`（做完记账）、表达式 `first(list)`（取第一个账号，作为“当前账号”）——`tap` 返回 SUCCESS 只代表点到了按钮，抖音可能根本没接受）、表达式 `fits(list, lo, hi)`（统计长度合格的条目数）。
-| `Expectation` 注册表 | 同上 | `anyText` `gone` `toast` | 已有；`screen` 在加 `ScreenDef` 时一起加 |
-| `Action` 注册表 | 名字 → 实现，和 Finder 一样可扩展（滚动、滑动、输入等）；新增动作在 `Builtins` 注册并加测试，任务包只能引用已注册的动作。内部先试 `performAction`，不行再退回手势；`click`（2026-12-13）**只用** `ACTION_CLICK`（最多 4 层可点祖先），用于容器插件窗口这类吃掉手势的场景 | `launch` `tap` `long` `back` `type` `collect` `submitProof` | 已有 |
-| `ScreenDef`（可选） | `id`、`app`、`marks`（若干 Finder，全部命中才算这个画面），只在前台包名匹配的画面里判定；预留 `goto` 字段，不做路由。判定时先查上一步 `expect` 指向的画面，不中再查同一 App 的其他画面（OneDragon 从上一个已知画面出发查，`screen_utils.py:342-440`）。停下时报出认出的画面，例如“当前在聊天页，不是会话列表”；一个都认不出就报“未知画面”，这通常说明 App 改版了 | — | M3 前 |
-| `PackSource` | 内置包（assets）、签名下载包、本地补教补丁（v1 只改坐标；下一阶段改成认元素、按节点 id 存补丁，见 `docs/research/next-phase-design-review.md` 4.1、4.3）。官方包 id 唯一，冲突时先注册者胜并告警 | 内置 + 补丁；签名下载在做更新渠道时加 | M4（和补教一起做）。现在 `MainActivity` 直接读 assets；内置包 id 不重复由 `shipped packs validate` 检查 |
-| `Trace` | 每步记录 找 / 动 / 等 / 查 四段耗时和结果码，不含界面内容 | `StepTrace`（另含命中的找法序号、目标边界、尝试次数） | 已有 |
-
-## 3.5 实例（本体 / 系统分身 / 容器）
-
-同一个 App 在一台设备上可能有多个可运行实例。任务是按「某个账号 + 某条内容」执行的，
-所以「在哪一个实例里跑」是**显式维度**，不靠猜、不靠界面上的偶然文字。
-
-### 三类实例
-
-| kind | 是什么 | 隔离 | 状态 |
-|---|---|---|---|
-| `main` | 本体 | 无 | **已落地**（默认路径） |
-| `clone` | 系统的应用分身/双开 | 独立 Android profile（如 vivo `user 999` / serial 10） | **已落地** |
-| `container` | 第三方容器（Parallel Space 类） | 容器自己的沙盒进程，窗口包名会变成容器包名 | **未落地**：只有 `packs/xhs-container.json` 实验包，未进路由 |
-
-```kotlin
-data class Instance(
-    val id: String,          // 稳定键：`main` / `u<userSerial>/<activity>`（容器未落地，预留 `container:<包名>`）
-    val label: String,       // 人话：「本体」「分身」
-    val userSerial: Long,    // 本体为 0
-    val clone: Boolean,      // 是否系统分身
-    val activity: String? = null, // 桌面入口（同一 profile 多入口时区分）
-)
-
-interface InstanceCatalog { fun list(packageName: String): List<Instance> }
-```
-
-### 枚举口径（只覆盖已落地两类）
-
-`LauncherApps.getProfiles()` × `getActivityList(pkg, profile)`：每个 profile 的每个桌面入口算一个实例。
-这样「多个 CLONE profile」（摩托罗拉国行最多 5 个）与「同一 profile 多入口」都能覆盖；
-代码里**不写死数量**，只按枚举结果遍历。
-
-容器类不进这套枚举（它不是 profile），落地时要单独实现并扩展 `kind`。
-
-### 选路
-
-包里的 `with.instance`：
-
-| 值 | 行为 |
-|---|---|
-| `main`（缺省） | 取 `clone=false` 的实例；枚举为空则走旧的系统选择器路径 |
-| `clone` | 取第一个 `clone=true` 的实例；**没有就失败**并提示「无法跑分身，可以只跑本体」 |
-| `auto` | **本体优先**（项目所有者的决定），没有本体才退到第一个分身 |
-
-`auto` 只在 `main` / `clone` 之间选，**不会选容器**。
-
-### 与界面开关的关系
-
-| 开关 | 含义 | 现状 |
-|---|---|---|
-| `useOwnClone` | 是否把**系统分身**纳入本轮 | 生效 |
-| `useContainerXhs` | 是否用**第三方容器**跑小红书 | 保留但未生效（容器未落地） |
-
-`with.instance` 表达「跑在哪一个实例」，开关表达「这类实例纳不纳入本轮」。
-
-### 进度键
+## 2. 结构
 
 ```
-platform|instance.id|account|task
+core/                    纯 Kotlin，JVM 可测
+  pack/                  Pack 数据类 + 解析/校验（Validator）、Expr 表达式
+  run/                   Runner 解释器、Device 接口、Frame、Round、Cadence、ProgressMatrix
+  ext/                   Registry + Builtins（找法/预期/动作）
+  ocr/                   PP-OCR（LiteRT 识别 / onnxruntime 检测）
+  site/                  Client（GoTrue 登录/刷新/任务/上传/提交）、SiteHttp、TaskVariables
+  media/                 ImageInbox、BinaryTransport、MediaLibrary
+  quota/                 任务名数量解析
+  text/                  Humanizer 评论拟人
+
+app/                      Android
+  AgentService.kt        AccessibilityService，实现 Device：capture、press/swipe、launch、type、clipboard、back
+  MainActivity.kt        按钮 + 状态 + 调度；每类任务一个入口
+  StopOverlay.kt         运行中的悬浮「停」：36dp、半透明深灰、贴左缘、可拖（不挡右侧按钮列）
+  site/                  PrefsSessionStore、UrlConnectionTransport、SiteConfig、SiteProof/DryProof
+  Background / shell/    虚拟屏、无线调试配对、ShellServer
+  LiteRtModels / AgentIme
+
+packs/                   内置任务包（assets）
+  wechat-task.json       微信视频号单号包（❤/关）
+  wechat-follow-account.json / wechat-switch-account.json   旧的手动调试包
+  douyin-task.json       抖音（关注/点赞/收藏/评论，豆包生成 + 分发）
+  xhs-task.json / xhs-comment.json / xhs-carrier-task.json  小红书本体与容器
+archive/packs/           下线包（QQ、夸克、扫码、旧容器包等）
 ```
 
-实例进键，避免「本体和分身里同名账号」互相顶掉；旧的三段键在读取时补 `main` 归一（不重写磁盘）。
+`Device`：`capture`（一帧）、`launch` / `launchInstance`、`press`、`click`、`swipe`、`type`、`setClipboard`、`back`、`awaitSettle`、`nowMs`、`debugLog`。
 
-### 降级
+## 3. 扩展点（Registry，未知名字 validate 拒收）
 
-- `clone` 请求但枚举不到分身 → 失败并提示「无法跑分身，可以只跑本体」，**不静默改跑本体**。
-- 容器类未落地 → 不进路由；包若声明容器，`validate` 直接拒收。
+**Finder**（`core/ext/Builtins.kt`）：
+`text` `desc` `id` `listItem` `lastMessage` `lastBubble` `chatRow` `at` `class` `longestText` `allText`
+`ocrText` `ocrAllText` `ocrLine` `ocrAt` `ocrCellRight` `leftOf` `rightOf` 等。
+带 `region` 的按屏幕比例矩形裁；`near` 以上一个动作目标为中心横条；`unless` 命中任一文字（含 OCR 文本）则该 find 不成立（防 toggle）。
 
-### 真机已知
+- `ocrAt`（2026-12-16 起）：`dx/dy` 默认按屏幕宽高比例；加 `"unit":"anchor"` 时改为按锚点 OCR 框的宽、高倍数量偏移（随字体/dpi 一起缩放，跨机型更稳）；可带 `region`。
+- `ocrAllText`：把区域内所有 OCR 文字按行拼成一段（`read` 用它才能拿到文本；**`ocrText` 只有坐标、没有文本，`read` 存不到**）。
+- `ocrCellRight`：相册「拍摄照片」占第1格时取右边一格。
 
-- vivo：`startMainActivity` 直启**分身**仍会被系统拦成 `DoubleAppResolverActivity`，所以直启之后仍要处理一次选择器；
-  选择器文案不能按 `Ⅱ·` 硬匹配（只有 vivo 带这个前缀，小米同名、ColorOS 可改名、三星/华为同名加角标）。
-- 一次 `launch` 只允许发**一条** intent（先起组件再发 `ACTION_VIEW` 会把选择器顶掉）。
-## 4. 任务包格式
+**Expectation**：`anyText` `gone` `toast` `ocrAnyText`。
+**Action**：`launch` `tap` `long` `back` `type` `collect` `swipe` `scrollTo` `wait` `assert` `verifyText` `clipboard`
+`read` `progressGuard` `progressDone` `submitProof` `click` `backUntil`（按 text 后退，直到出现或超次数，最多 5 次，越界/换包即停）。
 
-### 步骤字段补充（2026-12-08）
+**表达式（Expr，非图灵完备）**：`size` `string` `lines` `first` `humanize` `within` `take` `union` `indexOf` `slice` `fits` `choose` `num`（取第一个数字串→NUMBER）`lastnum`（取最后一个数字串→NUMBER）等，算术 `+ - * /`。
+单引号字符串字面量（`'评论' in qrHit1`；双引号不认）。
 
-- `intent`：这一步的人话说明，只用于轨迹与报错，不参与判定。
-- `minImages`：`scrollTo` 的**条件模式**——小步下滑，直到屏上「无 text 且无 desc 的 ImageView」个数达到该值即停；
-  与 `find` 互斥。按结构计数，不按尺寸、不按坐标。已知弱点：表情/@ 等装饰图标也计入，条件可能提前满足。
+## 4. 任务包关键现状
 
+- 字段：包头 `schemaVersion` `id` `version` `author` `aliases` `requires` `needs` `testedWith` `site`、`steps`；步骤 `do(app)` `target` `expect` `ifMissing` `timeoutMs` `maxRetry` `onStuck`（stop/skip/ignore）、`with` `save`、`let` `when/then` `forEach/as/key/max/body`、`cadence`；site 调用 `call`；`scrollTo` 的条件模式 `minImages`。
+- `onStuck:"ignore"` 的失败步骤**不写轨迹、不写 save**（失败即空），`stop`/`skip` 留原因。
+- 读不到变量的旧教训：`when` 引用未定义变量会整轮抛异常 → ignore 失败后变量仍被置空串/空数组（Runner 兜底）。
+- 计数目标：`progressGuard`/`progressDone`（`with`: platform / instance / account / task）→ 键 `platform|instance|account|task`（实例缺省手写 `main`；微信单号固定 `当前号`）。旧 3 段键读时归一到 `|main|`。
+- `submitProof`（`with.taskId`）→ `SiteProof` 截图上传 + `submissions` 插入；`测试模式` 用 `DryProof`（不写网站）。
+- 自动能力：`needs:["ocr","qr"]`。二维码由 App 写入相册（`Pictures/PhoneAgent/qr-*.png`），跑完删除。
 
+## 5. 运行时（Runner）
 
-动作 `clipboard`：把文本写进系统剪贴板（容器类分身唯一能吃到链接的通道；写不要求前台，读才要求）。
+每一步：找目标（按 find 顺序）→ 动作（`ACTION_CLICK` 优先，退回手势）→ 等稳定（`awaitSettle` 300ms 静默，靠 expect 兜底）→ 查 expect（成功/等待/重试/失败）。
+- 结果码：`SUCCESS MISSING WRONG_APP NO_EFFECT ACTION_FAILED`，以及 http 步骤专用的 `SITE_AUTH` `SITE_DENIED` `SITE_BUSY` `SITE_DOWN` `SITE_UNKNOWN` `SITE_CHANGED` `SITE_REFUSED`。
+- 单步硬上限，超时中止整轮；步骤 `timeoutMs`（默认 5000）`maxRetry`（默认 1）。
+- 节奏 `Cadence`：动作间对数正态（安装 UUID 派生，均值 300–900ms）、任务间 1–3s；包可用 `cadence:false` 关；微信包 0.6.5 起全部恢复默认。
+- 防风控抖动（`AgentService`）：press 落点 ±元素尺寸 35%（上限 36px）、按压 70–140ms 随机、长按 ±20ms；swipe 端点 ±8px、时长 ×0.85–1.15。合成的 pressure/size 改不了。
+- 可取消：`Runner.cancel` 每步检查；StopOverlay 设 `stopRequested`。
+- 轨迹 `files/last-run.txt`（+ `runner-debug.txt`）：每步 找/动/等/查 + 结果码；不含文字内容（I3）。
 
+## 6. 各平台流程（现在）
 
-一个任务 = 若干步，每步写“做什么、怎么找、做完该看到什么”。找法按顺序尝试，前一个找不到才用下一个。
+**微信单号视频号（wechat-task 0.8.4）**
+1. App 侧：`runAllWechatTasks` 先过滤 `active && 微信 && name 不含「扫码」 && linkUrl 含 http`；只在**第一条任务前** `device.launch(com.tencent.mm)` 一次（若出现 `intentresolver` 选择器则点「微信」节点）。互不退。
+2. 包：`backUntil 通讯录` → `let curId='当前号'` → `progressGuard` → `when !done` → `backUntil` → 点加号 → 扫一扫(`轻触照亮`) → 相册(`所有图片`) → 第1格（可3格重试）→ 完成 → `read ocrAllText(评论|重试)` 存 `qrHit1`。
+3. `'评论' in qrHit1` 时按 actions 分流：
+   - `task.actions.heart`：`read` 底部条 OCR 文本（region 0.90–1.0）→`tap` 爱心（`ocrAt{text:"评论",dx:-2.14,dy:-2.09,unit:"anchor"}`）→ wait 800 → 再 `read` → `lastnum(after)<lastnum(before)` 则再点一次（toggle 恢复）→ 进入 submit。
+   - `task.actions.follow`：点底部商家名字（`ocrAt 评论 dx -0.647`）→ 半屏账号页(`私信`) → 点「关注」（`ocrText 关注 exact`，`unless 已关注`）→ wait 1500 → `read ocrAllText 已关注`（页面显示「√已关注」）→ `followed != ''` → submitProof + progressDone。
+   - `!follow && heart`：直接 submitProof + progressDone。
+4. 扫码失败 / 视频号页黑屏「轻触重试」→ `'评论' in qrHit1` 为假 → 跳过不记进度。
 
-真实的例子见 `packs/qq-latest-to-douyin.json`（不在这里抄一份，免得漂移）。它的步骤：启动 QQ（预期有“联系人”标签且没有侧边栏的“返回”；不满足就按返回键，最多 3 次）→ 点底部“消息”标签 → 点会话列表第一行 → 长按聊天区最下面一条消息 → 点“复制” → 启动抖音。
+**抖音（douyin-task）**：切号（`acc != curNow` 时）→ launch URL → 关注/点赞/收藏（`task.actions`）、评论（豆包多批、humanize、分号发）→ `verifyText 分享` → submitProof → progressDone → back。进度键带 `instance:"main"`（抖音本无双开，只是键格式对齐）。
+**小红书（xhs-task / xhs-comment）**：按注册元素找，支持系统分身与第三方容器（xhs-carrier-task）。
 
-- **找法种类**（v1 只做需要的）：已有 `text`、`desc`（先精确匹配，再退到“包含”；加 `"exact": true` 不退，用于“消息”这类会被更长文字包含的短标签）、`id`、`listItem`（容器里第 N 项，负数从末尾数；`in` 指定容器）。`lastMessage`：聊天列表里从下往上第一个含“比列表窄的可长按节点”的条目，取其中最大的那个（气泡）；系统提示（撤回、入群、精华）是整行宽，被跳过（依据 2026-10-25 QQ 文字/图片/视频/语音/系统提示的界面树）。`lastBubble`：`lastMessage` 的截图版，给界面树为空的 App 用（微信）。在两侧固定的头像列里找最下面的头像，取紧挨着它的气泡；系统提示和时间居中、没有头像，所以会被跳过；语音消息后面的未读红点和“转文字”按钮按间隙切开，不算进气泡。尺寸都按屏幕宽度的比例算，不依赖分辨率（依据 2026-10-26 微信深色模式下文字、图片、语音、表情、系统提示、收发两侧共 6 张截图，全部命中，每张 4–40 ms）。`chatRow`：截图里会话列表的第一行，但名字（头像右边上半行，只跑识别）含 `skip` 里任一词的行跳过，用于跳过公众号、服务号、腾讯新闻等非聊天入口；置顶行背景更浅，按每行左边距的颜色判断背景。`skip` 写在任务包里，遇到新的非聊天入口就往里加。`ocrText`：截图 OCR 读出的文字（微信用），匹配规则同 `text`（忽略空白，可 `exact`），目标只有坐标、没有节点。坐标只作为补教结果存在本地，不写进官方包。`at`：按**距屏幕边缘的 dp 偏移**给出一个坐标点（`{"at": {"right": 38, "bottom": 140}}`），横向取 `left`/`right` 之一、纵向取 `top`/`bottom` 之一；换算用 `Frame.density`，所以换机型不漂。可带 `fallback: [[dx, dy], …]`（同一边、单位 dp），主坐标不中时依次尝试，越界即跳过。给界面树为空、又找不到任何文字锚点的页面用（微信扫一扫页、它自己的相册 `AlbumPreviewUI`）。
-- **预期**：`anyText`（界面上出现某些文字之一）、`gone`（某文字消失）、`toast`（出现指定提示）、`ocrAnyText`（OCR 读出指定文字之一；除裸字符串/数组外也接受 `{"text": …, "region": …, "near": …, "exact": …}`，与 `anyText` 同名键一致）。微信步骤的预期用 OCR 文字判断：`anyText` / `gone` 也可以写成 `{"text": [...], "region": [...]}` 或 `{"text": [...], "near": f}`，只 OCR 一部分（整屏 OCR 在后台要几秒，见 `docs/ocr-experiments.md`）。`near` 是围绕上一个动作目标的整宽横条，上下各伸出屏高的 f，比如长按消息后弹出的菜单；`ocrText` 也支持 `near`，在预期刚成立的同一帧上用同一横条，直接复用那次 OCR。
-- **画面变没变**：返回到首屏、等用户关弹窗时要判断画面是否变了。界面树为空的 App（微信）树永远一样，所以有 OCR 的运行在树相同时再比截图（粗网格上超过 1% 的点明显变化就算变了）。截图被系统以“间隔太短”拒绝时重试，最多 1 s。
-- **`ifMissing`**：找不到目标时给用户看的人话原因，而不是笼统的“失败”。
-- **包头字段**：`schemaVersion`（必填，现在是 1）、`version`、`author`、`needs`（如 `["ocr"]`）、`testedWith`（如 `{"com.tencent.mm": "8.0.x"}`）。App 不认识的 `schemaVersion` 或缺少 `needs` 里的能力时，加载就拒收，不会跑到一半才失败。解析是严格的：不认识的字段直接报错。补教补丁记下当时的目标 App 版本，版本一变就提示“补丁可能失效”。
-- **每步可选**：`timeoutMs`（默认 5000）、`maxRetry`（默认 1）、`onStuck`（`stop` 默认停整轮 / `skip` 跳过并在结束时汇总 / `ignore` 完全静默，适合“已经做过”的 toggle 步骤）。`ocrText` 可带 `region`：屏幕比例矩形 `[left, top, right, bottom]`，取值 0–1，和 `Box` 同序，只检测、识别这一块。区域位置已知、只有一行字时跳过检测、只跑识别（`Frame.ocrLine`），任务包里怎么写待定（M3）。
-- `listItem` 的具体规则（容器怎么认、哪些行算条目、怎么跳过时间分隔条和系统提示）在实现 QQ 任务时按实际界面树定，微信版本按截图版面定。现在的实现只取容器的直接子节点里可点或可长按的那些，按上边缘排序。（建议，待真机定）
+## 7. 站点会话
 
-不做：画面路由图、多版本变体。参数与表达式见下一阶段（`next-phase-design-review.md` 3.2），合并时“两边都改就两版都留”见决定记录。
+- Supabase（GoTrue）登录：`Client.login` → `Session(accessToken, refreshToken, userId, expiresAtMs=expires_at*1000)`；access token 1 小时。
+- `SiteHttp`：带 Bearer；401 时 refresh 一次并重试，失败原样返回；刷新成功 `store.save` 新 token（rotation，用新的）。
+- 取任务前若 `expiresAtMs <= now+10min` 主动 `refreshNow()`（原 60s）。
+- 401 文案：「会话已过期，请重新登录（401）」；登录状态行在过期时显示「会话已过期，请重新登录：uid」。
+- 站点前端（`index-Cv7hzENM.js`）：supabase-js `autoRefreshToken:true persistSession:true`；**退出登录 `K.auth.signOut()` 不带 scope → 该版本默认 `global`**（一台设备退出=全设备会话作废）。没发现新登录踢旧会话逻辑。
 
-**字段一览**（与 `Pack.kt` 对齐，改动时同步这一节）：
+## 8. App 界面要点
 
-| 层级 | 字段 |
-|---|---|
-| 包头 | `schemaVersion` `id` `version` `author` `aliases` `requires` `needs` `testedWith` `site` `steps` |
-| 步骤通用 | `id` `do`（对应的 Kotlin 字段是 `action`）`app` `target` `expect` `ifMissing` `timeoutMs` `maxRetry` `onStuck` |
-| site 调用 | `call` `with` `save` |
-| 变量与分支 | `let` `when`（`cond`）`then` `forEach` `as`（`item`）`key` `max` `body` |三个任务都从“启动 App”开始，启动后的首屏就是固定起点；遇到不在预期首屏的情况（例如停在某个聊天里），先按返回键回到列表，仍不对就停下。已实现：`launch` 步的 `expect` 不满足时，`Runner` 按返回键再查，最多 10 次（2026-10-25 从 3 次放宽，网页里浏览多层时需要），按一次画面没变就停；每次按之前确认前台仍是 `requires` 里的 App，否则停下（`NO_EFFECT`）。用已有的 `back`，动作集不变。后台模式的虚拟屏上没有全局返回，`back` 的做法见决定记录。
-
-## 5. 运行时
-
-每一步：
-
-1. **找目标**：按 `find` 顺序找，代价从低到高：界面树 → 区域 OCR（位置已知时只识别）→ 整屏 OCR。整屏 OCR 时检测输入最长边限制为 2240（原图 2400，准确率不降，见决定记录），不再往下缩：长边越小小字召回越差（OneDragon 用 960 没问题，是因为它送进去的几乎都是裁好的小区域）。找不到就等界面事件后重找，直到 `timeoutMs`（默认 5 s）。
-2. **动作**：优先 `performAction`（CLICK / LONG_CLICK）；目标不可点时退回手势（按控件中心点）。**输入**：`type` 动作走 `ACTION_SET_TEXT` 直接写目标节点，不弹输入法、不经过用户输入法；文字取自 `with.text` 并先做变量替换，目标必须是界面上找到的控件，`at` 坐标点出来的空目标返回 `ACTION_FAILED`。**读回**：`longestText` 找法取整棵树里最长的一段文字（跳过 `EditText` 子树，少于 8 字算没找到），配步骤的 `save` 存进变量；文字经一个私有字段中转，绝不进 `StepTrace`，用完即清（I3）。
-3. **等稳定**：动作后等到出现界面变化事件，并且 300 ms 内没有新事件（`Device.awaitSettle`，来自探针里的 `waitForSettle`），上限是该步的 `timeoutMs`。不写固定 sleep。
-   现状：`AgentService.awaitSettle` 从调用时刻起算 300 ms 静默，**动作没有触发任何事件时也会在 300 ms 后返回**，靠后面的“查预期”兜底。是否改成“必须先出现事件再算静默”，待真机定（看每步“等”的耗时和失败原因）。
-4. **查预期**：读树（或截图 OCR）检查 `expect`。每一轮的结果分四种：成功；**等待**（界面还在变、还在加载，不计重试次数，只受时间上限约束）；**重试**（点了没反应，计次数，最多 `maxRetry` 次）；失败。重做动作前先重新感知一次，确认确实还停在原处才重做，避免长按菜单这类操作被触发两次。
-
-   结果码全集（`Outcome`）：`SUCCESS` `MISSING` `WRONG_APP` `NO_EFFECT` `ACTION_FAILED`，以及 `http` 步骤专用的 `SITE_AUTH` `SITE_DENIED` `SITE_BUSY` `SITE_DOWN` `SITE_UNKNOWN` `SITE_CHANGED` `SITE_REFUSED`。代码里失败分为 `Outcome.MISSING`（找不到目标）、`WRONG_APP`（前台不是 `requires` 里的 App）、`NO_EFFECT`（动作后没出现预期）、`ACTION_FAILED`（动作没执行成功）。
-5. **停下时**：运行清单标出这一步和原因，给三个选项：**教我这一步**（用户点一下正确位置，存为本地补丁，只对这台手机、这个 App 版本生效；下一阶段改成把这一下认成界面元素，元素没变就一直有效，见评审 4.1）、**跳过**、**停止**（M4）。v0.1 只在跑完后由 `MainActivity` 显示停止原因和每步耗时。
-
-**交互的两层：**
-
-- **core 里的 `RunObserver` 接口**：`onStep(trace)` 报告进度；`onStuck(step, reason)` 在卡住时返回用户的选择（教我＋坐标 / 跳过 / 停止）。补教、跳过、“补教后整个任务成功就保存为本机变体”都在这一层，用脚本化的测试覆盖。界面只负责把它画出来。`onStep` 已实现（`MainActivity` 每完成一步就刷新耗时）；`onStuck` 和补教在 M4。
-- **悬浮面板**（M4）：任务运行时目标 App 在前台，我们的 Activity 被挡住，所以运行清单和三个按钮放在悬浮于目标 App 之上的小面板里。面板由无障碍服务创建叠加窗口（`TYPE_ACCESSIBILITY_OVERLAY`），不需要另外申请悬浮窗权限。“教我这一步”就是在面板上让用户点一下屏幕位置。面板同时标出 Agent 将要点的位置，用户随时能看见、随时能停。
-
-微信步骤的感知：截图 → 按版面规则裁出区域（列表第一行、聊天区最后一个气泡）→ OCR → 得到文字和位置。截图和 OCR 结果只放内存，步骤结束就丢弃。
-
-OCR 会话：只在任务包 `needs` 含 `ocr` 时创建；启动目标 App 的同时，用实际输入尺寸把检测和识别各预热一次（OneDragon 只预热了检测）；识别用 LiteRT，GPU 优先（编译好的 GPU 程序按安装缓存在 `cacheDir/litert`，只有装完第一次要编译），GPU 不接时用 LiteRT 的 CPU；检测用 onnxruntime CPU（关闭线程池自旋和内存池、线程数 4）；模型暂定 PP-OCRv6 small（见决定记录）；整个进程只有一个实例，调用串行执行。
-
-**OCR 的硬约束**（数据、判分方法和重跑命令全在 [ocr-experiments.md](ocr-experiments.md)，这里不抄数字）：
-
-- 准确率变量（检测阈值、扩框比例、检测最长边、每批行数）在电脑上对标准答案做全组合；速度变量（线程、后端、批量）在手机上做全组合。旋钮在 `OcrConfig`，分段耗时在 `PpOcr.timings`。
-- 整屏检测输入最长边 2240，不往下缩；阈值 0.45 与 0.6 无差别。
-- 识别走 LiteRT GPU（320/640/960/1280 四档固定宽度，6 行一批），检测留 onnxruntime CPU；两段都关线程池自旋，检测额外关内存池。
-- 只识别需要的区域；位置已知的单行只跑识别（`Frame.ocrLine`）；同一帧按区域缓存。
-- 不采用：NNAPI（可变尺寸退回 CPU、固定尺寸内存超 1 GB 被杀）、XNNPACK（识别段错误）、绑核（vivo 后台只给 0–5 号核，改用加速输入法）。
-- 待测项见实验记录第 5 节。
-
-**不照搬：** 两个项目的界面流程都大量使用固定 sleep（BetterGI 有 754 处写死的毫秒数；OneDragon 有 393 处 `wait=1`），并且是“先睡一会儿再查”的轮询。手机上有界面事件可用，保留“事件加 300 ms 静默”的等待方式。
-
-### 节奏与相位（2026-11-19）
-
-- **抖动算法在代码里，不在任务包里。** 等待间隔用对数正态/长尾，不用均匀分布；输入按 IME 形态分批；相位（会话开始后的首个动作延迟）也在这里。
-- **三档节奏（2026-11-20，`core/run/Cadence.kt`）**：① 同一任务内的动作之间，对数正态，均值按安装 UUID 派生 `∈ [800,6000]ms`；② 评论之间，手机端快，`1000ms ± 30%`，不设长停；③ 任务之间，对数正态，均值 `∈ [60,120]s`、sigma `∈ [0.7,1.2]`。
-- **评论节奏与动作节奏分开**：评论靠数量，动作靠间隔；用同一套参数会让评论慢到不可用、或让动作快得像机器。
-- **分布参数按安装时生成的本地 UUID 派生**，不写死常量：`mean ∈ [60,120]s`、`sigma ∈ [0.7,1.2]`、相位 `∈ [0,1800]s`、每日条数上限 `∈ [20,40]`。派生源**不得**用 OAID / Android ID / 机型这类平台自己也能读到的标识。
-- **目标不进统一分发的包**：打哪条帖子、点哪个号由服务端下发或本机选；包只带步骤与文法。
-- 理由：平台算的是跨设备的统计量（间隔 p50/p90、活跃时段、日条数、首动作相位）。算法统一、参数分化，才不会让同一次分发在不同设备上形成聚类。
-
-## 6. 多账号与承载
-
-一个实例能挂几个号是**平台自己的规则**（实测：小红书 3、抖音 2、微信 5），不是本项目的选择。
-要更多号只能增加**承载**；每种承载能否被驱动，一律以探针实测为准。机制见 §3.5。
-
-### 承载与能力
-
-| 承载 | 隔离层 | 能否驱动 | 登录方式 | 代价 |
-|---|---|---|---|---|
-| **本体** | 无 | 能（默认） | 微信 / QQ / 手机号 | 受平台 3 个上限 |
-| **系统分身** | 独立 Android profile，窗口跨 profile 显示在当前显示上 | **能**（实测：直启落到 `u999`，可读树、可点击） | 同一份 APK、签名真实 → 微信 / QQ 可用 | 启动会被系统选择器拦一次；数据目录独立 |
-| **第三方容器** | 容器沙盒进程，窗口包名变成容器包名 | **未验证/未落地**（悟空有节点树但过不了微信/QQ 授权；影分身据用户实测可授权） | 视容器而定 | 要额外装 App、引擎老旧、稳定性未知 |
-
-### 用户分档（现在只落地前两档）
-
-| 用户 | 跑哪些实例 | 状态 |
-|---|---|---|
-| 普通用户（无分身） | 本体 | ✅ |
-| 分身用户 | 本体 + 系统分身 | ✅ |
-| 项目所有者（自用） | 本体 + 系统分身 + 容器 | 前两类 ✅，容器 ⏳ |
-
-### 为什么默认不接管分身
-
-分身由系统调度、用户可能正在用，机器人把分身拉到前台会打断用户。
-**能驱动 ≠ 应该驱动**：没有明确要求时，分身留给用户自己，所以 `useOwnClone` 默认关。
-
-### 顺序：先系统分身，再容器
-
-| 顺序 | 为什么 |
-|---|---|
-| 1. 系统分身 | 免费（不用买号，QQ 可登录）、不用装新 App、同一包名不用改 `requires`、已实测可驱动 |
-| 2. 容器 | 要装新 App、能力因产品而异（必须先探测）、引擎老旧、免费额度不确定 |
-
-### 容器落地前的探测项（未做）
-
-| 探测项 | 怎么得到 | 决定什么 |
-|---|---|---|
-| 前台包名 | 在容器里启动目标 App，读窗口 package | 任务包 `requires` 要放行容器包名 |
-| 节点数 | `uiautomator dump` 的节点数与文字数 | 精确点击 or 只能 OCR |
-| 登录方式 | 人工试一次 | 该承载能挂哪些号 |
-| 能否被驱动 | 探针抓帧试点 | 能自动化 or 只能人工 |
-
-### 推论（避免重走）
-
-- **跨 profile 不等于不可见**：系统分身窗口显示在当前显示上，无障碍收得到（曾按「无障碍按用户绑定」推断看不见，实测推翻）。
-- 但**数据目录分开**：进度表必须按实例区分，否则同一账号被记两遍。
-- 同一个 App 的两个实例**包名相同**，靠我们自己的实例标记区分，不靠界面文字。
-- 容器会**改窗口包名**，`requires` 必须放行；容器能力是**个体差异**，不能按品类断言。
-## 7. 不变量（安全与隐私）
-
-见 [CLAUDE.md](../CLAUDE.md) §不变量。这份文档只描述结构，不重复规则。
-
-## 8. 安装引导（App 内一页清单）
-
-1. 侧载安装（浏览器或文件管理器）。
-2. 安卓 13 起：应用信息 → 右上角菜单 → 允许受限制的设置。
-3. 开启无障碍服务。
-4. 电池：允许“后台高耗电”（vivo/iQOO 路径已验证；其他厂商的路径未验证，引导里先只写 vivo，遇到再补）。最好不要在最近任务里划掉 Phone Agent：vivo 会把进程强行停掉，无障碍服务随之断开，后台任务就不跑了；打开一次 Phone Agent 就自动恢复（2026-10-30 实测）。
-5. 夸克（仅当任务包用到它时）：把要打开的网站添加到首页并命名为“书签”。
-6. 可选，加速：设置 → 输入法 → 打开“Phone Agent 加速”。它不是键盘、不读也不打字，只在需要 OCR 的任务运行时被临时选中，任务结束切回原键盘；有它，后台进程能用全部 CPU 核，OCR 快约 30%。系统打开任何输入法时都会提示“可能收集你输入的文字”。
-7. 跑一次“体检”：依次启动任务包 `requires` 里列的 App，确认能读到首屏（不点任何东西）。
-8. 可选，后台运行：勾选“后台运行”，任务在虚拟屏上跑，用户照常用手机，锁屏也能跑。没有授权时任务改在前台跑，并说明原因。对用户的要求（全在手机上，不用电脑）：
-   - 只做一次：设置 → 关于手机 → 连点“版本号”7 次打开开发者选项；在 Phone Agent 里点“配对无线调试”，到开发者选项打开“无线调试”、点“使用配对码配对设备”，把 6 位配对码填进 Phone Agent 的通知。之后 App 自己启动 shell 服务、拿到后台角色。
-   - 平时什么都不用做：角色重启后还在；开发者选项、无线调试都可以关着，App 要用时自己打开无线调试、用完关回，配对也不会因此失效（2026-10-30 实测）。
-   - 角色会丢的时候：App 改了权限的更新、开关开发者选项（实测）。系统收回角色时会杀掉 Phone Agent，无障碍服务随之断开；打开一次 Phone Agent，无障碍服务自动恢复，连着 Wi-Fi 时顺带拿回角色。
-   - 拿回角色要连着 Wi-Fi（不需要能上网）。每个 Wi-Fi 第一次会弹系统的“允许在此网络上使用无线调试”，这个框 App 点不了，要用户同意；勾上“始终允许”，这个 Wi-Fi 以后就不再问。
-9. 可选，AI 生成评论：装豆包并登录一次。任务包声明 `com.larus.nova` 后，App 只负责把口令输进去、把回复读出来、再贴进评论框。跑之前先按包名检测是否安装：**没装就提示一句并直接退回本地模板**，不中断整轮。评论是单账号路线，放在所有账号的截图都提交之后跑。
+- 按钮：跑一条小红书评论/互动任务、跑所有小红书任务（逐条）、跑所有抖音任务（逐条）、微信切号、切到指定微信账号、微信关注（当前视频页）、**跑微信视频号任务（当前号）**。
+- 「测试模式（不写网站：不上传、不提交）」勾选状态存 SharedPreferences `ui/dryRun`，重建后保持（之前每次默认勾上）。
+- 状态栏 `loginStatus`：未登录/登录中/已登录/会话已过期/登录失败。
+- 悬浮「停」：左缘居中 36dp 半透明深灰，`TYPE_APPLICATION_OVERLAY`，可拖。
 
 ## 9. 测试
 
-- **core 单测**：用录下的界面树做夹具，测找法、预期判断、任务包校验。现在的夹具是 `CoreTest.kt` 里手写的帧，由 `FakeDevice` 按“动作 → 下一帧”的脚本返回；第一份脱敏的 QQ 界面树进来时再建 `fixtures/<app>/<screen>/<state>` 目录。`tools/probe/out/` 里的树含真实聊天内容，**进仓库前必须脱敏**（替换昵称和消息文字）。
-- **任务包定稿前先 probe 所有分支**（2026-10-25 QQ 任务的教训：首屏标记、标签文字、列表末项、菜单内容都在真机上和设想不同）。用 `uiautomator dump` 只看结构，逐项确认：
-  - 起点：App 冷启动、停在各个底部标签、停在任务中途的每个页面（如聊天页、群相册、精华消息）。
-  - 每一步的预期标记只在目标页面成立，在其他起点页面都不成立。
-  - 每个找法在所有起点页面上要么命中正确目标、要么找不到；短文字用 `exact`，不靠“包含”。
-  - 目标的各种类型（文字、图片、视频、语音、系统提示、卡片）各抓一次，确认停下的原因是对的。
-  - 会动态变化的内容：新消息、顶部横幅、工具栏、弹窗（如 vivo 跳转确认）。
-  抓到的树含真实内容：只读结构、文字打码、读完即删；要进测试夹具先脱敏。
-- **App 改版后修任务包（建议，照 OneDragon 的画面建档流程，`docs/research/onedragon-speed-and-plugins.md` §2.5）**：固定成下面几步，每次都照做，不靠临场判断：
-  1. 用失败运行的轨迹定位停在哪一步、哪个找法没命中，以及当时的 App 版本（见第 11 节“可回放轨迹”）。
-  2. 用 `tools/probe` 在新版本上抓这一页的所有起点和分支（清单同上一条）。
-  3. 脱敏后存进 `fixtures/<app>/<screen>/<state>`，先加一个在新版本夹具上失败的测试。
-  4. 改任务包的 `find` / `expect` / `ScreenDef`，让新旧版本的夹具都通过，然后更新 `testedWith`。
-  5. 真机连续跑 20 次验收。
-  这套步骤写成本仓库的 Claude Code 项目技能（OneDragon 也把它写成了 AI 技能 `skills/zzz-od-dev-screen-onboarding`），新增 App 和 App 改版时都用这个技能。技能只在开发机上帮人整理 probe 输出、草拟找法和测试；任务包和夹具仍由人审过后再提交，App 运行时不用到它。
-- **安装测试**：找一个朋友按引导从零安装。
+- `:core:test`（JVM，手写帧 + FakeDevice 脚本）：找法、预期、任务包校验（`shipped packs validate` 会校验 packs/ 全部文件）、Expr、Runner、ProgressMatrix、`WechatTaskTest` 等。当前 375 条。
+- `:app:assembleDebug` 构建 APK（~150MB，含 OCR 模型）。
+- 真机验证记录在 `docs/STATE.md`；任务卡 `specs/T-xxx`，回执 `reports/T-xxx`。
 
-## 10. 里程碑
+## 10. 现在还没有 / 已知缺口
 
-M1–M3 已完成，状态与遗留项见 [STATE.md](STATE.md)。
-
-M4 未做：运行清单 UI 与悬浮面板、`RunObserver.onStuck` 与补教、`PackSource`、安装引导与体检。
-
-## 11. 未决与风险
-
-见 [STATE.md](STATE.md) 的「未决与风险」。
-
-## 决定记录
-
-见 [DECISIONS.md](DECISIONS.md)。这里只留一句：所有"为什么这么做"的取舍都在那里，本文只描述现状。
-
-## 12. 现在就留好接口、以后再做的事
-
-| 事项 | 现在留什么 | 以后做什么 |
-|---|---|---|
-| **可回放轨迹** | 每次运行生成一份轨迹：每步命中了哪个找法、目标的边界和类型、四段耗时、每轮结果，以及前后画面的结构指纹（树结构哈希，不含文字）。轨迹开头记一份版本快照：任务包 id 和 `version`、来源（内置 / 下载 / 本机变体）、Phone Agent 版本、`requires` 里每个 App 的 `versionName`（`PackageManager`），以及是否落在 `testedWith` 里（照 BetterGI Pulonia 设计里“运行前保存资产版本快照”，`Docs/design/pulonia/execution.md:87-92`）。失败时如果目标 App 版本不在 `testedWith` 里，停止原因后面加一句“App 版本 X 未经测试，可能是 App 更新导致”。只存在本机；补教成功后保存的任务包变体附带这份轨迹 | 学习模式用轨迹做优化：把总是第二个才命中的找法提到前面、收紧超时、推断出可以跳过的等待 |
-| **压缩感知时间** | 预期已经是声明式的（`expect`），解释器只要“预期满足”就进入下一步 | 用后置谓词判断动作是否生效，替代“等界面静默”：谓词一满足立即进入下一步；再加上轨迹里学到的典型耗时，目标是接近人的操作速度 |
-| **`takeScreenshot` 最小间隔** | Neo5 实测约 320–410 ms（2026-10-25） | 这个数决定以后能不能用“并行线程按固定间隔轮询识别”（类似两个项目的触发器、战斗循环），还是只能按事件触发 |
-| **后台虚拟屏** | 已做（2026-10-29、30）：`Device.capture` 和 `Frame` 带 `displayId`，后台模式在虚拟屏上跑，角色 / shell / 前台三档（决定记录） | App 内置的无线调试启动器；App 被用户拉回主屏时暂停、按状态继续（`docs/research/next-phase-design-review.md` 5.2） |
-| **界面树和 OCR 都靠不住的目标**（如微信视频号的纯图标按钮） | `Finder` 注册表预留兜底槽：`template`（图标模板匹配）、`icon`（小型 YOLO 图标模型）、`api`（App 自带的深链 / Intent）、`vlm`（多模态模型）；v1 遇到这类目标就停下，请用户补教 | 按调研结论和真机效果逐个接入；`vlm` 只在所有找法都没命中时用（本机、可选、默认关），它给出的位置经用户确认后转成元素型找法存下来，同一个问题只用一次（决定记录） |
-| **v1 不做的任务包特性** | 字段在 schema 里预留：`screens.goto`、参数槽 | 路由图按加速或功能需要再加；参数化任务已定为下一阶段要做（`params`、变量和表达式，见决定记录） |
-| **按状态继续**（2026-10-25 用户提出） | 不留新字段：每步的 `expect` 就是“这一步之后的画面”。现在启动后不在首屏只会按返回，最多 10 次 | 运行前截一帧，从后往前找 `expect` 匹配当前画面的步骤，从下一步继续；都不匹配就从 `launch` 开始。前提是每个状态能被唯一认出（`ScreenDef`）：现在的 `expect` 太宽（`anyText: 聊天设置` 任何聊天页都满足），直接用会在错的聊天里复制、还报成功。另一个更简单的备选：`launch` 加 `FLAG_ACTIVITY_CLEAR_TASK` 总从首页开始（2026-10-30 在角色模式的虚拟屏上试过：微信窗口全黑、无障碍看不到，不采用）。后台模式下 App 被用户拉回主屏时，以后做暂停、认出画面后接着跑（依赖 `ScreenDef`，设计见 `docs/research/next-phase-design-review.md` 5.2）；不做“暂停后从第一步重来”（用户 2026-10-30：没意义）。续跑时认不出当前画面就停下并说明，不自动从头重跑（用户 2026-10-30） |
-
-### 多层回退时，前一层的数据要交给后一层
-
-问题：gui-agent 的分层感知是先读 UIA，不够再重新截图做 OCR。两层各取各的，后一层既重复采集，也用不上前一层已经知道的东西。
-
-做法：每一轮只建一个 `Frame`，各层往里追加，后面的层直接复用：
-
-1. **树先读**，记录读取时刻。
-2. 需要回退时才截图。截图存进同一个 `Frame`，并检查从读树到截图之间有没有界面变化事件。有的话重读一次树，保证两者描述的是同一个画面。
-3. **树层把线索交给 OCR 层**：哪些容器有边界却没有文字（比如微信那个空节点、WebView 区域），OCR 就只裁这些区域；已经从树里读到文字的区域跳过。这样 OCR 的输入更小，也不会和树的结果重复。
-4. OCR 结果按区域缓存在 `Frame` 里，同一轮的“找目标”和“查预期”共用。
-5. 每一层没命中的原因（比如“树里有节点但没有文字”“OCR 置信度低”）也记进 `Frame`，既用于停下时给用户的说明，也进轨迹。
-
-`Frame` 只在内存里，这一轮结束就丢弃；进轨迹的只有结构信息和耗时，不含截图和文字。
+见 [STATE.md](STATE.md) 的「未决与风险」与最近条目。架构相关的：
+- 微信关注分支已通到 submitProof（真实上传需站点会话有效）；实际没有关注类任务，暂缓。
+- 爱心计数判断（底部文本 lastnum before/after）已真机跑过一次（2026-12-17：④ 读→点→读→submitProof 成功）。
+- 视频号页无无障碍树，全靠 OCR；名字可被截断、视频里可能有两个商家名（定位）。
+- 进度键账号段 `当前号` 不区分微信号（单号模式的取舍）。
+- 会话过期后 UI 文案依赖 `expiresAtMs`；刷新失败/被其他端 signOut 时需手动重登。
+- `unless` 的可靠性、`ocrAt` anchor 跨机型迁移，未大规模验证。

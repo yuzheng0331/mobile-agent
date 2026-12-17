@@ -108,6 +108,8 @@ class Runner(
     /** 任务级进度（T-019）：`progressGuard` / `progressDone` 用它查重与记账。Null：两个动作都当“没做过”。 */
     private val progress: Progress? = null,
     private val instances: InstanceCatalog? = null,
+    /** 每步开始时与长等待中被询问；返回 true 就停在最近的边界上。 */
+    private val cancel: () -> Boolean = { false },
 ) {
     /**
      * The frame the last expectation held on. Nothing has acted since, so the next step's first
@@ -136,9 +138,11 @@ class Runner(
 
     private val traces = mutableListOf<StepTrace>()
     private val skipped = mutableListOf<String>()
+    private var cancelled = false
 
     fun run(pack: Pack): RunResult {
         phased = false
+        cancelled = false
         traces.clear()
         skipped.clear()
         screen = null
@@ -151,21 +155,37 @@ class Runner(
         return RunResult(pack.id, traces.toList(), reason, skipped.toList())
     }
 
+    private fun recordCancel(index: Int, detail: String): String {
+        val trace = StepTrace(index, "cancel", null, null, 0, 0, 0, 0, 0, Outcome.ACTION_FAILED, note = "已手动停止")
+        traces += trace
+        observer.onStep(trace)
+        return "已手动停止（$detail）"
+    }
+
     /** Runs [steps] in order with the variables in [outer]; returns why the run stops, or null. */
     private fun block(pack: Pack, steps: List<Step>, outer: Map<String, JsonElement>, at: String): String? {
         var vars = outer
         for ((index, step) in steps.withIndex()) {
+            if (cancelled || cancel()) {
+                cancelled = true
+                return recordCancel(index, "${at}第 ${index + 1} 步前")
+            }
             val where = "${at}第 ${index + 1} 步"
             // T-021: a human pause before tap/long/type/submitProof, not before launch or a non-action step.
             // 相位只在本次运行的首个动作前等一次；`launch` 不算动作，所以第一下通常落在暂停/点赞上。
-            if (step.action in ACTIONS_WITH_CADENCE) {
+            if (step.cadence && step.action in ACTIONS_WITH_CADENCE) {
                 if (cadence != null) {
                     if (!phased) { phased = true; cadence.waitPhase() } else cadence.waitAction()
                 }
             }
             val failure = when {
                 step.let != null -> null.also { step.let.forEach { (name, text) -> vars = vars + (name to Expr.parse(text).eval(vars)) } }
-                step.cond != null -> if (Expr.parse(step.cond).eval(vars).jsonPrimitive.boolean) block(pack, step.then!!, vars, "$where › ") else null
+                step.cond != null -> run {
+                    val value = Expr.parse(step.cond).eval(vars)
+                    val ok = runCatching { value.jsonPrimitive.boolean }.getOrDefault(false)
+                    runCatching { device.debugLog("cond ${step.cond} = $value → $ok") }
+                    if (ok) block(pack, step.then!!, vars, "$where › ") else null
+                }
                 step.forEach != null -> forEach(pack, step, vars, where, index)
                 step.action == "wait" -> {
                 // 显式等待：包用它把“评论之间的间隔”和“动作之间的抖动”分开。
@@ -189,6 +209,7 @@ class Runner(
                 val seen = waitFor(step.timeoutMs) { frame ->
                     frame.takeIf { f -> f.nodes().any { n -> n.text?.contains(want) == true || n.desc?.contains(want) == true } }
                 } != null
+                if (cancelled) return recordCancel(index, "${where}等待中")
                 val trace = StepTrace(index, "verifyText", null, null, 0, device.nowMs() - startedAt, 0, 0, 1,
                     if (seen) Outcome.SUCCESS else Outcome.MISSING)
                 traces += trace
@@ -227,11 +248,18 @@ class Runner(
                 }
                 else -> {
                     val (value, failure) = screenStep(pack, index, step, vars, where)
-                    if (value != null && step.save != null) vars = vars + (step.save to value)
+                    if (step.save != null) {
+                        val bound = value ?: when {
+                            failure == null || step.onStuck in setOf("ignore", "skip") ->
+                                if (step.action == "collect") JsonArray(emptyList()) else JsonPrimitive("")
+                            else -> null
+                        }
+                        if (bound != null) vars = vars + (step.save to bound)
+                    }
                     failure
                 }
             }
-            if (failure != null && !skip(step, failure)) return failure
+            if (failure != null && (cancelled || !skip(step, failure))) return failure
         }
         return null
     }
@@ -277,7 +305,7 @@ class Runner(
             val inner = vars + (step.item!! to item)
             if (step.key != null && !seen.add(Expr.parse(step.key).eval(inner))) continue
             val failure = block(pack, step.body!!, inner, "${where}第 ${round + 1} 轮 › ") ?: continue
-            if (!skip(step, failure)) return failure
+            if (cancelled || !skip(step, failure)) return failure
         }
         return null
     }
@@ -362,6 +390,7 @@ class Runner(
         var trace = if (selectionError != null) {
             StepTrace(index, filled.action!!, null, null, 0, 0, 0, 0, 0, Outcome.ACTION_FAILED)
         } else runStep(index, filled, pack.requires + pack.needs, screen, selectedInstance)
+        if (cancelled) return null to recordCancel(index, "${where}等待中")
         // `ignore` is for "already done" (a toggle that must not run twice): not a failure, no trace
         // line, no question to the user — the run just moves on.
         if (trace.outcome != Outcome.SUCCESS && filled.onStuck == "ignore") return null to null
@@ -376,10 +405,12 @@ class Runner(
             observer.onStuck(reason(where, filled, vars, trace.outcome, null))
             val blocked = capture().freeze()
             if (waitFor(USER_WAIT_MS) { frame -> frame.takeIf { !it.sameScreen(blocked) } } == null) {
+                if (cancelled) return null to recordCancel(index, "${where}等待中")
                 return null to reason(where, filled, vars, trace.outcome, null)
             }
             device.awaitSettle(filled.timeoutMs)
             trace = runStep(index, filled, pack.requires + pack.needs, screen, selectedInstance)
+            if (cancelled) return null to recordCancel(index, "${where}等待中")
         }
         // What runStep found passes through a private field, never through StepTrace (I3): read it
         // once, right here, and clear it. A coordinate target (no node) has nothing to save
@@ -498,6 +529,7 @@ class Runner(
                     waitFor(step.timeoutMs, seed) { frame -> if (!isForeign(frame, allowed)) findTarget(step, frame) else null }
                 }
                 findMs += device.nowMs() - start
+                if (cancelled) return trace(Outcome.ACTION_FAILED)
                 if (hit == null) {
                     return trace(if (isForeign(capture(), allowed)) Outcome.WRONG_APP else Outcome.MISSING)
                 }
@@ -539,6 +571,7 @@ class Runner(
             start = device.nowMs()
             settled = waitFor(checkFor) { frame -> frame.takeIf { registry.holds(it, expect) } }
             checkMs += device.nowMs() - start
+            if (cancelled) return trace(Outcome.ACTION_FAILED)
             if (settled != null) return trace(Outcome.SUCCESS)
 
             // A launch can resume the app mid-flow (e.g. inside a chat): press back toward its start screen.
@@ -586,6 +619,10 @@ class Runner(
         var frame = first
         var seen: Frame? = null
         while (true) {
+            if (cancel()) {
+                cancelled = true
+                return null
+            }
             val now = frame ?: capture()
             frame = null
             // The same screen gives the same answer: skip it rather than run OCR again (~3 s).

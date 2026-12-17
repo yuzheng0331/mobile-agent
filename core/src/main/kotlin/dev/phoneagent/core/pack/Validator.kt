@@ -28,11 +28,13 @@ private val ME = Type.Obj(mapOf("id" to STRING))
 
 /** `task`, what `site.taskVariables` hands a run as `initial` (T-018): always in scope, whether a pack reads it or not. */
 private val TASK = Type.Obj(mapOf(
-    "id" to STRING, "name" to STRING, "platform" to STRING, "linkUrl" to STRING, "url" to STRING,
+    "id" to STRING, "name" to STRING, "description" to STRING, "platform" to STRING, "linkUrl" to STRING, "url" to STRING,
     "appUrl" to STRING, "commentAccount" to STRING, "wechatAccount" to STRING, "instance" to STRING, "inst" to STRING,
     "containerClone" to STRING, "carrierKind" to STRING, "carrierPkg" to STRING, "carrierClone" to STRING,
+    "carrierHomeText" to STRING,
     "stamp" to NUMBER,
-    "actions" to Type.Obj(mapOf("like" to BOOL, "favorite" to BOOL, "follow" to BOOL, "comment" to BOOL)),
+    "commentsPerAccount" to NUMBER,
+    "actions" to Type.Obj(mapOf("like" to BOOL, "favorite" to BOOL, "follow" to BOOL, "comment" to BOOL, "heart" to BOOL)),
 ))
 
 /**
@@ -157,6 +159,18 @@ private class Checker(val pack: Pack, val registry: Registry, val problems: Muta
             val text = step.with["text"]
             if (text !is JsonPrimitive || !text.isString) problems += "$at: ${step.action} needs with.text as a string"
             else check(at) { templateType(text.content, scope) }
+        }
+        if (step.action == "backUntil") {
+            (step.with.keys - setOf("text", "max")).forEach { problems += "$at: backUntil's with has no param $it" }
+            val text = step.with["text"]
+            if (text !is JsonPrimitive || !text.isString || text.content.isBlank()) {
+                problems += "$at: backUntil needs with.text as a non-empty string"
+            } else check(at) { templateType(text.content, scope) }
+            step.with["max"]?.let { max ->
+                if (max !is JsonPrimitive || max.isString || (max.intOrNull ?: 0) <= 0) {
+                    problems += "$at: backUntil needs with.max as a positive integer"
+                }
+            }
         }
         if (step.action == "launch") {
             (step.with.keys - setOf("url", "instance")).forEach { problems += "$at: launch's with only takes url and instance" }
@@ -286,7 +300,7 @@ private fun misplaced(step: Step): List<String> = buildList {
     // `save` also reads a screen step's hit node now (T-009): misplaced only outside any `do` step.
     if (step.action == null && step.save != null) add("save")
     // Text actions accept `with.text`; the other actions below have their own parameters.
-    if (step.action != "http" && step.action != "type" && step.action != "clipboard" && step.action != "launch" && step.action != "collect" && step.action != "submitProof" && step.action != "swipe" && step.action != "scrollTo" && step.action != "wait" && step.action != "assert" && step.action != "verifyText" && step.action != "progressGuard" && step.action != "progressDone" && step.with.isNotEmpty()) add("with")
+    if (step.action != "http" && step.action != "type" && step.action != "clipboard" && step.action != "backUntil" && step.action != "launch" && step.action != "collect" && step.action != "submitProof" && step.action != "swipe" && step.action != "scrollTo" && step.action != "wait" && step.action != "assert" && step.action != "verifyText" && step.action != "progressGuard" && step.action != "progressDone" && step.with.isNotEmpty()) add("with")
     if (step.cond == null && step.then != null) add("then")
     if (step.forEach == null) {
         listOf("as" to step.item, "key" to step.key, "max" to step.max.takeUnless { step.action == "scrollTo" }, "body" to step.body).filter { it.second != null }.forEach { add(it.first) }

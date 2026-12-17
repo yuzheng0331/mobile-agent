@@ -47,6 +47,8 @@ data class Step(
     @SerialName("as") val item: String? = null,
     val key: String? = null,
     val max: Int? = null,
+    /** false = 这步不插拟人停顿（容器自己的界面没有风控，没必要装人）。 */
+    val cadence: Boolean = true,
     val body: List<Step>? = null,
 )
 

@@ -182,10 +182,12 @@ data class RoundResult(
 fun runRound(
     instances: List<String>,
     resetBetween: () -> Unit = {},
+    stop: () -> Boolean = { false },
     execute: (instance: String) -> String?,
 ): RoundResult {
     val outcomes = mutableListOf<RoundInstanceOutcome>()
-    instances.forEachIndexed { index, instance ->
+    for ((index, instance) in instances.withIndex()) {
+        if (stop()) break
         if (index > 0) {
             runCatching { resetBetween() }
         }
@@ -197,4 +199,79 @@ fun runRound(
         outcomes += RoundInstanceOutcome(instance, error)
     }
     return RoundResult(outcomes)
+}
+
+/** 抖音任务名是否包含至少一项互动要求关键字（关/赞/藏/评）。 */
+fun hasDouyinAction(taskName: String): Boolean =
+    taskName.contains('关') || taskName.contains('赞') || taskName.contains('藏') || taskName.contains('评')
+
+/** 单条抖音任务批跑状态。 */
+enum class DouyinTaskStatus { DONE, SKIPPED, FAILED }
+
+/** 单条抖音任务在批跑中的结果。 */
+data class DouyinTaskOutcome(
+    val name: String,
+    val status: DouyinTaskStatus,
+    val detail: String? = null,
+)
+
+private fun douyinTaskLabel(name: String, maxChars: Int = 16): String {
+    val clean = name.trim()
+    return if (clean.length <= maxChars) clean else clean.take(maxChars - 1) + "…"
+}
+
+/**
+ * 格式化「跑所有抖音任务（逐条）」结束汇总：
+ * ```
+ * 抖音任务：2 条
+ *   (铭)30评论④限1号1评  ✅ 完成
+ *   ①洛阳偃师万…  ❌ 第 7 步（打开评论面板）
+ * ```
+ */
+fun douyinBatchSummary(outcomes: List<DouyinTaskOutcome>): String {
+    val header = "抖音任务：${outcomes.size} 条"
+    if (outcomes.isEmpty()) return header
+    val rows = outcomes.map { item ->
+        val label = douyinTaskLabel(item.name)
+        when (item.status) {
+            DouyinTaskStatus.DONE -> "  $label  ✅ 完成"
+            DouyinTaskStatus.SKIPPED -> "  $label  ⏭ 跳过（${item.detail ?: "没有互动要求"}）"
+            DouyinTaskStatus.FAILED -> "  $label  ❌ ${item.detail ?: "运行失败"}"
+        }
+    }
+    return (listOf(header) + rows).joinToString("\n")
+}
+
+/** 单条微信视频号任务在批跑中的结果。 */
+data class WechatTaskOutcome(
+    val name: String,
+    val roundSummary: String,
+    val failureLines: List<String> = emptyList(),
+) {
+    val ok: Boolean get() = failureLines.isEmpty()
+}
+
+/**
+ * 格式化「跑所有微信视频号任务」结束汇总：
+ * ```
+ * 微信视频号任务：2 条（实例：本体+分身）
+ *   任务A  ✅ 本轮：本体 3 个号完成，分身 2 个号完成
+ *   任务B  ❌ 本轮：本体 2 个号完成，分身 0 个号完成（分身 失败：相册里最新的三张都不是二维码）
+ * ```
+ */
+fun wechatBatchSummary(outcomes: List<WechatTaskOutcome>, includeClone: Boolean): String {
+    val mode = if (includeClone) "本体+分身" else "仅本体"
+    val header = "微信视频号任务：${outcomes.size} 条（实例：$mode）"
+    if (outcomes.isEmpty()) return header
+    val rows = outcomes.map { item ->
+        val label = douyinTaskLabel(item.name)
+        if (item.ok) {
+            "  $label  ✅ ${item.roundSummary}"
+        } else {
+            val detail = item.failureLines.joinToString("；")
+            val summaryPart = if (item.roundSummary.isBlank()) detail else "${item.roundSummary}（$detail）"
+            "  $label  ❌ $summaryPart"
+        }
+    }
+    return (listOf(header) + rows).joinToString("\n")
 }

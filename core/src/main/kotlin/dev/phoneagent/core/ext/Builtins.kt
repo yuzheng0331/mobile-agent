@@ -14,6 +14,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -61,6 +62,10 @@ object Builtins {
                 override val needs = setOf("ocr")
                 override fun find(frame: Frame, spec: JsonObject, registry: Registry) = ocrAt(frame, spec)
             },
+            "ocrAllText" to object : Finder {
+                override val needs = setOf("ocr")
+                override fun find(frame: Frame, spec: JsonObject, registry: Registry) = ocrAllText(frame, spec)
+            },
         ),
         expectations = mapOf(
             "anyText" to Expectation { frame, arg -> texts(arg).let { (words, region) -> words.any { onScreen(frame, it, region) } } },
@@ -92,6 +97,7 @@ object Builtins {
             "type" to Action(needsTarget = true) { device, step, target -> device.type(target!!, step.with.getValue("text").jsonPrimitive.content) },
             "clipboard" to Action(needsTarget = false) { device, step, _ -> device.setClipboard(step.with.getValue("text").jsonPrimitive.content) },
             "back" to Action(needsTarget = false) { device, _, _ -> device.back() },
+            "backUntil" to Action(needsTarget = false) { device, step, _ -> backUntil(device, step) },
             "swipe" to Action(needsTarget = false) { device, step, _ ->
                 val frame = device.capture()
                 val fraction = step.with["unit"]?.jsonPrimitive?.content == "fraction"
@@ -122,6 +128,39 @@ object Builtins {
 
     private val RESOLVER_TITLES = listOf("选择要使用的应用", "打开方式", "Open with")
     private val RESOLVER_CONTROLS = setOf("取消", "Cancel", "始终", "Always", "仅此一次", "Just once")
+
+    private const val BACK_UNTIL_DEFAULT_MAX = 3
+    private const val BACK_UNTIL_MAX_LIMIT = 5
+
+    /**
+     * 每轮先抓一帧：任一节点的 text 或 desc 包含 `with.text` 就立刻返回成功（不按返回）；
+     * 否则执行一次系统返回并等界面稳定再判，最多按 `with.max` 次（缺省 3，上限 5）；
+     * 按键后前台已不是原包时立即停止并返回失败。
+     */
+    private fun backUntil(device: Device, step: Step): Boolean {
+        val want = (step.with["text"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
+            ?: return false
+        val max = ((step.with["max"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: BACK_UNTIL_DEFAULT_MAX)
+            .coerceIn(0, BACK_UNTIL_MAX_LIMIT)
+        val initial = device.capture()
+        if (hasNodeText(initial, want)) return true
+        var originPkg = initial.packageName
+        repeat(max) {
+            if (!device.back()) return false
+            device.awaitSettle(step.timeoutMs)
+            val frame = device.capture()
+            if (originPkg == null) originPkg = frame.packageName
+            else if (frame.packageName != null && frame.packageName != originPkg) return false
+            if (hasNodeText(frame, want)) return true
+        }
+        return false
+    }
+
+    private fun hasNodeText(frame: Frame, want: String): Boolean {
+        if (frame.nodes().any { node -> node.text?.contains(want) == true || node.desc?.contains(want) == true }) return true
+        val cleanWant = want.filterNot(Char::isWhitespace)
+        return ocrHits(frame, null).any { cleanWant in it.second }
+    }
 
     private fun isCloneResolver(frame: Frame): Boolean =
         frame.activityName?.contains("DoubleAppResolver") == true || frame.nodes().any { node ->
@@ -240,9 +279,14 @@ object Builtins {
         val dx = arg.getValue("dx").jsonPrimitive.double
         val dy = arg.getValue("dy").jsonPrimitive.double
         require(want.isNotEmpty() && dx.isFinite() && dy.isFinite()) { "ocrAt needs non-blank text and finite dx/dy" }
-        val hit = ocrHits(frame, null).firstOrNull { want in it.second }?.first ?: return null
-        val x = Math.round(hit.bounds.centerX + dx * frame.width)
-        val y = Math.round(hit.bounds.centerY + dy * frame.height)
+        val box = area(frame, spec)
+        val hit = ocrHits(frame, box).firstOrNull { want in it.second }?.first ?: return null
+        // unit=anchor：dx/dy 以锚点文字框的宽/高为单位（跟字体、dpi 一起缩放，跨设备比屏宽/屏高比例稳）
+        val anchor = arg["unit"]?.jsonPrimitive?.content == "anchor"
+        val bw = (hit.bounds.right - hit.bounds.left).toDouble().takeIf { anchor && it > 0 } ?: frame.width.toDouble()
+        val bh = (hit.bounds.bottom - hit.bounds.top).toDouble().takeIf { anchor && it > 0 } ?: frame.height.toDouble()
+        val x = Math.round(hit.bounds.centerX + dx * bw)
+        val y = Math.round(hit.bounds.centerY + dy * bh)
         if (x < 0 || x >= frame.width || y < 0 || y >= frame.height) return null
         return Target(Box(x.toInt(), y.toInt(), x.toInt() + 1, y.toInt() + 1))
     }
@@ -253,6 +297,33 @@ object Builtins {
         val box = area(frame, spec) // validates region/near even when there is no screenshot yet (the dry run)
         frame.screenshot ?: return null
         return match(ocrHits(frame, box), want, exact)?.let { Target(it.bounds) }
+    }
+
+    /**
+     * 截图 OCR 读出区域内全部文字（从上到下、同行从左到右），`\n` 拼接。
+     * 供无障碍树为空的 App（微信）用：`read` 存整段文字，`collect` 把每行当作子项收成数组。
+     * 支持可选 `region`、`skip`（`|` 分隔）与 `match`（正则，只保留匹配的 OCR 行）。
+     */
+    private fun ocrAllText(frame: Frame, spec: JsonObject): Target? {
+        val obj = spec["ocrAllText"] as? JsonObject ?: throw IllegalArgumentException("ocrAllText needs an object")
+        val regionSpec = obj["region"]?.let(::region)
+        val skip = obj["skip"]?.jsonPrimitive?.content
+            ?.split("|")?.map(String::trim)?.filter(String::isNotEmpty).orEmpty()
+        val match = obj["match"]?.jsonPrimitive?.content?.let { Regex(it) }
+        val shot = frame.screenshot ?: return null
+        val box = regionSpec?.let { r ->
+            Box((r[0] * shot.width).toInt(), (r[1] * shot.height).toInt(), (r[2] * shot.width).toInt(), (r[3] * shot.height).toInt())
+        }
+        val lines = frame.ocr(box)
+            .map { hit -> hit to hit.text.filterNot(Char::isWhitespace) }
+            .filter { (_, text) -> text.isNotEmpty() }
+            .filter { (_, text) -> skip.none { w -> w.filterNot(Char::isWhitespace) in text } }
+            .filter { (_, text) -> match == null || match.containsMatchIn(text) }
+            .sortedWith(compareBy({ it.first.bounds.top }, { it.first.bounds.left }))
+        if (lines.isEmpty()) return null
+        val bounds = box ?: Box(0, 0, shot.width, shot.height)
+        val children = lines.map { (hit, text) -> UiNode(text = text, bounds = hit.bounds) }
+        return Target(bounds, UiNode(text = lines.joinToString("\n") { it.second }, bounds = bounds, children = children))
     }
 
     /** OCR hits in `box` (null: whole screen), each paired with its text, whitespace stripped (OCR spaces vary). */

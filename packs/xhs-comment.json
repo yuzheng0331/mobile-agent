@@ -1,464 +1,464 @@
 {
-  "schemaVersion": 1,
-  "id": "xhs-comment",
-  "version": "0.1.0",
-  "author": "phone-agent",
-  "requires": [
-    "com.xingin.xhs",
-    "com.larus.nova"
-  ],
-  "needs": [],
-  "steps": [
-    {
-      "do": "back",
-      "onStuck": "ignore",
-      "timeoutMs": 2000
-    },
-    {
-      "do": "launch",
-      "app": "com.xingin.xhs",
-      "expect": {
-        "anyText": [
-          "关注"
-        ]
+ "schemaVersion": 1,
+ "id": "xhs-comment",
+ "version": "0.1.0+nodup",
+ "author": "phone-agent",
+ "requires": [
+  "com.xingin.xhs",
+  "com.larus.nova"
+ ],
+ "needs": [],
+ "steps": [
+  {
+   "do": "back",
+   "onStuck": "ignore",
+   "timeoutMs": 2000
+  },
+  {
+   "do": "launch",
+   "app": "com.xingin.xhs",
+   "expect": {
+    "anyText": [
+     "关注"
+    ]
+   },
+   "timeoutMs": 15000,
+   "maxRetry": 2,
+   "ifMissing": "小红书没回到首页"
+  },
+  {
+   "do": "tap",
+   "target": {
+    "intent": "底部“我”标签",
+    "find": [
+     {
+      "text": "我",
+      "exact": true
+     }
+    ]
+   },
+   "expect": {
+    "anyText": [
+     "粉丝"
+    ]
+   },
+   "timeoutMs": 9000,
+   "maxRetry": 2,
+   "ifMissing": "点「我」之后没等到个人页"
+  },
+  {
+   "do": "read",
+   "target": {
+    "intent": "当前登录账号的昵称",
+    "find": [
+     {
+      "rightOf": {
+       "desc": "头像,"
       },
-      "timeoutMs": 15000,
-      "maxRetry": 2,
-      "ifMissing": "小红书没回到首页"
-    },
-    {
-      "do": "tap",
-      "target": {
-        "intent": "底部“我”标签",
-        "find": [
-          {
-            "text": "我",
-            "exact": true
-          }
-        ]
+      "clickable": true,
+      "overlap": true,
+      "why": "昵称是头像右侧第一个有文字的可点节点；用 overlap 兼容头像框与昵称纵向范围不完全重合的情况"
+     }
+    ]
+   },
+   "save": "curRaw1",
+   "timeoutMs": 6000,
+   "ifMissing": "读不到当前账号昵称"
+  },
+  {
+   "let": {
+    "cur1": "first(lines(curRaw1))"
+   }
+  },
+  {
+   "do": "tap",
+   "target": {
+    "intent": "账号名称右边的小箭头（resource-id: changeAccountLayout）",
+    "find": [
+     {
+      "rightOf": {
+       "desc": "头像,"
       },
-      "expect": {
-        "anyText": [
-          "粉丝"
-        ]
-      },
-      "timeoutMs": 9000,
-      "maxRetry": 2,
-      "ifMissing": "点「我」之后没等到个人页"
-    },
-    {
-      "do": "read",
-      "target": {
-        "intent": "当前登录账号的昵称",
-        "find": [
-          {
-            "rightOf": {
-              "desc": "头像,"
-            },
-            "clickable": true,
-            "overlap": true,
-            "why": "昵称是头像右侧第一个有文字的可点节点；用 overlap 兼容头像框与昵称纵向范围不完全重合的情况"
-          }
-        ]
-      },
-      "save": "curRaw1",
-      "timeoutMs": 6000,
-      "ifMissing": "读不到当前账号昵称"
-    },
-    {
-      "let": {
-        "cur1": "first(lines(curRaw1))"
+      "clickable": true,
+      "blank": true,
+      "overlap": true,
+      "class": "ViewGroup",
+      "why": "切号箭头 = 头像右侧那个空白可点 ViewGroup；class 排除昵称(TextView)与二维码(ImageView)，不依赖昵称变量"
+     }
+    ]
+   },
+   "expect": {
+    "anyText": [
+     "如需更换"
+    ]
+   },
+   "timeoutMs": 6000,
+   "maxRetry": 2,
+   "ifMissing": "点箭头之后没出现账号面板"
+  },
+  {
+   "do": "read",
+   "target": {
+    "intent": "读账号面板：只取名字，跳过“小红书号 …”与底部提示",
+    "find": [
+     {
+      "allText": {
+       "region": [
+        0,
+        0.6,
+        1,
+        0.95
+       ],
+       "skip": "搜索|篇资料|展开全部|AI 生成|发消息或按住说话|聊聊新话题|深度思考|对话|视频解析中|解析中|正在生成|生成中|深度思考"
       }
-    },
+     }
+    ]
+   },
+   "save": "accRaw",
+   "timeoutMs": 6000,
+   "ifMissing": "账号面板里没读到账号名"
+  },
+  {
+   "let": {
+    "accounts": "lines(accRaw)"
+   }
+  },
+  {
+   "when": "task.commentAccount == ''",
+   "then": [
     {
-      "do": "tap",
-      "target": {
-        "intent": "账号名称右边的小箭头（resource-id: changeAccountLayout）",
-        "find": [
-          {
-            "rightOf": {
-              "desc": "头像,"
-            },
-            "clickable": true,
-            "blank": true,
-            "overlap": true,
-            "class": "ViewGroup",
-            "why": "切号箭头 = 头像右侧那个空白可点 ViewGroup；class 排除昵称(TextView)与二维码(ImageView)，不依赖昵称变量"
-          }
-        ]
-      },
-      "expect": {
-        "anyText": [
-          "如需更换"
-        ]
-      },
-      "timeoutMs": 6000,
-      "maxRetry": 2,
-      "ifMissing": "点箭头之后没出现账号面板"
-    },
-    {
-      "do": "read",
-      "target": {
-        "intent": "读账号面板：只取名字，跳过“小红书号 …”与底部提示",
-        "find": [
-          {
-            "allText": {
-              "region": [
-                0,
-                0.6,
-                1,
-                0.95
-              ],
-              "skip": "搜索|篇资料|展开全部|AI 生成|发消息或按住说话|聊聊新话题|深度思考|对话|视频解析中|解析中|正在生成|生成中|深度思考"
-            }
-          }
-        ]
-      },
-      "save": "accRaw",
-      "timeoutMs": 6000,
-      "ifMissing": "账号面板里没读到账号名"
-    },
-    {
-      "let": {
-        "accounts": "lines(accRaw)"
-      }
-    },
-    {
-      "when": "task.commentAccount == ''",
-      "then": [
-        {
-          "do": "assert",
-          "with": {
-            "expr": "false",
-            "message": "未输入小红书评论号账号名，已跳过评论"
-          }
-        }
-      ]
-    },
-    {
-      "when": "!(task.commentAccount in accounts)",
-      "then": [
-        {
-          "do": "assert",
-          "with": {
-            "expr": "false",
-            "message": "{task.commentAccount} 不在账号列表（现有 {accounts}）"
-          }
-        }
-      ]
-    },
-    {
-      "when": "task.commentAccount != cur1",
-      "then": [
-        {
-          "do": "tap",
-          "target": {
-            "intent": "切到评论号",
-            "find": [
-              {
-                "text": "{task.commentAccount}"
-              }
-            ]
-          },
-          "timeoutMs": 8000,
-          "maxRetry": 2,
-          "ifMissing": "点不到账号行 {task.commentAccount}"
-        },
-        {
-          "do": "wait",
-          "with": {
-            "kind": "reply",
-            "ms": "1500"
-          }
-        },
-        {
-          "do": "read",
-          "target": {
-            "intent": "切号后个人页昵称",
-            "find": [
-              {
-                "rightOf": {
-                  "desc": "头像,"
-                },
-                "clickable": true,
-                "overlap": true,
-                "why": "昵称是头像右侧第一个有文字的可点节点；用 overlap 兼容头像框与昵称纵向范围不完全重合的情况"
-              }
-            ]
-          },
-          "save": "whoAfter1",
-          "timeoutMs": 6000,
-          "ifMissing": "切号后读不到个人页昵称"
-        },
-        {
-          "let": {
-            "whoOk1": "first(lines(whoAfter1))"
-          }
-        },
-        {
-          "do": "assert",
-          "with": {
-            "expr": "whoOk1 == task.commentAccount",
-            "message": "切到评论号没生效：页面昵称是 {whoOk1}，目标是 {task.commentAccount}"
-          }
-        }
-      ]
-    },
-    {
-      "let": {
-        "who": "task.commentAccount"
-      }
-    },
-    {
-      "let": {
-        "n": "size(accounts)"
-      }
-    },
-    {
-      "do": "progressGuard",
-      "with": {
-        "platform": "小红书",
-        "account": "{who}",
-        "task": "{task.id}"
-      },
-      "save": "done"
-    },
-    {
-      "do": "launch",
-      "app": "com.larus.nova",
-      "expect": {
-        "anyText": [
-          "豆包"
-        ]
-      },
-      "timeoutMs": 15000,
-      "maxRetry": 2,
-      "ifMissing": "豆包没打开到首页"
-    },
-    {
-      "do": "tap",
-      "target": {
-        "intent": "开一个新对话，清掉历史",
-        "find": [
-          {
-            "desc": "创建新对话"
-          },
-          {
-            "text": "创建新对话"
-          },
-          {
-            "desc": "新对话"
-          },
-          {
-            "text": "新对话"
-          }
-        ]
-      },
-      "timeoutMs": 4000,
-      "onStuck": "ignore"
-    },
-    {
-      "do": "tap",
-      "target": {
-        "intent": "豆包的输入框",
-        "find": [
-          {
-            "class": "EditText"
-          }
-        ]
-      },
-      "timeoutMs": 5000,
-      "ifMissing": "豆包首页找不到输入框"
-    },
-    {
-      "do": "type",
-      "target": {
-        "intent": "豆包的输入框",
-        "find": [
-          {
-            "class": "EditText"
-          }
-        ]
-      },
-      "with": {
-        "text": "根据下面这条小红书笔记口令写 {n} 条真实用户评论，每行一条。\n\n写法要求：\n口语化，像手机上手打出来的，不要书面语、不要排比、不要\"总的来说\"\"整体而言\"这类词。\n长度长短不一，别每条都一个长度。\n允许省略主语、允许半截句（比如\"想去看\"\"有点心动\"），不要每条都完整。\n有一半的句子结尾不带标点。\n少量语气词：啊、呀、吧、呢、嘛、诶，自然出现，不要每句都有。\n不要 emoji、不要编号、不要引号、不要重复句式。\n口令：{task.linkUrl}"
-      },
-      "timeoutMs": 5000
-    },
-    {
-      "do": "tap",
-      "target": {
-        "intent": "发送给豆包",
-        "find": [
-          {
-            "desc": "发送"
-          },
-          {
-            "text": "发送"
-          }
-        ]
-      },
-      "timeoutMs": 5000,
-      "ifMissing": "豆包的发送按钮没出现"
-    },
-    {
-      "do": "wait",
-      "with": {
-        "kind": "reply",
-        "ms": "7000"
-      }
-    },
-    {
-      "do": "launch",
-      "app": "com.larus.nova",
-      "expect": {
-        "anyText": [
-          "豆包"
-        ]
-      },
-      "timeoutMs": 10000,
-      "maxRetry": 3,
-      "ifMissing": "豆包被切走后没拉回前台"
-    },
-    {
-      "do": "read",
-      "target": {
-        "intent": "读回复块",
-        "find": [
-          {
-            "allText": {
-              "region": [
-                0,
-                0.12,
-                1,
-                0.9
-              ],
-              "after": "根据下面这条小红书笔记口令写",
-              "skip": "搜索|篇资料|展开全部|AI 生成|发消息或按住说话|聊聊新话题|深度思考|对话|视频解析中|解析中|正在生成|生成中|深度思考"
-            }
-          }
-        ]
-      },
-      "save": "raw",
-      "timeoutMs": 40000,
-      "maxRetry": 3,
-      "ifMissing": "没读到豆包的回复块（锚点没同时出现）"
-    },
-    {
-      "let": {
-        "all": "humanize(within(lines(raw), 4, 80), 7)"
-      }
-    },
-    {
-      "do": "assert",
-      "with": {
-        "expr": "size(all) >= n",
-        "message": "豆包只给了 {all} ，不足 {n} 条（n = 账号数）：宁可少发也不静默欠交付"
-      }
-    },
-    {
-      "do": "launch",
-      "app": "com.xingin.xhs",
-      "with": {
-        "url": "{task.appUrl}"
-      },
-      "expect": {
-        "anyText": [
-          "关注"
-        ]
-      },
-      "timeoutMs": 15000,
-      "maxRetry": 2,
-      "ifMissing": "小红书没打开到笔记页"
-    },
-    {
-      "forEach": "take(all, n)",
-      "as": "c",
-      "max": 40,
-      "body": [
-        {
-          "do": "tap",
-          "target": {
-            "intent": "笔记页底部的“说点什么…”（直接进编辑器，不经过评论面板）",
-            "find": [
-              {
-                "text": "说点什么"
-              },
-              {
-                "class": "EditText"
-              }
-            ]
-          },
-          "timeoutMs": 6000,
-          "ifMissing": "评论面板里找不到输入框"
-        },
-        {
-          "do": "type",
-          "target": {
-            "intent": "评论输入框",
-            "find": [
-              {
-                "class": "EditText"
-              }
-            ]
-          },
-          "with": {
-            "text": "{c}"
-          },
-          "timeoutMs": 5000
-        },
-        {
-          "do": "tap",
-          "target": {
-            "intent": "发送评论",
-            "find": [
-              {
-                "desc": "发送"
-              },
-              {
-                "text": "发送"
-              }
-            ]
-          },
-          "timeoutMs": 4000,
-          "ifMissing": "评论没发出去：多半是小红书要求绑定手机号（当前号未绑），也可能是输入框没起来"
-        },
-        {
-          "do": "verifyText",
-          "with": {
-            "text": "{c}",
-            "message": "评论没有出现在列表里（可能被限流）"
-          },
-          "timeoutMs": 8000
-        },
-        {
-          "do": "wait",
-          "with": {
-            "kind": "comment"
-          }
-        }
-      ]
-    },
-    {
-      "do": "tap",
-      "target": {
-        "intent": "关掉评论面板",
-        "find": [
-          {
-            "desc": "关闭"
-          }
-        ]
-      },
-      "onStuck": "ignore",
-      "timeoutMs": 2000
-    },
-    {
-      "do": "progressDone",
-      "with": {
-        "platform": "小红书",
-        "account": "{who}",
-        "task": "{task.id}"
-      }
+     "do": "assert",
+     "with": {
+      "expr": "false",
+      "message": "未输入小红书评论号账号名，已跳过评论"
+     }
     }
-  ]
+   ]
+  },
+  {
+   "when": "!(task.commentAccount in accounts)",
+   "then": [
+    {
+     "do": "assert",
+     "with": {
+      "expr": "false",
+      "message": "{task.commentAccount} 不在账号列表（现有 {accounts}）"
+     }
+    }
+   ]
+  },
+  {
+   "when": "task.commentAccount != cur1",
+   "then": [
+    {
+     "do": "tap",
+     "target": {
+      "intent": "切到评论号",
+      "find": [
+       {
+        "text": "{task.commentAccount}"
+       }
+      ]
+     },
+     "timeoutMs": 8000,
+     "maxRetry": 2,
+     "ifMissing": "点不到账号行 {task.commentAccount}"
+    },
+    {
+     "do": "wait",
+     "with": {
+      "kind": "reply",
+      "ms": "1500"
+     }
+    },
+    {
+     "do": "read",
+     "target": {
+      "intent": "切号后个人页昵称",
+      "find": [
+       {
+        "rightOf": {
+         "desc": "头像,"
+        },
+        "clickable": true,
+        "overlap": true,
+        "why": "昵称是头像右侧第一个有文字的可点节点；用 overlap 兼容头像框与昵称纵向范围不完全重合的情况"
+       }
+      ]
+     },
+     "save": "whoAfter1",
+     "timeoutMs": 6000,
+     "ifMissing": "切号后读不到个人页昵称"
+    },
+    {
+     "let": {
+      "whoOk1": "first(lines(whoAfter1))"
+     }
+    },
+    {
+     "do": "assert",
+     "with": {
+      "expr": "whoOk1 == task.commentAccount",
+      "message": "切到评论号没生效：页面昵称是 {whoOk1}，目标是 {task.commentAccount}"
+     }
+    }
+   ]
+  },
+  {
+   "let": {
+    "who": "task.commentAccount"
+   }
+  },
+  {
+   "let": {
+    "n": "task.commentsPerAccount"
+   }
+  },
+  {
+   "do": "progressGuard",
+   "with": {
+    "platform": "小红书",
+    "account": "{who}",
+    "task": "{task.id}"
+   },
+   "save": "done"
+  },
+  {
+   "do": "launch",
+   "app": "com.larus.nova",
+   "expect": {
+    "anyText": [
+     "豆包"
+    ]
+   },
+   "timeoutMs": 15000,
+   "maxRetry": 2,
+   "ifMissing": "豆包没打开到首页"
+  },
+  {
+   "do": "tap",
+   "target": {
+    "intent": "开一个新对话，清掉历史",
+    "find": [
+     {
+      "desc": "创建新对话"
+     },
+     {
+      "text": "创建新对话"
+     },
+     {
+      "desc": "新对话"
+     },
+     {
+      "text": "新对话"
+     }
+    ]
+   },
+   "timeoutMs": 4000,
+   "onStuck": "ignore"
+  },
+  {
+   "do": "tap",
+   "target": {
+    "intent": "豆包的输入框",
+    "find": [
+     {
+      "class": "EditText"
+     }
+    ]
+   },
+   "timeoutMs": 5000,
+   "ifMissing": "豆包首页找不到输入框"
+  },
+  {
+   "do": "type",
+   "target": {
+    "intent": "豆包的输入框",
+    "find": [
+     {
+      "class": "EditText"
+     }
+    ]
+   },
+   "with": {
+    "text": "根据下面这条小红书笔记口令写 {n} 条真实用户评论，按这条任务的要求写，每行一条。\n\n任务要求：\n{task.description}\n\n写法要求：\n口语化，像手机上手打出来的，不要书面语、不要排比、不要\"总的来说\"\"整体而言\"这类词。\n长度长短不一，别每条都一个长度。\n允许省略主语、允许半截句（比如\"想去看\"\"有点心动\"），不要每条都完整。\n有一半的句子结尾不带标点。\n少量语气词：啊、呀、吧、呢、嘛、诶，自然出现，不要每句都有。\n不要 emoji、不要编号、不要引号。\n口令：{task.linkUrl}"
+   },
+   "timeoutMs": 5000
+  },
+  {
+   "do": "tap",
+   "target": {
+    "intent": "发送给豆包",
+    "find": [
+     {
+      "desc": "发送"
+     },
+     {
+      "text": "发送"
+     }
+    ]
+   },
+   "timeoutMs": 5000,
+   "ifMissing": "豆包的发送按钮没出现"
+  },
+  {
+   "do": "wait",
+   "with": {
+    "kind": "reply",
+    "ms": "7000"
+   }
+  },
+  {
+   "do": "launch",
+   "app": "com.larus.nova",
+   "expect": {
+    "anyText": [
+     "豆包"
+    ]
+   },
+   "timeoutMs": 10000,
+   "maxRetry": 3,
+   "ifMissing": "豆包被切走后没拉回前台"
+  },
+  {
+   "do": "read",
+   "target": {
+    "intent": "读回复块",
+    "find": [
+     {
+      "allText": {
+       "region": [
+        0,
+        0.12,
+        1,
+        0.9
+       ],
+       "after": "根据下面这条小红书笔记口令写",
+       "skip": "搜索|篇资料|展开全部|AI 生成|发消息或按住说话|聊聊新话题|深度思考|对话|视频解析中|解析中|正在生成|生成中|深度思考"
+      }
+     }
+    ]
+   },
+   "save": "raw",
+   "timeoutMs": 40000,
+   "maxRetry": 3,
+   "ifMissing": "没读到豆包的回复块（锚点没同时出现）"
+  },
+  {
+   "let": {
+    "all": "humanize(within(lines(raw), 4, 80), 7)"
+   }
+  },
+  {
+   "do": "assert",
+   "with": {
+    "expr": "size(all) >= n",
+    "message": "豆包只给了 {all} ，不足 {n} 条（每号条数）：宁可少发也不静默欠交付"
+   }
+  },
+  {
+   "do": "launch",
+   "app": "com.xingin.xhs",
+   "with": {
+    "url": "{task.appUrl}"
+   },
+   "expect": {
+    "anyText": [
+     "关注"
+    ]
+   },
+   "timeoutMs": 15000,
+   "maxRetry": 2,
+   "ifMissing": "小红书没打开到笔记页"
+  },
+  {
+   "forEach": "take(all, n)",
+   "as": "c",
+   "max": 40,
+   "body": [
+    {
+     "do": "tap",
+     "target": {
+      "intent": "笔记页底部的“说点什么…”（直接进编辑器，不经过评论面板）",
+      "find": [
+       {
+        "text": "说点什么"
+       },
+       {
+        "class": "EditText"
+       }
+      ]
+     },
+     "timeoutMs": 6000,
+     "ifMissing": "评论面板里找不到输入框"
+    },
+    {
+     "do": "type",
+     "target": {
+      "intent": "评论输入框",
+      "find": [
+       {
+        "class": "EditText"
+       }
+      ]
+     },
+     "with": {
+      "text": "{c}"
+     },
+     "timeoutMs": 5000
+    },
+    {
+     "do": "tap",
+     "target": {
+      "intent": "发送评论",
+      "find": [
+       {
+        "desc": "发送"
+       },
+       {
+        "text": "发送"
+       }
+      ]
+     },
+     "timeoutMs": 4000,
+     "ifMissing": "评论没发出去：多半是小红书要求绑定手机号（当前号未绑），也可能是输入框没起来"
+    },
+    {
+     "do": "verifyText",
+     "with": {
+      "text": "{c}",
+      "message": "评论没有出现在列表里（可能被限流）"
+     },
+     "timeoutMs": 8000
+    },
+    {
+     "do": "wait",
+     "with": {
+      "kind": "comment"
+     }
+    }
+   ]
+  },
+  {
+   "do": "tap",
+   "target": {
+    "intent": "关掉评论面板",
+    "find": [
+     {
+      "desc": "关闭"
+     }
+    ]
+   },
+   "onStuck": "ignore",
+   "timeoutMs": 2000
+  },
+  {
+   "do": "progressDone",
+   "with": {
+    "platform": "小红书",
+    "account": "{who}",
+    "task": "{task.id}"
+   }
+  }
+ ]
 }

@@ -112,6 +112,29 @@ class DisplayProbeReceiver : BroadcastReceiver() {
                 service.useOcr(false)
                 Log.i(TAG, "ocr display $display: ${hits.size} boxes, $label at ${hits.filter { label != null && label in it.text }.map { it.bounds }}")
             }
+            "ocrall" -> {
+                // 把整屏 OCR 识别到的文字（含坐标）写进 probe.txt：排查"预期文字没被 OCR 认出来"
+                service.useOcr(true)
+                val frame = service.capture(display)
+                val hits = frame.ocr()
+                service.useOcr(false)
+                val sb = StringBuilder("ocrall display=$display pkg=${frame.packageName} boxes=${hits.size}\n")
+                hits.forEach { h -> sb.append("  (${h.bounds.left},${h.bounds.top},${h.bounds.right},${h.bounds.bottom}) \"${h.text}\"\n") }
+                runCatching { java.io.File(service.filesDir, "probe.txt").writeText(sb.toString()) }
+            }
+            "dump" -> {
+                // 把当前帧整棵树写到 probe.txt：排查"节点明明在却找不到"时用（只写文本/位置，不写截图）
+                val frame = service.capture(display)
+                val sb = StringBuilder("dump display=$display pkg=${frame.packageName} ${service.windowSummary(display)}\n")
+                frame.tree?.walk()?.forEach { n ->
+                    val t = n.text?.take(30) ?: ""
+                    val d = n.desc?.take(30) ?: ""
+                    if (t.isNotEmpty() || d.isNotEmpty()) {
+                        sb.append("  (${n.bounds?.left},${n.bounds?.top},${n.bounds?.right},${n.bounds?.bottom}) click=${n.clickable} text=\"$t\" desc=\"$d\"\n")
+                    }
+                }
+                runCatching { java.io.File(service.filesDir, "probe.txt").writeText(sb.toString()) }
+            }
             "find" -> {
                 val label = intent.getStringExtra("label")
                 val frame = service.capture(display)

@@ -86,7 +86,17 @@ class LoginTest {
         assertEquals(listOf("t1", "t2"), tasks.map { it.id })
         assertEquals("https://realm.test/t/t1", tasks[0].linkUrl)
         assertNull(tasks[1].linkUrl)
+        assertEquals("", tasks[0].description)
         assertEquals("Bearer token-1", transport.sent.single().headers["Authorization"])
+        assertTrue("description" in transport.sent.single().url, transport.sent.single().url)
+    }
+
+    @Test
+    fun `tasks parses site description when present`() {
+        val body = """[{"id":"t1","name":"30评论限1号1评","description":"评论，一个号只评论一次","platform":"抖音","points":5,"status":"active","link_type":"video","link_url":"https://v.douyin.com/x/","deadline":null}]"""
+        val transport = FakeTransport { HttpResponse(200, body) }
+        val tasks = Client(BASE, DOMAIN, transport).tasks(session()).getOrThrow()
+        assertEquals("评论，一个号只评论一次", tasks.single().description)
     }
 
     @Test

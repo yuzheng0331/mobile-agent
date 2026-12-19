@@ -2,6 +2,12 @@
 
 侧载安装的 Android 自动化 App：登录站点后一键拉取任务，通过**无障碍服务**按任务包（JSON 数据）操作指定 App，完成任务后截图上传凭证并记录进度。任务包只是数据，能做什么由 App 里注册好的找法、预期和动作决定。
 
+## 🔮 下一步大计划（必读）
+
+> ### 📄 [docs/research/next-phase-design-review.md](docs/research/next-phase-design-review.md)
+>
+> **下一阶段要做的所有大计划都在这份文档里**：已定的方向、还差什么、哪些做完了（2026-12-19 更新）、设备限制、优先级排序，以及网站新任务提醒（红点）的设想。
+
 ## 支持的任务
 
 | 平台 | 任务包 | 能做什么 |
@@ -15,7 +21,6 @@
 
 - **小红书后台运行可能不稳定**。
 - **微信自动化单号仍可能被检测，建议用小号**。
-- 建议全程只用小号。
 
 ## 安装与首次设置
 
@@ -82,4 +87,5 @@ tools/   探针、站点接口本机副本等
 
 ## 下一步 / 已知缺口
 
-见 [docs/STATE.md](docs/STATE.md)。
+- 现状 / 已知缺口：见 [docs/STATE.md](docs/STATE.md)。
+- 下一阶段的大计划：见 [docs/research/next-phase-design-review.md](docs/research/next-phase-design-review.md)。

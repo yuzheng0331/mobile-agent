@@ -1,7 +1,7 @@
 {
  "schemaVersion": 1,
  "id": "xhs-task",
- "version": "0.4.0+desc",
+ "version": "0.4.4+desc",
  "author": "phone-agent",
  "requires": [
   "com.xingin.xhs"
@@ -174,7 +174,9 @@
         "class": "ImageView",
         "blank": true,
         "overlap": true,
-        "why": "我的头像 = 评论输入行提示「让大家听到你的声音」左边那个无字 ImageView（提示文案共四种，见 docs/STATE.md）"
+        "anchorOnScreen": true,
+        "anchorAbove": "说点什么",
+        "why": "2026-12-19：文案要完全出现在屏内且完全在底部「说点什么…」栏上方；用树判定，不用 OCR"
        },
        {
         "leftOf": {
@@ -183,7 +185,9 @@
         "class": "ImageView",
         "blank": true,
         "overlap": true,
-        "why": "我的头像 = 评论输入行提示「爱评论的人运气都不差」左边那个无字 ImageView（提示文案共四种，见 docs/STATE.md）"
+        "anchorOnScreen": true,
+        "anchorAbove": "说点什么",
+        "why": "2026-12-19：文案要完全出现在屏内且完全在底部「说点什么…」栏上方；用树判定，不用 OCR"
        },
        {
         "leftOf": {
@@ -192,7 +196,9 @@
         "class": "ImageView",
         "blank": true,
         "overlap": true,
-        "why": "我的头像 = 评论输入行提示「有话要说，快来评论」左边那个无字 ImageView（提示文案共四种，见 docs/STATE.md）"
+        "anchorOnScreen": true,
+        "anchorAbove": "说点什么",
+        "why": "2026-12-19：文案要完全出现在屏内且完全在底部「说点什么…」栏上方；用树判定，不用 OCR"
        },
        {
         "leftOf": {
@@ -201,9 +207,12 @@
         "class": "ImageView",
         "blank": true,
         "overlap": true,
-        "why": "我的头像 = 评论输入行提示「留下你的想法吧」左边那个无字 ImageView（提示文案共四种，见 docs/STATE.md）"
+        "anchorOnScreen": true,
+        "anchorAbove": "说点什么",
+        "why": "2026-12-19：文案要完全出现在屏内且完全在底部「说点什么…」栏上方；用树判定，不用 OCR"
        }
-      ]
+      ],
+      "fullVisible": true
      },
      "with": {
       "from": [
@@ -265,6 +274,30 @@
    "onStuck": "ignore"
   },
   {
+   "do": "swipe",
+   "with": {
+    "from": [
+     0.5,
+     0.35
+    ],
+    "to": [
+     0.5,
+     0.75
+    ],
+    "ms": 350,
+    "unit": "fraction"
+   },
+   "timeoutMs": 1200,
+   "onStuck": "ignore",
+   "cadence": false
+  },
+  {
+   "do": "wait",
+   "with": {
+    "ms": 1500
+   }
+  },
+  {
    "do": "tap",
    "target": {
     "intent": "账号名称右边的小箭头（resource-id: changeAccountLayout）",
@@ -305,12 +338,12 @@
      {
       "allText": {
        "region": [
-        0.2,
-        0.7,
-        0.6,
-        0.92
+        0,
+        0.5,
+        1,
+        1.0
        ],
-       "skip": "小红书号|如需更换"
+       "skip": "如需更换"
       }
      }
     ]
@@ -328,8 +361,8 @@
   },
   {
    "let": {
-    "panelAccounts": "lines(accRaw)",
-    "accounts": "choose(size(panelAccounts) > 0, panelAccounts, lines(who))"
+    "panelAccounts": "above(lines(accRaw), '小红书号')",
+    "accounts": "choose(size(panelAccounts) > 0, union(panelAccounts, panelAccounts), lines(who))"
    }
   },
   {
@@ -345,6 +378,11 @@
    "max": 10,
    "body": [
     {
+     "let": {
+      "accName": "first(lines(acc))"
+     }
+    },
+    {
      "do": "progressGuard",
      "with": {
       "platform": "小红书",
@@ -355,7 +393,7 @@
      "save": "done"
     },
     {
-     "when": "!done && acc != who",
+     "when": "!done && accName != who",
      "then": [
       {
        "do": "tap",
@@ -363,7 +401,7 @@
         "intent": "切到这个号（它一定不是当前号，所以行可点）",
         "find": [
          {
-          "text": "{acc}"
+          "text": "{accName}"
          }
         ]
        },
@@ -406,8 +444,8 @@
       {
        "do": "assert",
        "with": {
-        "expr": "acc in whoOk",
-        "message": "切号没生效：页面昵称是 {whoOk}，目标是 {acc}"
+        "expr": "accName in whoOk",
+        "message": "切号没生效：页面昵称是 {whoOk}，目标是 {accName}"
        }
       },
       {
@@ -496,7 +534,9 @@
           "class": "ImageView",
           "blank": true,
           "overlap": true,
-          "why": "我的头像 = 评论输入行提示「让大家听到你的声音」左边那个无字 ImageView（提示文案共四种，见 docs/STATE.md）"
+          "anchorOnScreen": true,
+          "anchorAbove": "说点什么",
+          "why": "2026-12-19：文案要完全出现在屏内且完全在底部「说点什么…」栏上方；用树判定，不用 OCR"
          },
          {
           "leftOf": {
@@ -505,7 +545,9 @@
           "class": "ImageView",
           "blank": true,
           "overlap": true,
-          "why": "我的头像 = 评论输入行提示「爱评论的人运气都不差」左边那个无字 ImageView（提示文案共四种，见 docs/STATE.md）"
+          "anchorOnScreen": true,
+          "anchorAbove": "说点什么",
+          "why": "2026-12-19：文案要完全出现在屏内且完全在底部「说点什么…」栏上方；用树判定，不用 OCR"
          },
          {
           "leftOf": {
@@ -514,7 +556,9 @@
           "class": "ImageView",
           "blank": true,
           "overlap": true,
-          "why": "我的头像 = 评论输入行提示「有话要说，快来评论」左边那个无字 ImageView（提示文案共四种，见 docs/STATE.md）"
+          "anchorOnScreen": true,
+          "anchorAbove": "说点什么",
+          "why": "2026-12-19：文案要完全出现在屏内且完全在底部「说点什么…」栏上方；用树判定，不用 OCR"
          },
          {
           "leftOf": {
@@ -523,9 +567,12 @@
           "class": "ImageView",
           "blank": true,
           "overlap": true,
-          "why": "我的头像 = 评论输入行提示「留下你的想法吧」左边那个无字 ImageView（提示文案共四种，见 docs/STATE.md）"
+          "anchorOnScreen": true,
+          "anchorAbove": "说点什么",
+          "why": "2026-12-19：文案要完全出现在屏内且完全在底部「说点什么…」栏上方；用树判定，不用 OCR"
          }
-        ]
+        ],
+        "fullVisible": true
        },
        "with": {
         "from": [

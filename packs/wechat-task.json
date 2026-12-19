@@ -1,7 +1,7 @@
 {
  "schemaVersion": 1,
  "id": "wechat-task",
- "version": "0.8.4",
+ "version": "0.8.9",
  "author": "phone-agent",
  "requires": [
   "com.tencent.mm"
@@ -421,6 +421,178 @@
      "when": "'评论' in qrHit1",
      "then": [
       {
+       "when": "task.actions.like",
+       "then": [
+        {
+         "do": "read",
+         "target": {
+          "intent": "底部栏文字（点前）",
+          "find": [
+           {
+            "ocrUnder": {
+             "text": "评论",
+             "dx": -6.34,
+             "dy": -2.09,
+             "unit": "anchor"
+            },
+            "region": [
+             0,
+             0.85,
+             1,
+             1.0
+            ],
+            "why": "点赞大拇指图标（评论左移 6.34 个评论框宽、上移 2.09 个评论框高）下方最近的纯数字 OCR；底栏数字的 OCR 顺序按框 top 排，不可用 lastnum 猜"
+           }
+          ]
+         },
+         "save": "likeBefore",
+         "timeoutMs": 3000,
+         "onStuck": "ignore"
+        },
+        {
+         "do": "tap",
+         "target": {
+          "intent": "视频号大拇指（点赞）",
+          "find": [
+           {
+            "ocrAt": {
+             "text": "评论",
+             "dx": -6.34,
+             "dy": -2.09,
+             "unit": "anchor"
+            },
+            "region": [
+             0,
+             0.85,
+             1,
+             1.0
+            ],
+            "why": "视频号页无 UI 树；大拇指在底部栏最左（评论左移 6.34 个评论框宽），用评论框的宽高量偏移"
+           }
+          ]
+         },
+         "timeoutMs": 3000,
+         "onStuck": "ignore"
+        },
+        {
+         "do": "wait",
+         "with": {
+          "kind": "reply",
+          "ms": "2000"
+         }
+        },
+        {
+         "do": "read",
+         "target": {
+          "intent": "底部栏文字（点后）",
+          "find": [
+           {
+            "ocrUnder": {
+             "text": "评论",
+             "dx": -6.34,
+             "dy": -2.09,
+             "unit": "anchor"
+            },
+            "region": [
+             0,
+             0.85,
+             1,
+             1.0
+            ],
+            "why": "点赞大拇指图标（评论左移 6.34 个评论框宽、上移 2.09 个评论框高）下方最近的纯数字 OCR；底栏数字的 OCR 顺序按框 top 排，不可用 lastnum 猜"
+           }
+          ]
+         },
+         "save": "likeAfter",
+         "timeoutMs": 3000,
+         "onStuck": "ignore"
+        },
+        {
+         "when": "num(likeAfter) < num(likeBefore)",
+         "then": [
+          {
+           "do": "tap",
+           "target": {
+            "intent": "视频号大拇指（点赞）",
+            "find": [
+             {
+              "ocrAt": {
+               "text": "评论",
+               "dx": -6.34,
+               "dy": -2.09,
+               "unit": "anchor"
+              },
+              "region": [
+               0,
+               0.85,
+               1,
+               1.0
+              ],
+              "why": "视频号页无 UI 树；大拇指在底部栏最左（评论左移 6.34 个评论框宽），用评论框的宽高量偏移"
+             }
+            ]
+           },
+           "timeoutMs": 3000,
+           "onStuck": "ignore"
+          },
+          {
+           "do": "wait",
+           "with": {
+            "kind": "reply",
+            "ms": "2000"
+           }
+          }
+         ]
+        },
+        {
+         "do": "read",
+         "target": {
+          "intent": "补点后再读爱心数（确认恢复）",
+          "find": [
+           {
+            "ocrUnder": {
+             "text": "评论",
+             "dx": -6.34,
+             "dy": -2.09,
+             "unit": "anchor"
+            },
+            "region": [
+             0,
+             0.85,
+             1,
+             1.0
+            ],
+            "why": "同 likeBefore/likeAfter：评论锚点算爱心点，取下方纯数字"
+           }
+          ]
+         },
+         "save": "likeFinal",
+         "timeoutMs": 3000,
+         "onStuck": "ignore"
+        },
+        {
+         "when": "!(task.actions.follow) && task.actions.like && !task.actions.heart && ((num(likeAfter) < num(likeBefore) && num(likeFinal) == num(likeBefore)) || (num(likeAfter) > num(likeBefore) && num(likeFinal) == num(likeAfter)))",
+         "then": [
+          {
+           "do": "submitProof",
+           "with": {
+            "taskId": "{task.id}"
+           }
+          },
+          {
+           "do": "progressDone",
+           "with": {
+            "platform": "微信",
+            "instance": "{task.inst}",
+            "account": "{curId}",
+            "task": "{task.id}"
+           }
+          }
+         ]
+        }
+       ]
+      },
+      {
        "when": "task.actions.heart",
        "then": [
         {
@@ -429,18 +601,23 @@
           "intent": "底部栏文字（点前）",
           "find": [
            {
-            "ocrAllText": {
-             "region": [
-              0,
-              0.9,
-              1,
-              1.0
-             ]
-            }
+            "ocrUnder": {
+             "text": "评论",
+             "dx": -2.14,
+             "dy": -2.09,
+             "unit": "anchor"
+            },
+            "region": [
+             0,
+             0.85,
+             1,
+             1.0
+            ],
+            "why": "爱心图标（评论左移 2.14 个评论框宽、上移 2.09 个评论框高）下方最近的纯数字 OCR；底栏数字的 OCR 顺序按框 top 排，不可用 lastnum 猜"
            }
           ]
          },
-         "save": "bottomBefore",
+         "save": "heartBefore",
          "timeoutMs": 3000,
          "onStuck": "ignore"
         },
@@ -473,7 +650,7 @@
          "do": "wait",
          "with": {
           "kind": "reply",
-          "ms": "800"
+          "ms": "2000"
          }
         },
         {
@@ -482,23 +659,28 @@
           "intent": "底部栏文字（点后）",
           "find": [
            {
-            "ocrAllText": {
-             "region": [
-              0,
-              0.9,
-              1,
-              1.0
-             ]
-            }
+            "ocrUnder": {
+             "text": "评论",
+             "dx": -2.14,
+             "dy": -2.09,
+             "unit": "anchor"
+            },
+            "region": [
+             0,
+             0.85,
+             1,
+             1.0
+            ],
+            "why": "爱心图标（评论左移 2.14 个评论框宽、上移 2.09 个评论框高）下方最近的纯数字 OCR；底栏数字的 OCR 顺序按框 top 排，不可用 lastnum 猜"
            }
           ]
          },
-         "save": "bottomAfter",
+         "save": "heartAfter",
          "timeoutMs": 3000,
          "onStuck": "ignore"
         },
         {
-         "when": "lastnum(bottomAfter) < lastnum(bottomBefore)",
+         "when": "num(heartAfter) < num(heartBefore)",
          "then": [
           {
            "do": "tap",
@@ -524,6 +706,59 @@
            },
            "timeoutMs": 3000,
            "onStuck": "ignore"
+          },
+          {
+           "do": "wait",
+           "with": {
+            "kind": "reply",
+            "ms": "2000"
+           }
+          }
+         ]
+        },
+        {
+         "do": "read",
+         "target": {
+          "intent": "补点后再读爱心数（确认恢复）",
+          "find": [
+           {
+            "ocrUnder": {
+             "text": "评论",
+             "dx": -2.14,
+             "dy": -2.09,
+             "unit": "anchor"
+            },
+            "region": [
+             0,
+             0.85,
+             1,
+             1.0
+            ],
+            "why": "同 heartBefore/heartAfter：评论锚点算爱心点，取下方纯数字"
+           }
+          ]
+         },
+         "save": "heartFinal",
+         "timeoutMs": 3000,
+         "onStuck": "ignore"
+        },
+        {
+         "when": "!(task.actions.follow) && task.actions.heart && ((num(heartAfter) < num(heartBefore) && num(heartFinal) == num(heartBefore)) || (num(heartAfter) > num(heartBefore) && num(heartFinal) == num(heartAfter)))",
+         "then": [
+          {
+           "do": "submitProof",
+           "with": {
+            "taskId": "{task.id}"
+           }
+          },
+          {
+           "do": "progressDone",
+           "with": {
+            "platform": "微信",
+            "instance": "{task.inst}",
+            "account": "{curId}",
+            "task": "{task.id}"
+           }
           }
          ]
         }
@@ -609,26 +844,6 @@
            }
           }
          ]
-        }
-       ]
-      },
-      {
-       "when": "!(task.actions.follow) && task.actions.heart",
-       "then": [
-        {
-         "do": "submitProof",
-         "with": {
-          "taskId": "{task.id}"
-         }
-        },
-        {
-         "do": "progressDone",
-         "with": {
-          "platform": "微信",
-          "instance": "{task.inst}",
-          "account": "{curId}",
-          "task": "{task.id}"
-         }
         }
        ]
       }

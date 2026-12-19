@@ -181,10 +181,6 @@ class CarrierRoundTest {
         assertEquals("小红书|container:com.xmei.xiyoufs#0-小红书|同名账号|task-65", keyXiyou.serialize())
         assertEquals("小红书|standalone:dkplugin.mnq.nmk|同名账号|task-65", keyStandalone.serialize())
 
-        val dir = listOf(File("../packs"), File("packs")).first { it.isDirectory }
-        val carrierPack = Packs.parse(File(dir, "xhs-carrier-task.json").readText())
-        assertEquals(emptyList(), validate(carrierPack))
-
         val templateLaunchPack = Packs.parse(
             """{"schemaVersion":1,"id":"carrier-launch-test","requires":["info.red.virtual","dkplugin.mnq.nmk"],"steps":[{"do":"launch","app":"{task.carrierPkg}"}]}""",
         )

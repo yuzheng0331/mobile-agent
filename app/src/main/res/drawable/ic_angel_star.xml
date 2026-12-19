@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 五角星（粉），分区标题左侧 / 背景点缀。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="16dp"
+    android:height="16dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="@color/angel_pink"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.2"
+        android:strokeLineJoin="round"
+        android:pathData="M12,2l2.9,6.26 6.84,0.74 -5.1,4.62 1.42,6.74L12,16.9 5.94,20.36l1.42,-6.74 -5.1,-4.62 6.84,-0.74z" />
+</vector>

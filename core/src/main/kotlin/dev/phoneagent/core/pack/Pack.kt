@@ -58,6 +58,8 @@ data class TargetSpec(
     val intent: String? = null,
     val find: List<JsonObject> = emptyList(),
     val minImages: Int? = null,
+    /** scrollTo：命中后还要整个框都在屏幕内才算到（2026-12-19 小红书截图差一点点就停）。 */
+    val fullVisible: Boolean? = null,
 )
 
 object Packs {

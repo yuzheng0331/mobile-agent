@@ -230,6 +230,7 @@ private class Checker(val pack: Pack, val registry: Registry, val problems: Muta
         (step.target?.find.orEmpty() + listOfNotNull(step.expect)).flatMap(::strings)
             .forEach { text -> check(at) { templateType(text, scope) } }
         step.target?.let { target ->
+            if (target.fullVisible == true && step.action != "scrollTo") problems += "$at: fullVisible is only for scrollTo"
             if (target.minImages != null) {
                 if (step.action != "scrollTo") problems += "$at: minImages is only for scrollTo"
                 if (target.minImages <= 0) problems += "$at: minImages must be above 0"
@@ -300,7 +301,7 @@ private fun misplaced(step: Step): List<String> = buildList {
     // `save` also reads a screen step's hit node now (T-009): misplaced only outside any `do` step.
     if (step.action == null && step.save != null) add("save")
     // Text actions accept `with.text`; the other actions below have their own parameters.
-    if (step.action != "http" && step.action != "type" && step.action != "clipboard" && step.action != "backUntil" && step.action != "launch" && step.action != "collect" && step.action != "submitProof" && step.action != "swipe" && step.action != "scrollTo" && step.action != "wait" && step.action != "assert" && step.action != "verifyText" && step.action != "progressGuard" && step.action != "progressDone" && step.with.isNotEmpty()) add("with")
+    if (step.action != "http" && step.action != "type" && step.action != "clipboard" && step.action != "backUntil" && step.action != "launch" && step.action != "collect" && step.action != "submitProof" && step.action != "swipe" && step.action != "scrollTo" && step.action != "wait" && step.action != "assert" && step.action != "verifyText" && step.action != "progressGuard" && step.action != "progressDone" && step.action != "progressPending" && step.with.isNotEmpty()) add("with")
     if (step.cond == null && step.then != null) add("then")
     if (step.forEach == null) {
         listOf("as" to step.item, "key" to step.key, "max" to step.max.takeUnless { step.action == "scrollTo" }, "body" to step.body).filter { it.second != null }.forEach { add(it.first) }

@@ -172,13 +172,13 @@ class WechatTaskTest {
         val xhsFlat = allSteps(xhs.steps)
         val xhsReadAcc = xhsFlat.single { it.action == "read" && it.save == "accRaw" }
         assertEquals("ignore", xhsReadAcc.onStuck)
-        assertTrue(xhsFlat.any { it.let?.get("accounts") == "choose(size(panelAccounts) > 0, panelAccounts, lines(who))" })
+        assertTrue(xhsFlat.any { it.let?.get("accounts") == "choose(size(panelAccounts) > 0, union(panelAccounts, panelAccounts), lines(who))" })
         val xhsSwitchTap = xhsFlat.single {
-            it.action == "tap" && it.target?.find?.any { f -> f["text"] == JsonPrimitive("{acc}") } == true
+            it.action == "tap" && it.target?.find?.any { f -> f["text"] == JsonPrimitive("{accName}") } == true
         }
         assertEquals("ignore", xhsSwitchTap.onStuck)
         val xhsSwitchAssert = xhsFlat.single {
-            it.action == "assert" && it.with["expr"] == JsonPrimitive("acc in whoOk")
+            it.action == "assert" && it.with["expr"] == JsonPrimitive("accName in whoOk")
         }
         assertEquals("stop", xhsSwitchAssert.onStuck)
 
@@ -193,7 +193,7 @@ class WechatTaskTest {
         assertTrue(dyFlat.any { it.let?.get("accounts") == "choose(size(panelAccounts) > 0, panelAccounts, lines(curInit))" })
 
         val dySwitchTaps = dyFlat.filter {
-            it.action == "tap" && (it.target?.intent == "切换账号入口" || it.target?.intent == "切到账号 {acc}")
+            (it.action == "tap" || it.action == "click") && (it.target?.intent == "切换账号入口" || it.target?.intent == "切到账号 {acc}")
         }
         assertTrue(dySwitchTaps.size >= 7, "expected 1 enum + 3x2 switch taps, got ${dySwitchTaps.size}")
         dySwitchTaps.forEach { assertEquals("ignore", it.onStuck, "step ${it.target?.intent} must ignore onStuck") }

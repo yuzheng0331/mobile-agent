@@ -129,8 +129,9 @@ class DisplayProbeReceiver : BroadcastReceiver() {
                 frame.tree?.walk()?.forEach { n ->
                     val t = n.text?.take(30) ?: ""
                     val d = n.desc?.take(30) ?: ""
-                    if (t.isNotEmpty() || d.isNotEmpty()) {
-                        sb.append("  (${n.bounds?.left},${n.bounds?.top},${n.bounds?.right},${n.bounds?.bottom}) click=${n.clickable} text=\"$t\" desc=\"$d\"\n")
+                    val id = n.id?.take(60) ?: ""
+                    if (t.isNotEmpty() || d.isNotEmpty() || id.isNotEmpty()) {
+                        sb.append("  (${n.bounds?.left},${n.bounds?.top},${n.bounds?.right},${n.bounds?.bottom}) click=${n.clickable} id=\"$id\" text=\"$t\" desc=\"$d\"\n")
                     }
                 }
                 runCatching { java.io.File(service.filesDir, "probe.txt").writeText(sb.toString()) }
@@ -151,15 +152,24 @@ class DisplayProbeReceiver : BroadcastReceiver() {
                 Log.i(TAG, "click display $display: ${if (node == null) "no such node" else if (done) "done" else "not done"}")
             }
             // Can Phone Agent do without the shell server, given a role's permissions (ADD_TRUSTED_DISPLAY, ...)?
+            "ownrelease" -> {
+                own?.release()
+                ownReader?.close()
+                own = null
+                ownReader = null
+                Log.i(TAG, "own released")
+            }
             "own" -> {
                 val names = intent.getStringExtra("flags").orEmpty().split(",").filter { it.isNotBlank() }
                 val flags = names.fold(0) { all, name -> all or FLAGS.getValue(name.trim()) }
-                val reader = ImageReader.newInstance(1080, 2316, PixelFormat.RGBA_8888, 2)
+                val w = intent.getIntExtra("w", 1080)
+                val h = intent.getIntExtra("h", 2316)
+                val reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2)
                 reader.setOnImageAvailableListener({ it.acquireLatestImage()?.close() }, Handler(Looper.getMainLooper()))
                 own = service.getSystemService(DisplayManager::class.java)
-                    .createVirtualDisplay("phone-agent-own", 1080, 2316, 480, reader.surface, flags)
+                    .createVirtualDisplay("phone-agent-own", w, h, 480, reader.surface, flags)
                 ownReader = reader
-                Log.i(TAG, "own display ${own?.display?.displayId}, flags 0x${Integer.toHexString(flags)} ($names)")
+                Log.i(TAG, "own display ${own?.display?.displayId}, size ${w}x$h, flags 0x${Integer.toHexString(flags)} ($names)")
             }
             "start" -> {
                 val id = own?.display?.displayId

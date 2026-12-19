@@ -84,7 +84,7 @@ fun taskVariables(
                 // 任务名里出现关键字就要做那个动作，数量不参与判断：
                 //   关→关注、赞→点赞、藏→收藏、评→评论（「关注/点赞/收藏/评论」自然会命中）
                 val n = task.name
-                put("like", n.contains("赞"))
+                put("like", n.contains("赞") || (task.platform == "微信" && n.contains("👍")))
                 put("favorite", n.contains("藏"))
                 put("follow", n.contains("关"))
                 put("comment", n.contains("评"))

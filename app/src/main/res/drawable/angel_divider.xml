@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 分隔线：两端淡出的粉→紫→水蓝细线。 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:angle="0"
+        android:centerColor="@color/angel_lavender_deep"
+        android:endColor="#008FD9E4"
+        android:startColor="#00F28DC0" />
+    <corners android:radius="1dp" />
+</shape>

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 一对白色小翅膀夹着一颗粉心：首张卡片（登录）顶部的「天使」徽记。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="32dp"
+    android:viewportWidth="120"
+    android:viewportHeight="40">
+    <!-- 右翅 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="@color/angel_lavender_deep"
+        android:strokeWidth="1.6"
+        android:strokeLineJoin="round"
+        android:pathData="M68,30C76,10 96,4 114,8C108,12 104,14 98,15C106,16 110,18 112,20C104,23 98,23 92,22C98,25 101,27 102,29C92,32 80,33 68,30z" />
+    <path
+        android:strokeColor="@color/angel_pink"
+        android:strokeWidth="1.2"
+        android:strokeLineCap="round"
+        android:pathData="M76,25C84,19 92,17 100,17M74,28C82,25 88,24 94,24" />
+    <!-- 左翅（右翅镜像） -->
+    <group
+        android:pivotX="60"
+        android:scaleX="-1">
+        <path
+            android:fillColor="#FFFFFF"
+            android:strokeColor="@color/angel_lavender_deep"
+            android:strokeWidth="1.6"
+            android:strokeLineJoin="round"
+            android:pathData="M68,30C76,10 96,4 114,8C108,12 104,14 98,15C106,16 110,18 112,20C104,23 98,23 92,22C98,25 101,27 102,29C92,32 80,33 68,30z" />
+        <path
+            android:strokeColor="@color/angel_pink"
+            android:strokeWidth="1.2"
+            android:strokeLineCap="round"
+            android:pathData="M76,25C84,19 92,17 100,17M74,28C82,25 88,24 94,24" />
+    </group>
+    <!-- 中间的心 -->
+    <path
+        android:fillColor="@color/angel_pink"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.4"
+        android:pathData="M60,34l-1.6,-1.45C52.8,27.4 49,24 49,19.8 49,16.4 51.7,13.8 55,13.8c1.9,0 3.75,0.9 5,2.3C61.25,14.7 63.1,13.8 65,13.8 68.3,13.8 71,16.4 71,19.8c0,4.2 -3.8,7.6 -9.4,12.75L60,34z" />
+</vector>

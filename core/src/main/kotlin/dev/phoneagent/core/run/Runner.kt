@@ -231,6 +231,19 @@ class Runner(
                 if (key != null) try { progress?.mark(key, "uploaded") } catch (e: Exception) { /* 存不进去不该毁掉这一轮 */ }
                 null
             }
+            step.action == "progressPending" -> {
+                // 2026-12-19：给包一个「还有哪些账号没做过」的列表；全满时跳过豆包生成/账号循环。
+                val platform = step.with["platform"]?.let { fill(it, vars).jsonPrimitive.content } ?: ""
+                val task = step.with["task"]?.let { fill(it, vars).jsonPrimitive.content } ?: ""
+                val instance = step.with["instance"]?.let { fill(it, vars) as? JsonPrimitive }
+                    ?.takeUnless { it is JsonNull }?.content?.trim().orEmpty()
+                val varName = step.with["accountsVar"]?.jsonPrimitive?.content ?: "accounts"
+                val accounts = (vars[varName] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }.orEmpty()
+                val pending = if (platform.isBlank() || task.isBlank()) emptyList() else
+                    accounts.filter { progress?.isDone(ProgressKey(platform, it, task, instance)) != true }
+                if (step.save != null) vars = vars + (step.save to JsonArray(pending.map(::JsonPrimitive)))
+                null
+            }
             step.action == "assert" -> {
                 val expr = Expr.parse(step.with.getValue("expr").jsonPrimitive.content)
                 val ok = expr.eval(vars).jsonPrimitive.content.toBoolean()
@@ -490,11 +503,15 @@ class Runner(
                     val bounds = it.value.bounds
                     bounds.right > bounds.left && bounds.bottom > bounds.top &&
                         minOf(bounds.right, frame.width) > maxOf(bounds.left, 0) &&
-                        minOf(bounds.bottom, frame.height) > maxOf(bounds.top, 0)
+                        minOf(bounds.bottom, frame.height) > maxOf(bounds.top, 0) &&
+                        (step.target?.fullVisible != true ||
+                            (bounds.left >= 0 && bounds.top >= 0 && bounds.right <= frame.width && bounds.bottom <= frame.height))
                 }
                 findMs += device.nowMs() - start
                 if (hit != null) {
                     settled = frame
+                    // 2026-12-19：排查「scrollTo 说 SUCCESS 但截图没到目标」时记下命中的 bounds。
+                    runCatching { device.debugLog("scrollTo hit ${hit?.value?.bounds} attempts=$attempts intent=${step.target?.intent?.take(40)}") }
                     if (step.save != null) savedValue = hit.value.node?.let { it.text ?: it.desc }?.let(::JsonPrimitive)
                     return trace(Outcome.SUCCESS)
                 }
@@ -540,6 +557,12 @@ class Runner(
                     "collect" -> Builtins.collect(hit.value.node, step.with)
                     "read" -> hit.value.node?.let { it.text?.takeIf(String::isNotEmpty) ?: it.desc }?.let(::JsonPrimitive)
                     else -> hit.value.node?.let { it.text ?: it.desc }?.let(::JsonPrimitive)
+                }
+                if (step.save != null && step.action == "read") {
+                    // 只进 debug 日志（不进 StepTrace）：排查 bottomBefore/bottomAfter 这类数字比较
+                    val raw = (savedValue as? JsonPrimitive)?.content.orEmpty()
+                    val nums = Regex("\\d+").findAll(raw).map { it.value }.toList()
+                    runCatching { device.debugLog("read ${step.save} nums=$nums") }
                 }
             }
 

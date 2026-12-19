@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 「天使」主题配色（绝区零 · 偶像团体）：粉 / 紫 / 水蓝 pastel。文字色都对白底或浅底保持 ≥4.3:1 对比度。 -->
+<resources>
+    <!-- 文字 -->
+    <color name="angel_ink">#3E2A55</color>
+    <color name="angel_ink_soft">#6B5A80</color>
+    <color name="angel_purple_deep">#5E2F8F</color>
+    <color name="angel_hint">#85709A</color>
+    <color name="angel_note_text">#7A2E5E</color>
+    <color name="angel_disabled_text">#9C8EAA</color>
+
+    <!-- 强调（主按钮渐变两端，白字对比度 ≥5:1） -->
+    <color name="angel_pink_deep">#C2387E</color>
+    <color name="angel_violet_deep">#7B4FC9</color>
+    <color name="angel_pink_deep_pressed">#A12A68</color>
+    <color name="angel_violet_deep_pressed">#6340AA</color>
+
+    <!-- pastel -->
+    <color name="angel_pink">#F28DC0</color>
+    <color name="angel_pink_soft">#FFD6EA</color>
+    <color name="angel_blush">#FFEFF7</color>
+    <color name="angel_lavender">#E5D9FF</color>
+    <color name="angel_lavender_deep">#A98BD6</color>
+    <color name="angel_aqua">#8FD9E4</color>
+    <color name="angel_aqua_soft">#D9F4F8</color>
+    <color name="angel_sky">#8FC3F2</color>
+    <color name="angel_mist">#F1F7FD</color>
+
+    <!-- 表面 -->
+    <color name="angel_card">#F7FFFFFF</color>
+    <color name="angel_card_stroke">#F6C9E0</color>
+    <color name="angel_input_stroke">#D6B9E6</color>
+    <color name="angel_secondary_stroke">#EBA8CB</color>
+    <color name="angel_pressed_fill">#FFE6F2</color>
+    <color name="angel_disabled_bg">#F1ECF4</color>
+    <color name="angel_disabled_stroke">#E2D8E8</color>
+    <color name="angel_note_bg">#FFF1F7</color>
+    <color name="angel_status_bg">#F5F0FF</color>
+    <color name="angel_shadow">#F2A0C8</color>
+    <color name="angel_ripple">#33C2387E</color>
+</resources>

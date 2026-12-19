@@ -375,6 +375,10 @@ class AgentService : AccessibilityService(), Device {
             else packageManager.getLaunchIntentForPackage(packageName)
                 ?: Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(packageName)
         val display = display
+        // 2026-12-18 实测：虚拟屏上用 MAIN/CATEGORY_LAUNCHER 的 launcher intent 起微信，会以 ~1 次/秒
+        // 被系统 ActivityRelaunch 重建（UI 一闪一闪）；同一个组件换成「只有 component 的 intent」就稳定。
+        val launchIntent = if (display != 0 && packageName == "com.tencent.mm" && intent.component != null)
+            Intent().setComponent(intent.component) else intent
         android.util.Log.i("PhoneAgent", "launch pkg=$packageName url=$url display=$display fg0=${foreground(0)}")
         // An app is on one display at a time: starting it here would pull it from under the user (MainActivity says why).
         if (display != 0 && foreground(0) == packageName) return false
@@ -395,7 +399,12 @@ class AgentService : AccessibilityService(), Device {
         } else if (Background.owns(display)) {
             // Role mode: our display is trusted and public, so we may start other apps on it. The display is new
             // each run (Background.release), so the app starts at its start screen without a back key.
-            if (!startSafely(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), ActivityOptions.makeBasic().setLaunchDisplayId(display).toBundle())) return false
+            // 2026-12-18 实测：带 FLAG_ACTIVITY_NEW_TASK 的 startActivity 起微信会触发 ~1/s 的 ActivityRelaunch；
+            // shell 的 am start --display（不带 NEW_TASK）稳定。有 shell 服务时微信改走它。
+            val comp = launchIntent.component
+            val viaShell = packageName == "com.tencent.mm" && comp != null &&
+                runCatching { Shell.server?.start(comp.flattenToString(), display) == true }.getOrDefault(false)
+            if (!viaShell && !startSafely(launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), ActivityOptions.makeBasic().setLaunchDisplayId(display).toBundle())) return false
         } else {
             // An app may not start another app on a display it doesn't own; the shell user may.
             // intent.component is unset for a url launch (setPackage only), so resolve it (T-011).

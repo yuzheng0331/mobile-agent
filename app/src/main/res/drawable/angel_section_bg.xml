@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 分区标题胶囊：粉→薰衣草→水蓝横向渐变，白色描边。文字用深紫，对比度 >7:1。 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:angle="0"
+        android:centerColor="@color/angel_lavender"
+        android:endColor="@color/angel_aqua_soft"
+        android:startColor="@color/angel_pink_soft" />
+    <corners android:radius="999dp" />
+    <stroke
+        android:width="1.5dp"
+        android:color="#FFFFFF" />
+</shape>

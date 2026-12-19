@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 四角闪光（水蓝），卡片角落点缀。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="16dp"
+    android:height="16dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="@color/angel_aqua"
+        android:pathData="M12,0C13,7 17,11 24,12C17,13 13,17 12,24C11,17 7,13 0,12C7,11 11,7 12,0z" />
+</vector>

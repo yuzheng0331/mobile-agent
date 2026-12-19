@@ -133,7 +133,7 @@ object ShellServer {
 
         // Only on displays this server made: never the user's main display.
         @Synchronized
-        private fun ours(displayId: Int) = displayId in displays
+        private fun ours(displayId: Int) = displayId in displays || Background.owns(displayId)   // 角色模式自建屏也可用（2026-12-18）
 
         private fun run(vararg command: String): Boolean {
             val process = ProcessBuilder(*command).redirectErrorStream(true).start()

@@ -27,7 +27,9 @@ object Background {
     // OWN_CONTENT_ONLY 0x8, SUPPORTS_TOUCH 0x40, ROTATES_WITH_CONTENT 0x80, DESTROY_CONTENT_ON_REMOVAL 0x100,
     // TRUSTED 0x400, OWN_DISPLAY_GROUP 0x800, ALWAYS_UNLOCKED 0x1000, TOUCH_FEEDBACK_DISABLED 0x2000, OWN_FOCUS 0x4000,
     // STEAL_TOP_FOCUS_DISABLED 0x10000. Without PUBLIC accessibility sees no windows on it.
-    private const val FLAGS = 0x17dc9
+    // 0x200 = SHOULD_SHOW_SYSTEM_DECORATIONS：2026-12-17 实测，vivo 上不加这个微信在虚拟屏里约 1 秒后被
+    // relaunch 循环拖成黑屏（wins=-1、OCR 0 框）；加上之后界面能一直可读（relaunch 仍在）。
+    private const val FLAGS = 0x17fc9
 
     // One per run (see release).
     @Volatile private var own: VirtualDisplay? = null

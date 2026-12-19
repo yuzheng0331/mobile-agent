@@ -109,6 +109,12 @@ private class Parser(private val text: String) {
             val item = or(); expect(")")
             Expr.Fn("indexOf", list, listOf(list, item))
         }
+        "above" -> {
+            expect("(")
+            val list = or(); expect(",")
+            val item = or(); expect(")")
+            Expr.Fn("above", list, listOf(list, item))
+        }
         "slice" -> {
             expect("(")
             val all = mutableListOf(or())
@@ -181,6 +187,11 @@ fun Expr.type(scope: Map<String, Type>): Type = when (this) {
             val listType = args[0].type(scope)
             require(listType is Type.ListOf) { "indexOf takes a list and an item" }
             require(comparable(args[1].type(scope), listType.item)) { "indexOf item type does not match list" }
+        }
+        "above" -> Type.ListOf(STRING).also {
+            val listType = args[0].type(scope)
+            require(listType is Type.ListOf && listType.item.isScalar("string")) { "above takes a list of strings and a keyword" }
+            need(args[1], scope, "string")
         }
         "slice" -> {
             val listType = args[0].type(scope)
@@ -289,6 +300,12 @@ fun Expr.eval(vars: Map<String, JsonElement>): JsonElement = when (this) {
             val items = args[0].eval(vars).jsonArray
             val target = args[1].eval(vars)
             JsonPrimitive(items.indexOfFirst { same(it, target) })
+        }
+        "above" -> {
+            // 2026-12-19 小红书账号面板：按「小红书号 …」行取它上一行的昵称，不依赖屏幕区域。
+            val items = args[0].eval(vars).jsonArray.map { it.jsonPrimitive.content }
+            val kw = args[1].eval(vars).jsonPrimitive.content
+            JsonArray(items.indices.drop(1).filter { kw in items[it] }.map { JsonPrimitive(items[it - 1] + "\n" + items[it]) })
         }
         "slice" -> {
             val items = args[0].eval(vars).jsonArray

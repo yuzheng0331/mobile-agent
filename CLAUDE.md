@@ -2,6 +2,8 @@
 
 侧载安装的安卓 App，通过无障碍服务执行任务包。设计见 `docs/ARCHITECTURE.md`，难回退的决定记 `docs/DECISIONS.md`。
 
+**现状速览（2026-12-19）**：发布版 4 个包 —— `douyin-task` 0.5.12、`xhs-task` 0.4.4+desc、`xhs-comment` 0.1.0+nodup.1、`wechat-task` 0.8.9。小红书只留本体 + 系统分身；微信单号。主题「妄想天使」。已删 `wechat-follow-account`、`wechat-switch-account`、`xhs-carrier-task`。
+
 ## 开工顺序（每次都做）
 
 1. 本文件：纪律、角色与通道、分档、不变量。
@@ -17,6 +19,8 @@
 - **改包必测。** 改 `packs/*.json` 后立刻 `:core:test`；夹具不同步就是红，不许绕过。
 - **完成 = 三样齐。** 断言输出 + 退出码 + 决定性产物读过。缺一条就说「部分完成」，并写明缺哪条。
 - **用户给的实测立刻入档。** 用户口述的事实（文案、界面结构、并发限制）当天写进 `docs/STATE.md` 并标「用户实测」。
+- **删数据前先打印再删。** 删除条件必须只匹配目标 id；`DELETE` 之前先把命中的 id/条数打印出来（2026-12-19 误删 161 条 submissions 的教训）。
+- **文档整体重写，不要增量。** （2026-12-19 用户要求） STATE / DECISIONS / ARCHITECTURE / README / INDEX / 本文件：每次改动后直接重写整篇为当前事实，不往末尾追加。
 
 ## 角色与通道
 
@@ -28,8 +32,10 @@
 
 ```powershell
 codex exec --skip-git-repo-check -m gpt-6.1-sol -c model_reasoning_effort="<low|medium|high>" -c service_tier="default" --sandbox workspace-write "<卡>"
-agy --model <模型> --dangerously-skip-permissions '--print=<指令>'
+agy --model <模型> --dangerously-skip-permissions --print "<指令>"
 ```
+
+（agy 的提示词要用单个参数传或走 stdin；`Start-Process -ArgumentList` 会把空格拆成多个参数。）
 
 模型强度序：`hydrogen < neon < carbon`。实测耗时：`neon-low` 140–190s（机械改动）、`carbon-medium` 610–810s（单模块）、`carbon-high` 600–800s（评审/研究）。
 `xhigh`/`max` 只在明确要求时用。**失败转移**：agy 超时/拒答/没改文件 → 同一张卡原样转 Codex。
@@ -39,7 +45,7 @@ agy --model <模型> --dangerously-skip-permissions '--print=<指令>'
 | T1 微改（≤30 行、单文件） | agy `neon-low` | `neon-high`、Codex `low` |
 | T2 新能力（单模块） | agy `neon-high` | `claude-opus-5-5-low`、Codex `medium` |
 | T3 结构性（跨模块/改不变量/改包格式） | agy `neon-xhigh` | `claude-opus-5-5-medium`、Codex `high` |
-| 研究单 / 找法评审 | agy `carbon-high`（重档） | 退路 `claude-opus-5-5-high` |
+| UI 美化 | agy `claude-opus-5-5-medium` | — |
 
 **不用 sonnet 档。** `neon` 可开到 `xhigh`，但只在需要时用。
 
@@ -61,9 +67,11 @@ agy --model <模型> --dangerously-skip-permissions '--print=<指令>'
 
 - Gradle 8.11 要 JDK 17–21：`~/.jdks/jbr-21.0.11`（Android Studio 自带 JBR 25 跑不了）。
 - `JAVA_HOME=~/.jdks/jbr-21.0.11`、`GRADLE_USER_HOME=D:/phone-agent/.gradle/isolated-home`，`./gradlew --offline :core:test :app:assembleDebug`。
-- `core` 是纯 Kotlin：逻辑放这里，用脚本化帧测试（`CoreTest.kt`）。
+- `core` 是纯 Kotlin：逻辑放这里，用脚本化帧测试（`CoreTest.kt`）。当前约 375 条（3 skipped）。
+- 真机：vivo Neo5 Android 14 / 1080×2400；ADB 无线地址会变，`adb mdns services` 找回（2026-12-19 是 `192.168.10.100:40899`）。
 - 坑：本机 Git Bash 的 heredoc 会把 `\\` 折叠；含反斜杠的文件用编辑工具写。
 - 坑：`local.properties` 用正斜杠（`sdk.dir=C:/Users/<user>/AppData/Local/Android/Sdk`）。
+- 装 APK 会丢 companion role，装完要：无障碍开关一次 → 打开 MainActivity → `CLASSPATH=$(pm path) nohup app_process / dev.phoneagent.app.shell.ShellServer …`。
 
 ## 不变量
 
@@ -94,6 +102,7 @@ agy --model <模型> --dangerously-skip-permissions '--print=<指令>'
 - 信任边界（包加载、平台数据）做校验；边界内依赖类型。
 - 新增找法、预期或动作：在 `Builtins` 注册，并在同一次改动里加测试。
 - 等待由事件驱动（`awaitSettle`），不写固定 sleep。
+- 界面文案与控件顺序由用户维护；改 UI 只做表现层，不动逻辑。
 
 ## 证据与断言
 
@@ -108,12 +117,15 @@ agy --model <模型> --dangerously-skip-permissions '--print=<指令>'
 - **单次观测当机制**：一次报错判成架构限制，实际只是配置默认值不同。
 - **测试通过≠平台通过**：桌面 JVM 正则合法、Android ICU 要求转义，119 条单测全绿仍真机崩。
 - **弱判据造成假通过**：`expect:"小红书号"` 在编辑资料页也成立 → 报 SUCCESS 其实点错；预期必须挑**只在该状态出现**的字符串。
+- **删多了**：授权「撤两条」却按任务筛选删了 161 条（2026-12-19），积分 586→425 无法补回。
 
 ## 文档
 
-- 地图 `docs/INDEX.md`，现状 `docs/STATE.md`，理由 `docs/DECISIONS.md`；主控规程即本文件。
+- 地图 `docs/INDEX.md`，现状 `docs/STATE.md`，理由 `docs/DECISIONS.md`，设计 `docs/ARCHITECTURE.md`；主控规程即本文件。
+- 用户要求（2026-12-19）：所有现行 md 整体重写，不要增量追加。历史研究（docs/ocr-experiments.md、docs/virtual-display-experiments.md、docs/research/、specs/、reports/）保留为归档，不再改。
 - 子智能体不改 `docs/` 和 `specs/`，回执写 `reports/`。
 
 ## 隐私
 
 - 不提交 `tools/probe/out/` 或任何未脱敏的界面树、截图；加测试夹具前先替换昵称与消息文字。
+- App 图标来源：妄想天使 千夏（《绝区零》/ miHoYo）网图，仅作本机侧载用途。

@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 窗口背景：粉白 → 薰衣草 → 水蓝的竖向渐变，四角散落星星 / 爱心 / 闪光。卡片盖在上面，点缀只在边缘露出。 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:centerColor="#F6EEFF"
+                android:endColor="#E4F6FA"
+                android:startColor="#FFF0F7"
+                android:type="linear" />
+        </shape>
+    </item>
+    <!-- 右上一抹粉色光晕 -->
+    <item
+        android:width="260dp"
+        android:height="260dp"
+        android:gravity="top|end"
+        android:end="-90dp"
+        android:top="-70dp">
+        <shape android:shape="oval">
+            <gradient
+                android:endColor="#00FFD6EA"
+                android:gradientRadius="130dp"
+                android:startColor="#88FFC4E1"
+                android:type="radial" />
+        </shape>
+    </item>
+    <!-- 左下一抹水蓝光晕 -->
+    <item
+        android:width="300dp"
+        android:height="300dp"
+        android:bottom="-110dp"
+        android:gravity="bottom|start"
+        android:start="-110dp">
+        <shape android:shape="oval">
+            <gradient
+                android:endColor="#00D9F4F8"
+                android:gradientRadius="150dp"
+                android:startColor="#99BDEAF2"
+                android:type="radial" />
+        </shape>
+    </item>
+    <item
+        android:width="14dp"
+        android:height="14dp"
+        android:drawable="@drawable/ic_angel_star"
+        android:gravity="top|start"
+        android:start="6dp"
+        android:top="120dp" />
+    <item
+        android:width="10dp"
+        android:height="10dp"
+        android:drawable="@drawable/ic_angel_sparkle"
+        android:gravity="top|end"
+        android:end="5dp"
+        android:top="220dp" />
+    <item
+        android:width="12dp"
+        android:height="12dp"
+        android:drawable="@drawable/ic_angel_heart"
+        android:gravity="center_vertical|start"
+        android:start="4dp" />
+    <item
+        android:width="14dp"
+        android:height="14dp"
+        android:drawable="@drawable/ic_angel_star"
+        android:end="6dp"
+        android:gravity="center_vertical|end"
+        android:top="140dp" />
+    <item
+        android:width="12dp"
+        android:height="12dp"
+        android:bottom="160dp"
+        android:drawable="@drawable/ic_angel_sparkle"
+        android:gravity="bottom|start"
+        android:start="5dp" />
+    <item
+        android:width="12dp"
+        android:height="12dp"
+        android:bottom="60dp"
+        android:drawable="@drawable/ic_angel_heart"
+        android:end="5dp"
+        android:gravity="bottom|end" />
+</layer-list>

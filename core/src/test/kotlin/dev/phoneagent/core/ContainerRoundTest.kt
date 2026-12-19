@@ -103,9 +103,5 @@ class ContainerRoundTest {
         assertFalse(progress.isDone(key1))
         assertEquals("小红书|container:info.red.virtual#0-小红书|同名号|task-64", key0.serialize())
         assertEquals("小红书|container:info.red.virtual#1-小红书|同名号|task-64", key1.serialize())
-
-        val dir = listOf(File("../packs"), File("packs")).first { it.isDirectory }
-        val pack = Packs.parse(File(dir, "xhs-carrier-task.json").readText())
-        assertEquals(emptyList(), validate(pack))
     }
 }

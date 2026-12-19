@@ -66,6 +66,11 @@ object Builtins {
                 override val needs = setOf("ocr")
                 override fun find(frame: Frame, spec: JsonObject, registry: Registry) = ocrAllText(frame, spec)
             },
+            // 2026-12-18：锚点算出的点下方最近的纯数字 OCR（如爱心图标下方的点赞数）。
+            "ocrUnder" to object : Finder {
+                override val needs = setOf("ocr")
+                override fun find(frame: Frame, spec: JsonObject, registry: Registry) = ocrUnder(frame, spec)
+            },
         ),
         expectations = mapOf(
             "anyText" to Expectation { frame, arg -> texts(arg).let { (words, region) -> words.any { onScreen(frame, it, region) } } },
@@ -115,6 +120,7 @@ object Builtins {
         "assert" to Action(needsTarget = false) { _, _, _ -> true },
         "progressGuard" to Action(needsTarget = false) { _, _, _ -> true },
         "progressDone" to Action(needsTarget = false) { _, _, _ -> true },
+        "progressPending" to Action(needsTarget = false) { _, _, _ -> true },
         "verifyText" to Action(needsTarget = false) { _, _, _ -> true },
             // Reads rows, taps nothing; Runner.runStep calls collect(...) below to build the saved array.
             "collect" to Action(needsTarget = true) { _, _, _ -> true },
@@ -326,6 +332,39 @@ object Builtins {
         return Target(bounds, UiNode(text = lines.joinToString("\n") { it.second }, bounds = bounds, children = children))
     }
 
+    /**
+     * 锚点文字按 ocrAt 的 dx/dy/unit 规则算出一个点，再取该点下方最近的纯数字 OCR 框的文本。
+     * 用于「爱心图标下方的数字」：底栏数字的 OCR 顺序按框的 top 排（tiny y 差会打乱从左到右），
+     * lastnum 会拿到别的数（2026-12-18 实测拿到了最左边的点赞数）。
+     */
+    private fun ocrUnder(frame: Frame, spec: JsonObject): Target? {
+        val arg = spec.getValue("ocrUnder").jsonObject
+        val want = arg.getValue("text").jsonPrimitive.content.filterNot(Char::isWhitespace)
+        val dx = arg.getValue("dx").jsonPrimitive.double
+        val dy = arg.getValue("dy").jsonPrimitive.double
+        val anchor = arg["unit"]?.jsonPrimitive?.content == "anchor"
+        val box = area(frame, spec)
+        val hits = ocrHits(frame, box)
+        val anchorHit = hits.firstOrNull { want in it.second }?.first ?: return null
+        val bw = (anchorHit.bounds.right - anchorHit.bounds.left).toDouble().takeIf { anchor && it > 0 } ?: frame.width.toDouble()
+        val bh = (anchorHit.bounds.bottom - anchorHit.bounds.top).toDouble().takeIf { anchor && it > 0 } ?: frame.height.toDouble()
+        val px = anchorHit.bounds.centerX + dx * bw
+        val py = anchorHit.bounds.centerY + dy * bh
+        val below = hits.map { it.first }
+            .filter { h ->
+                val cx = h.bounds.centerX.toDouble()
+                val cy = h.bounds.centerY.toDouble()
+                val text = h.text.filterNot(Char::isWhitespace)
+                text.isNotEmpty() && text.all(Char::isDigit) &&
+                    kotlin.math.abs(cx - px) <= 0.9 * bw &&
+                    cy > py + 0.3 * bh && cy < py + 3.0 * bh
+            }
+            .minByOrNull { kotlin.math.abs(it.bounds.centerY - py) }
+            ?: return null
+        val t = below.text.filterNot(Char::isWhitespace)
+        return Target(below.bounds, UiNode(text = t, bounds = below.bounds))
+    }
+
     /** OCR hits in `box` (null: whole screen), each paired with its text, whitespace stripped (OCR spaces vary). */
     private fun ocrHits(frame: Frame, box: Box?): List<Pair<TextHit, String>> = frame.ocr(box).map { it to it.text.filterNot(Char::isWhitespace) }
 
@@ -365,6 +404,8 @@ object Builtins {
         val allowBlank = spec["allowBlank"]?.jsonPrimitive?.boolean == true
         val onlyBlank = spec["blank"]?.jsonPrimitive?.boolean == true
         val overlap = spec["overlap"]?.jsonPrimitive?.boolean == true
+        val anchorOnScreen = spec["anchorOnScreen"]?.jsonPrimitive?.boolean == true
+        val anchorAbove = spec["anchorAbove"]?.takeIf { it is JsonPrimitive && it.isString }?.jsonPrimitive?.content
         val wantClass = spec["class"]?.let {
             require(it is JsonPrimitive && it.isString && it.content.isNotBlank()) { "$name class needs non-blank text" }
             it.content
@@ -389,6 +430,18 @@ object Builtins {
             }
             else -> throw IllegalArgumentException("$name needs non-blank text or an anchor object")
         } ?: return null
+        if (anchorOnScreen) {
+            val b = anchor.bounds
+            if (!(b.right > b.left && b.bottom > b.top && b.left >= 0 && b.top >= 0 &&
+                    b.right <= frame.width && b.bottom <= frame.height)) return null
+        }
+        if (anchorAbove != null) {
+            // 2026-12-19 小红书：文案还必须完全在「说点什么...」那一栏之上（树里底部输入条）。
+            val bar = frame.nodes().firstOrNull {
+                it.text?.contains(anchorAbove) == true || it.desc?.contains(anchorAbove) == true
+            } ?: return null
+            if (anchor.bounds.bottom > bar.bounds.top) return null
+        }
         return frame.nodes().filter {
             it !== anchor &&
                 (if (onlyBlank) it.text.isNullOrBlank() && it.desc.isNullOrBlank() else (allowBlank || !it.text.isNullOrBlank())) &&

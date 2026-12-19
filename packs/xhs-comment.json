@@ -1,7 +1,7 @@
 {
  "schemaVersion": 1,
  "id": "xhs-comment",
- "version": "0.1.0+nodup",
+ "version": "0.1.0+nodup.1",
  "author": "phone-agent",
  "requires": [
   "com.xingin.xhs",
@@ -255,7 +255,13 @@
     ]
    },
    "timeoutMs": 4000,
-   "onStuck": "ignore"
+   "onStuck": "ignore",
+   "expect": {
+    "anyText": [
+     "有什么我能帮你的吗？"
+    ]
+   },
+   "maxRetry": 2
   },
   {
    "do": "tap",

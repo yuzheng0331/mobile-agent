@@ -119,7 +119,17 @@ class MainActivity : Activity() {
         inBackground = CheckBox(this).apply {
             textSize = 16f
             isChecked = Background.wanted(context)
-            setOnCheckedChangeListener { _, on -> Background.want(context, on) }
+            setOnCheckedChangeListener { _, on ->
+                Background.want(context, on)
+                // 2026-12-20：新用户配好对（shell 模式）后一勾「后台运行」，就顺手把 role 拿到，
+                // 不用等下次 shell 重连或重启。
+                if (on && !Background.hasRole(context) && Shell.server != null) {
+                    Thread {
+                        Background.restoreRole(context)
+                        handler.post { refresh() }
+                    }.start()
+                }
+            }
         }
         val packColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val packs = loadPacks()
@@ -557,12 +567,15 @@ class MainActivity : Activity() {
         super.onResume()
         // The launcher may get the role back while this screen is up.
         Background.onChange = { runOnUiThread(::refresh) }
+        // 2026-12-20：重启后 App 先起来、无障碍服务后连上——服务连上时也要刷新那行“无障碍服务：已开启”。
+        AgentService.onStateChange = { runOnUiThread(::refresh) }
         refresh()
         retryRoleRestore()
     }
 
     override fun onPause() {
         Background.onChange = null
+        AgentService.onStateChange = null
         roleRetry?.let { handler.removeCallbacks(it) }
         roleRetry = null
         super.onPause()
@@ -575,27 +588,44 @@ class MainActivity : Activity() {
      */
     private var roleRetry: Runnable? = null
 
+    // 2026-12-20：恢复流程里有无线调试连接（最长 15 秒），不能在主线程跑——
+    // 否则 onResume 会被卡 >5 秒，系统判 ANR 直接杀进程。
+    @Volatile private var roleRetryBusy = false
+
     private fun retryRoleRestore(attempt: Int = 0) {
         roleRetry?.let { handler.removeCallbacks(it) }
         roleRetry = null
         if (!Background.wanted(this) || !Background.lostRole(this)) return
-        // 没有 shell 服务就先把它拉起来：配过一次对之后密钥在 filesDir/adb，重连不需要用户操作。
-        if (Shell.server == null) {
-            Log.i(TAG, "后台模式：先起 shell 服务（配对过就会自己连上）")
-            runCatching { AdbLauncher.start(this) }
-        }
-        if (Background.restoreRole(this)) {
-            Log.i(TAG, "后台模式：授权已自动恢复")
-            refresh()
-            return
-        }
-        if (attempt >= 10) {
-            Log.i(TAG, "后台模式：自动恢复放弃（试了 $attempt 次），等用户配对无线调试")
-            return
-        }
-        val next = Runnable { retryRoleRestore(attempt + 1) }
-        roleRetry = next
-        handler.postDelayed(next, 30_000)
+        if (roleRetryBusy) return
+        roleRetryBusy = true
+        Thread {
+            runCatching {
+                // 没有 shell 服务就先把它拉起来：配过一次对之后密钥在 filesDir/adb，重连不需要用户操作。
+                if (Shell.server == null) {
+                    Log.i(TAG, "后台模式：先起 shell 服务（配对过就会自己连上）")
+                    AdbLauncher.start(this)
+                }
+            }.onFailure { Log.i(TAG, "后台模式：起 shell 服务出错：$it") }
+            val restored = runCatching { Background.restoreRole(this) }
+                .onFailure { Log.i(TAG, "后台模式：恢复授权出错：$it") }
+                .getOrDefault(false)
+            roleRetryBusy = false
+            if (restored) {
+                Log.i(TAG, "后台模式：授权已自动恢复")
+                handler.post { refresh() }
+                return@Thread
+            }
+            if (attempt >= 10) {
+                Log.i(TAG, "后台模式：自动恢复放弃（试了 $attempt 次），等用户配对无线调试")
+                return@Thread
+            }
+            handler.post {
+                if (!Background.wanted(this) || !Background.lostRole(this)) return@post
+                val next = Runnable { retryRoleRestore(attempt + 1) }
+                roleRetry = next
+                handler.postDelayed(next, 30_000)
+            }
+        }.start()
     }
 
     private fun refresh() {
@@ -1995,6 +2025,7 @@ class MainActivity : Activity() {
         var qrHandle: String? = null
         // No role and no shell server: start one over wireless debugging (it also gives the role back).
         if (background && !Background.hasRole(app) && Shell.server == null) AdbLauncher.start(app)
+        if (background && !Background.hasRole(app) && Shell.server != null) Background.restoreRole(app)
         // Neither role nor shell server: run on the main display rather than not at all.
         val display = when {
             !background -> 0
@@ -2159,6 +2190,7 @@ class MainActivity : Activity() {
                 }
                 // No role and no shell server: start one over wireless debugging (it also gives the role back).
                 if (background && !Background.hasRole(app) && Shell.server == null) AdbLauncher.start(app)
+                if (background && !Background.hasRole(app) && Shell.server != null) Background.restoreRole(app)
                 // Neither role nor shell server: run on the main display rather than not at all.
                 val display = if (!background) 0 else Background.display(app, metrics.bounds.width(), metrics.bounds.height() - statusBar, dpi) ?: 0
                 val lines = mutableListOf<String>()

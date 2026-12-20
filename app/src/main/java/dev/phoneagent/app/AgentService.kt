@@ -122,6 +122,7 @@ class AgentService : AccessibilityService(), Device {
 
     override fun onServiceConnected() {
         instance = this
+        onStateChange?.invoke()
         running(this, true)
         // A run cut short (crash, killed) may have left our input method selected: give the keyboard back.
         useFastCores(false)
@@ -163,11 +164,13 @@ class AgentService : AccessibilityService(), Device {
     // Only a proper unbind gets here (the user turning the service off); a killed process never does.
     override fun onUnbind(intent: Intent?): Boolean {
         running(this, false)
+        onStateChange?.invoke()
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
         instance = null
+        onStateChange?.invoke()
         super.onDestroy()
     }
 
@@ -712,6 +715,9 @@ class AgentService : AccessibilityService(), Device {
     companion object {
         @Volatile var instance: AgentService? = null
             private set
+
+        /** 服务连上/断开时通知界面刷新（MainActivity 里那行「无障碍服务：已开启/未开启」）。 */
+        @Volatile var onStateChange: (() -> Unit)? = null
 
         /**
          * Android doesn't rebind an accessibility service whose process was killed (a permission change, low

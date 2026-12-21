@@ -19,7 +19,7 @@ import dev.phoneagent.app.R
 object TaskBadgeNotifier {
     private const val CHANNEL = "new_tasks_badge"
     private const val ID = 8101
-    private const val ALERT_CHANNEL = "new_tasks_alert"
+    private const val ALERT_CHANNEL = "new_tasks_alert_high"
     private const val ALERT_ID = 8102
 
     fun sync(context: Context, count: Int) {
@@ -32,7 +32,7 @@ object TaskBadgeNotifier {
             },
         )
         manager.createNotificationChannel(
-            NotificationChannel(ALERT_CHANNEL, "新任务提醒（声音）", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            NotificationChannel(ALERT_CHANNEL, "新任务提醒（悬浮）", NotificationManager.IMPORTANCE_HIGH).apply {
                 setShowBadge(false)
                 enableVibration(true)
             },

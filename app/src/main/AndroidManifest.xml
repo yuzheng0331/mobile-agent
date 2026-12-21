@@ -47,6 +47,10 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".SiteWebActivity"
+            android:exported="false" />
+
         <service
             android:name=".AgentService"
             android:exported="true"

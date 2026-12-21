@@ -123,9 +123,6 @@ class MainActivity : Activity() {
     private val commentAccounts by lazy { getSharedPreferences("comment_accounts", MODE_PRIVATE) }
     /** 2026-12-21 用户要求：先隐藏小红书评论号选号入口；小红书任务（xhs-task）不会跑评论要求。 */
     private val showXhsCommentUi = false
-    /** 内嵌网站 WebView 的 <input type=file> 选择回调（一键上传截图/说明图片要用）。 */
-    private var siteWebFileCallback: android.webkit.ValueCallback<Array<Uri>>? = null
-    private val SITE_WEB_FILE_CHOOSER = 4201
     private val douyinCommentsPerAccount get() = commentAccounts.getInt("douyinCommentsPerAccount", 1).coerceAtLeast(1)
     private val skipXhs get() = commentAccounts.getBoolean("skipXhs", false)
     private val useContainerXhs get() = commentAccounts.getBoolean("useContainerXhs", false)
@@ -1329,127 +1326,13 @@ class MainActivity : Activity() {
             a.scheme == b.scheme && a.host.equals(b.host, ignoreCase = true) && port(a) == port(b)
     }
 
+    /** 应用内网站页面（独立 Activity；返回键先退网页历史，没有历史再回自动化界面）。 */
     private fun openSiteInApp() {
-        val url = BuildConfig.SITE_URL
-        if (url.isBlank()) {
+        if (BuildConfig.SITE_URL.isBlank()) {
             status.text = "未配置站点（local.properties 里加 SITE_URL）"
             return
         }
-        val dialog = Dialog(this)
-        val web = android.webkit.WebView(this).apply {
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.loadWithOverviewMode = true
-            settings.useWideViewPort = true
-            webChromeClient = object : android.webkit.WebChromeClient() {
-                override fun onShowFileChooser(
-                    webView: android.webkit.WebView?,
-                    filePathCallback: android.webkit.ValueCallback<Array<Uri>>?,
-                    fileChooserParams: android.webkit.WebChromeClient.FileChooserParams?,
-                ): Boolean {
-                    siteWebFileCallback?.onReceiveValue(null)
-                    siteWebFileCallback = filePathCallback
-                    val intent = fileChooserParams?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
-                        addCategory(Intent.CATEGORY_OPENABLE)
-                        type = "image/*"
-                    }
-                    return try {
-                        @Suppress("DEPRECATION")
-                        startActivityForResult(intent, SITE_WEB_FILE_CHOOSER)
-                        true
-                    } catch (e: Exception) {
-                        siteWebFileCallback = null
-                        filePathCallback?.onReceiveValue(null)
-                        false
-                    }
-                }
-            }
-            val site = siteHttp
-            val session = site?.current()
-            var injected = false
-            webViewClient = object : android.webkit.WebViewClient() {
-                override fun onPageFinished(view: android.webkit.WebView, pageUrl: String) {
-                    if (injected || session == null || !sameSiteOrigin(url, pageUrl)) return
-                    injected = true
-                    // 先看网页自己的会话：网页刷新过 token 时它比 App 的新，不能拿 App 的旧会话覆盖它（覆盖会让 supabase 用已用过的 refresh token 刷新失败、掉回登录页）。
-                    view.evaluateJavascript("localStorage.getItem('app-et5mojq7zncx-auth-token')") { result ->
-                        if (!dialog.isShowing) return@evaluateJavascript
-                        val stored = runCatching {
-                            val raw = Json.parseToJsonElement(result).jsonPrimitive.content
-                            parseWebSession(raw)
-                        }.getOrNull()
-                        when {
-                            stored != null && stored.userId == session.userId && stored.expiresAtMs > session.expiresAtMs -> {
-                                if (siteHttp === site) site?.adopt(stored)
-                            }
-                            stored == null || stored.userId != session.userId || stored.expiresAtMs < session.expiresAtMs -> {
-                                val value = JsonPrimitive(session.webStorageJson()).toString()
-                                view.evaluateJavascript("localStorage.setItem('app-et5mojq7zncx-auth-token', $value);") {
-                                    if (dialog.isShowing && sameSiteOrigin(url, view.url.orEmpty())) view.reload()
-                                }
-                            }
-                            // 过期时间相同：交给网页自己用现有会话（必要时它自己 refresh）
-                        }
-                    }
-                }
-            }
-            loadUrl(url)
-        }
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(web, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-            addView(Button(this@MainActivity).apply {
-                text = "关闭"
-                setOnClickListener { dialog.dismiss() }
-            })
-        }
-        dialog.setContentView(root)
-        val openedSite = siteHttp
-        dialog.setOnDismissListener {
-            siteWebFileCallback?.onReceiveValue(null)
-            siteWebFileCallback = null
-            if (openedSite == null || !sameSiteOrigin(url, web.url.orEmpty())) {
-                web.destroy()
-            } else {
-                web.evaluateJavascript("localStorage.getItem('app-et5mojq7zncx-auth-token')") { result ->
-                    runCatching {
-                        val raw = Json.parseToJsonElement(result).jsonPrimitive.content
-                        parseWebSession(raw)?.let { updated ->
-                            if (siteHttp === openedSite) openedSite.adopt(updated)
-                        }
-                    }
-                    web.destroy()
-                }
-            }
-        }
-        dialog.show()
-        dialog.window?.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
-        // 在网页里输入/选图时让内容让开键盘。
-        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-    }
-
-    /** 内嵌网站的文件选择（<input type=file>）：把系统选择器结果回传给 WebView。 */
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode == SITE_WEB_FILE_CHOOSER) {
-            val cb = siteWebFileCallback
-            siteWebFileCallback = null
-            if (cb != null) {
-                val uris = if (resultCode == RESULT_OK) {
-                    val out = mutableListOf<Uri>()
-                    val clip = data?.clipData
-                    if (clip != null) {
-                        for (i in 0 until clip.itemCount) out.add(clip.getItemAt(i).uri)
-                    } else {
-                        data?.data?.let { out.add(it) }
-                    }
-                    out.toTypedArray().takeIf { it.isNotEmpty() }
-                } else null
-                cb.onReceiveValue(uris)
-            }
-            return
-        }
-        super.onActivityResult(requestCode, resultCode, data)
+        startActivity(Intent(this, SiteWebActivity::class.java))
     }
 
     override fun onResume() {
@@ -1460,6 +1343,17 @@ class MainActivity : Activity() {
         AgentService.onStateChange = { runOnUiThread(::refresh) }
         refresh()
         retryRoleRestore()
+        // 网站页（SiteWebActivity）里可能刷新过会话并写回 PrefsSessionStore：这里跟上新会话
+        val cfg = SiteConfigStore(this).load()
+        val saved = PrefsSessionStore(this).load()
+        if (cfg != null && saved != null) {
+            if (siteHttp == null || siteHttp?.current()?.refreshToken != saved.refreshToken) {
+                val client = Client(cfg.base, cfg.domain, UrlConnectionTransport(), cfg.anonKey)
+                siteHttp = SiteHttp(client, saved, PrefsSessionStore(this), UrlConnectionTransport())
+            }
+            loginStatus.text = if (saved.expiresAtMs <= System.currentTimeMillis())
+                "会话已过期，请重新登录：${saved.userId}" else "已登录：${saved.userId}"
+        }
     }
 
     override fun onPause() {

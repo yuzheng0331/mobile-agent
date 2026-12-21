@@ -36,7 +36,9 @@
 - **主题**：妄想天使（粉/青/紫 pastel）；图标：妄想天使 千夏网图裁切（`res/mipmap-*/ic_launcher.png`）。
 - 文档全部重写（CLAUDE.md、README.md、docs/ARCHITECTURE.md、docs/STATE.md、docs/DECISIONS.md、docs/INDEX.md、app/CLAUDE.md、core/CLAUDE.md）。
 
-## 2026-12-21 完成\n\n- 完成情况卡片：结构化 progressCardBlocks + 主题卡片弹窗；按平台隔离号位（抖音/微信只显示账号，小红书 本体/系统分身）；任务名/平台缓存；登录后只显示 active 任务；隐藏 site userId 脏号位。\n- 「分享最近运行」按钮；最近的运行预览补末尾与 FAIL 行。\n- 小红书账号键统一为复合键 `昵称\n小红书号 N`（xhs-task 0.5.0 / xhs-comment 0.1.2），历史昵称键已迁移；评论号改下拉选号（优先昵称匹配）。\n- 登录支持昵称（Edge Function nickname-login 回退）；「打开网站」= 应用内 WebView，注入 App 会话免再登录，关闭时回写同用户会话。\n- 提交元数据：submitProof 带 account/instance，上传目录带 m-<base64url(平台|实例|账号)> 标记；登录后完成情况按网站 submissions 对账（marker task 覆盖）。\n- UI：Gemini Neon (High) 重排（分区卡、主次按钮、精简「后台运行」）；App 改名「妄想天使后援会-应援绳网」；小红书评论号入口隐藏，注明小红书任务不跑评论。\n- 版本 1.0.2 / versionCode 4。\n\n## 已知问题 / 风险
+## 2026-12-21 完成\n\n- 完成情况卡片：结构化 progressCardBlocks + 主题卡片弹窗；按平台隔离号位（抖音/微信只显示账号，小红书 本体/系统分身）；任务名/平台缓存；登录后只显示 active 任务；隐藏 site userId 脏号位。\n- 「分享最近运行」按钮；最近的运行预览补末尾与 FAIL 行。\n- 小红书账号键统一为复合键 `昵称\n小红书号 N`（xhs-task 0.5.0 / xhs-comment 0.1.2），历史昵称键已迁移；评论号改下拉选号（优先昵称匹配）。\n- 登录支持昵称（Edge Function nickname-login 回退）；「打开网站」= 应用内 WebView，注入 App 会话免再登录，关闭时回写同用户会话。\n- 提交元数据：submitProof 带 account/instance，上传目录带 m-<base64url(平台|实例|账号)> 标记；登录后完成情况按网站 submissions 对账（marker task 覆盖）。\n- UI：Gemini Neon (High) 重排（分区卡、主次按钮、精简「后台运行」）；App 改名「妄想天使后援会-应援绳网」；小红书评论号入口隐藏，注明小红书任务不跑评论。\n- 版本 1.0.2 / versionCode 4。
+- 1.0.3：内嵌网站 WebView 支持 `<input type=file>`（WebChromeClient.onShowFileChooser + onActivityResult，一键上传/说明图片能选图）；修会话覆盖（网页刷新过的 token 被 App 旧会话覆盖 → 掉登录页）：打开时比较本地会话与网页会话的过期时间，网页更新则采纳回 App；键盘 adjustResize。
+- 版本 1.0.3 / versionCode 5。\n\n## 已知问题 / 风险
 
 - **小红书后台运行可能不稳定**（发布备注）。
 - 小红书账号面板枚举偶发只读到 1 个号（`items=1`，fallback `lines(who)`）；下拉刷新只缓解。

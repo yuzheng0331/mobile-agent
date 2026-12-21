@@ -27,6 +27,7 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -40,6 +41,8 @@ import dev.phoneagent.app.site.SiteBootstrap
 import dev.phoneagent.app.site.SiteConfig
 import dev.phoneagent.app.site.SiteConfigStore
 import dev.phoneagent.app.site.SiteProof
+import dev.phoneagent.app.site.TaskAlertChecker
+import dev.phoneagent.app.site.TaskPollScheduler
 import dev.phoneagent.app.site.UrlConnectionTransport
 import dev.phoneagent.core.link.XhsShortLink
 import dev.phoneagent.core.pack.Pack
@@ -115,6 +118,10 @@ class MainActivity : Activity() {
     private lateinit var backgroundBadge: TextView
     private lateinit var backgroundDesc: TextView
     private lateinit var loginStatus: TextView
+    private lateinit var taskAlertBadgeContainer: FrameLayout
+    private lateinit var taskAlertBadgeText: TextView
+    private lateinit var mainScroll: ScrollView
+    private lateinit var tasksSectionCard: LinearLayout
 
     /** The logged-in user's site, once there is a session; null runs the pack without `site` steps. */
     private var siteHttp: SiteHttp? = null
@@ -203,7 +210,9 @@ class MainActivity : Activity() {
         }
 
         // ---- 1. 账号与站点（首卡 Hero） ----
-        val loginCard = angelCard(hero = true)
+        val loginCard = angelCard(hero = true).apply {
+            (layoutParams as? LinearLayout.LayoutParams)?.bottomMargin = 0
+        }
         loginCard.addView(TextView(this).apply {
             text = "妄想天使后援会-应援绳网"
             textSize = 20f
@@ -277,7 +286,63 @@ class MainActivity : Activity() {
             })
         }
         loginCard.addView(loginStatus)
-        column.addView(loginCard)
+        taskAlertBadgeText = TextView(this).apply {
+            textSize = 12f
+            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+            setTextColor(android.graphics.Color.WHITE)
+            gravity = Gravity.CENTER
+            minWidth = dp(24)
+            minHeight = dp(24)
+            setPadding(dp(7), dp(2), dp(7), dp(2))
+            includeFontPadding = false
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(999).toFloat()
+                setColor(0xFFE53935.toInt())
+                setStroke(dp(2), android.graphics.Color.WHITE)
+            }
+        }
+        taskAlertBadgeContainer = FrameLayout(this).apply {
+            isClickable = true
+            isFocusable = true
+            minimumWidth = dp(48)
+            minimumHeight = dp(48)
+            setPadding(dp(12), dp(10), dp(12), dp(12))
+            elevation = dp(6).toFloat()
+            visibility = View.GONE
+            addView(
+                taskAlertBadgeText,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    dp(24),
+                    Gravity.TOP or Gravity.END,
+                ),
+            )
+            setOnClickListener { onTaskAlertBadgeClick() }
+        }
+        val loginCardWrap = FrameLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = dp(16) }
+            addView(
+                loginCard,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                ),
+            )
+            addView(
+                taskAlertBadgeContainer,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.TOP or Gravity.END,
+                ),
+            )
+        }
+        column.addView(loginCardWrap)
 
         // ---- 2. 任务参数 ----
         val paramsCard = angelCard()
@@ -511,6 +576,7 @@ class MainActivity : Activity() {
 
         // ---- 4. 任务（核心主操作区） ----
         val tasksCard = angelCard(focus = true)
+        tasksSectionCard = tasksCard
         tasksCard.addView(sectionHeader("任务", badgeText = "主操作区", badgeTone = PillTone.BLUSH))
         tasksCard.addView(cardDivider())
         tasksCard.addView(Button(this).apply {
@@ -724,6 +790,7 @@ class MainActivity : Activity() {
                 insets
             }
         }
+        mainScroll = scroll
         setContentView(scroll)
         restoreSession()
     }
@@ -1278,12 +1345,48 @@ class MainActivity : Activity() {
 
     /** A session saved by an earlier login, restored so a restart doesn't require logging in again. */
     private fun restoreSession() {
-        val config = SiteConfigStore(this).load() ?: return
-        val session = PrefsSessionStore(this).load() ?: return
-        val client = Client(config.base, config.domain, UrlConnectionTransport(), config.anonKey)
-        siteHttp = SiteHttp(client, session, PrefsSessionStore(this), UrlConnectionTransport())
-        loginStatus.text = if (session.expiresAtMs <= System.currentTimeMillis())
-            "会话已过期，请重新登录：${session.userId}" else "已登录：${session.userId}"
+        syncSessionFromStore()
+        updateTaskAlertBadge()
+        TaskPollScheduler.schedule(applicationContext)
+    }
+
+    private fun syncSessionFromStore() {
+        val cfg = SiteConfigStore(this).load()
+        val saved = PrefsSessionStore(this).load()
+        if (cfg != null && saved != null) {
+            TaskAlertChecker.syncUser(applicationContext, saved.userId)
+            val current = siteHttp?.current()
+            if (current == null || current.userId != saved.userId || current.refreshToken != saved.refreshToken) {
+                val client = Client(cfg.base, cfg.domain, UrlConnectionTransport(), cfg.anonKey)
+                siteHttp = SiteHttp(client, saved, PrefsSessionStore(this), UrlConnectionTransport())
+            }
+            loginStatus.text = if (saved.expiresAtMs <= System.currentTimeMillis())
+                "会话已过期，请重新登录：${saved.userId}" else "已登录：${saved.userId}"
+        } else {
+            siteHttp = null
+            loginStatus.text = "未登录"
+            TaskAlertChecker.syncUser(applicationContext, null)
+        }
+    }
+
+    private fun updateTaskAlertBadge() {
+        val count = if (siteHttp == null) 0 else TaskAlertChecker.pendingCount(applicationContext)
+        if (count > 0) {
+            taskAlertBadgeText.text = count.toString()
+            taskAlertBadgeContainer.contentDescription = "有 $count 个新任务，点击查看"
+            taskAlertBadgeContainer.visibility = View.VISIBLE
+        } else {
+            taskAlertBadgeContainer.visibility = View.GONE
+        }
+    }
+
+    private fun onTaskAlertBadgeClick() {
+        TaskAlertChecker.markRead(applicationContext)
+        updateTaskAlertBadge()
+        mainScroll.post {
+            val targetY = (tasksSectionCard.top - dp(8)).coerceAtLeast(0)
+            mainScroll.smoothScrollTo(0, targetY)
+        }
     }
 
     private fun login(account: String, password: String) {
@@ -1310,6 +1413,10 @@ class MainActivity : Activity() {
                     PrefsSessionStore(this).save(session)
                     siteHttp = SiteHttp(client, session, PrefsSessionStore(this), UrlConnectionTransport())
                     loginStatus.text = "已登录：${session.userId}"
+                    TaskAlertChecker.reset(applicationContext, session.userId)
+                    updateTaskAlertBadge()
+                    TaskPollScheduler.schedule(applicationContext)
+                    TaskAlertChecker.checkAsync(applicationContext, reason = "login", forceQueue = true)
                 }.onFailure { e ->
                     loginStatus.text = "登录失败：${e.message}"
                 }
@@ -1341,24 +1448,26 @@ class MainActivity : Activity() {
         Background.onChange = { runOnUiThread(::refresh) }
         // 2026-12-20：重启后 App 先起来、无障碍服务后连上——服务连上时也要刷新那行“无障碍服务：已开启”。
         AgentService.onStateChange = { runOnUiThread(::refresh) }
+        TaskAlertChecker.onBadgeChanged = {
+            if (!isFinishing && !isDestroyed) {
+                syncSessionFromStore()
+                updateTaskAlertBadge()
+            }
+        }
         refresh()
         retryRoleRestore()
-        // 网站页（SiteWebActivity）里可能刷新过会话并写回 PrefsSessionStore：这里跟上新会话
-        val cfg = SiteConfigStore(this).load()
-        val saved = PrefsSessionStore(this).load()
-        if (cfg != null && saved != null) {
-            if (siteHttp == null || siteHttp?.current()?.refreshToken != saved.refreshToken) {
-                val client = Client(cfg.base, cfg.domain, UrlConnectionTransport(), cfg.anonKey)
-                siteHttp = SiteHttp(client, saved, PrefsSessionStore(this), UrlConnectionTransport())
-            }
-            loginStatus.text = if (saved.expiresAtMs <= System.currentTimeMillis())
-                "会话已过期，请重新登录：${saved.userId}" else "已登录：${saved.userId}"
+        // 网站页（SiteWebActivity）或后台检查里可能刷新过会话并写回 PrefsSessionStore：这里跟上新会话
+        syncSessionFromStore()
+        updateTaskAlertBadge()
+        if (siteHttp != null) {
+            TaskAlertChecker.checkAsync(applicationContext, reason = "resume")
         }
     }
 
     override fun onPause() {
         Background.onChange = null
         AgentService.onStateChange = null
+        TaskAlertChecker.onBadgeChanged = null
         roleRetry?.let { handler.removeCallbacks(it) }
         roleRetry = null
         super.onPause()
@@ -1948,17 +2057,24 @@ class MainActivity : Activity() {
         } else null
 
     private fun fetchSiteTaskList(site: SiteHttp, config: SiteConfig): Result<List<Task>> {
-        val client = Client(config.base, config.domain, UrlConnectionTransport(), config.anonKey)
-        // A token from yesterday would 401; refresh first when it has expired, and once more if the call fails.
-        if (site.current().expiresAtMs <= System.currentTimeMillis()) site.refreshNow()
-        var fetched = client.tasks(site.current())
-        if (fetched.isFailure && site.refreshNow()) fetched = client.tasks(site.current())
-        fetched.onSuccess { tasks ->
-            runCatching {
-                PrefsProgressTaskCache(applicationContext).save(tasks.map { ProgressTaskInfo(it.id, it.name, it.platform) })
-            }.onFailure { Log.w(TAG, "cache progress task names failed: ${it.message}") }
+        synchronized(TaskAlertChecker.sessionLock) {
+            PrefsSessionStore(applicationContext).load()?.let { latest ->
+                if (latest.userId == site.current().userId && latest.expiresAtMs >= site.current().expiresAtMs) {
+                    site.adopt(latest)
+                }
+            }
+            val client = Client(config.base, config.domain, UrlConnectionTransport(), config.anonKey)
+            // A token from yesterday would 401; refresh first when it has expired, and once more if the call fails.
+            if (site.current().expiresAtMs <= System.currentTimeMillis()) site.refreshNow()
+            var fetched = client.tasks(site.current())
+            if (fetched.isFailure && site.refreshNow()) fetched = client.tasks(site.current())
+            fetched.onSuccess { tasks ->
+                runCatching {
+                    PrefsProgressTaskCache(applicationContext).save(tasks.map { ProgressTaskInfo(it.id, it.name, it.platform) })
+                }.onFailure { Log.w(TAG, "cache progress task names failed: ${it.message}") }
+            }
+            return fetched
         }
-        return fetched
     }
 
     private fun fetchSiteTask(site: SiteHttp, config: SiteConfig, packId: String): FetchedSiteTask {

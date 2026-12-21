@@ -3,6 +3,7 @@ package dev.phoneagent.app
 import android.app.Application
 import android.os.Handler
 import android.os.Looper
+import dev.phoneagent.app.site.TaskPollScheduler
 
 /**
  * The process, whatever started it: the accessibility service binding, the user opening the app, vivo restarting it
@@ -12,6 +13,7 @@ import android.os.Looper
 class PhoneAgentApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        TaskPollScheduler.schedule(this)
         // The system binds our service right after starting us when it means to: give it that moment first.
         Handler(Looper.getMainLooper()).postDelayed({ AgentService.revive(this) }, REVIVE_DELAY_MS)
     }

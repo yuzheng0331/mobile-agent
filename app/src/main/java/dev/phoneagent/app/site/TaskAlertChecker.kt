@@ -52,12 +52,17 @@ object TaskAlertChecker {
     /** Marks all currently pending (and optional extra [activeIds]) tasks as seen and clears the badge. */
     fun markRead(context: Context, activeIds: Set<String> = emptySet()) {
         val app = context.applicationContext
-        val session = PrefsSessionStore(app).load() ?: return
         synchronized(stateLock) {
+            val session = PrefsSessionStore(app).load()
+            if (session == null) {
+                TaskBadgeNotifier.sync(app, 0)
+                return
+            }
             val store = TaskBadgeStore(app)
             val current = if (store.userId() == session.userId) store.load() else TaskBadgeState()
             val updated = markTasksRead(current, activeIds)
             store.save(session.userId, updated)
+            TaskBadgeNotifier.sync(app, updated.pendingCount)
         }
         notifyBadgeChanged()
     }
@@ -67,6 +72,7 @@ object TaskAlertChecker {
         val app = context.applicationContext
         synchronized(stateLock) {
             TaskBadgeStore(app).reset(userId)
+            TaskBadgeNotifier.sync(app, 0)
         }
         notifyBadgeChanged()
     }
@@ -88,6 +94,7 @@ object TaskAlertChecker {
                 store.reset(userId)
                 changed = true
             }
+            TaskBadgeNotifier.sync(app, if (userId == null) 0 else pendingCount(app))
         }
         if (changed) notifyBadgeChanged()
     }
@@ -175,6 +182,7 @@ object TaskAlertChecker {
             val current = if (badgeStore.userId() == checkedUserId) badgeStore.load() else TaskBadgeState()
             val next = reconcileActiveTasks(current, activeIds)
             badgeStore.save(checkedUserId, next)
+            TaskBadgeNotifier.sync(app, next.pendingCount)
             saved = true
             Log.i(TAG, "task check ($reason): active=${activeIds.size}, seen=${next.seenIds.size}, pending=${next.pendingCount}")
         }

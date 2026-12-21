@@ -22,8 +22,8 @@ android {
         applicationId = "dev.phoneagent.app"
         minSdk = 30
         targetSdk = 35
-        versionCode = 8
-        versionName = "1.0.6"
+        versionCode = 9
+        versionName = "1.0.7"
         // Neo5 and current phones are arm64; other ABIs would only add native OCR libraries.
         ndk { abiFilters += "arm64-v8a" }
         buildConfigField("String", "SITE_URL", "\"${localProperties.getProperty("SITE_URL", "")}\"")
@@ -52,6 +52,7 @@ kotlin {
 dependencies {
     testImplementation(kotlin("test"))
     implementation(project(":core"))
+    implementation("androidx.core:core:1.7.0") // NotificationCompat.setSilent for the task badge.
     // Same version as core's compileOnly desktop runtime: core's OCR code is built against that API.
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
     // OCR recognition (LiteRtModels, GPU or CPU); onnxruntime above runs detection. Without Play's

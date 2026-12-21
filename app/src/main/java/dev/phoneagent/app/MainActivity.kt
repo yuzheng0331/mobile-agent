@@ -10,6 +10,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.text.Editable
@@ -42,6 +43,7 @@ import dev.phoneagent.app.site.SiteConfig
 import dev.phoneagent.app.site.SiteConfigStore
 import dev.phoneagent.app.site.SiteProof
 import dev.phoneagent.app.site.TaskAlertChecker
+import dev.phoneagent.app.site.TaskBadgeNotifier
 import dev.phoneagent.app.site.TaskPollScheduler
 import dev.phoneagent.app.site.UrlConnectionTransport
 import dev.phoneagent.core.link.XhsShortLink
@@ -141,6 +143,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        TaskAlertChecker.markRead(applicationContext)
         service = TextView(this).apply { textSize = 14f }
         serviceBadge = statusPill("未开启", PillTone.BLUSH)
         status = TextView(this).apply { textSize = 14f }
@@ -719,9 +722,7 @@ class MainActivity : Activity() {
             }
         })
         setupCard.addView(settingActionRow("配对无线调试", "后台运行用，只需一次") {
-            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
-            }
+            requestNotificationPermissionOnce()
             Pairing.show(this)
             startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
         })
@@ -793,6 +794,32 @@ class MainActivity : Activity() {
         mainScroll = scroll
         setContentView(scroll)
         restoreSession()
+        requestNotificationPermissionOnce()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        TaskAlertChecker.markRead(applicationContext)
+        syncSessionFromStore()
+        updateTaskAlertBadge()
+    }
+
+    private fun requestNotificationPermissionOnce() {
+        if (Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        ) return
+        val prefs = getSharedPreferences("notification_permission", MODE_PRIVATE)
+        if (prefs.getBoolean("requested", false)) return
+        prefs.edit().putBoolean("requested", true).apply()
+        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 81)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 81) {
+            TaskBadgeNotifier.sync(applicationContext, TaskAlertChecker.pendingCount(applicationContext))
+        }
     }
 
     // ---- 「妄想天使」主题样式与选号弹窗 helper（仅表现层，不碰业务逻辑） ----

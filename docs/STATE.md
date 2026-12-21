@@ -74,3 +74,4 @@
 - 微信内深色模式导致虚拟屏后台 ActivityRelaunchItem 循环 → 提示用户微信选普通模式。
 - 微信单号或小红书后台的检测风险由用户自担；建议小号。
 - 1.0.8 / versionCode 10：多厂商角标（小米 messageCount 反射 / OPPO com.oppo.unsettledevent 广播 / 华为·荣耀 content://…launcher.settings/badge/ change_badge + CHANGE_BADGE 权限；都尽力而为）+ 「权限与辅助」里加「桌面角标（新任务提醒）」引导行，点了直接跳到本应用系统通知设置页（桌面角标开关在那里，App 不能替用户开）。
+- 1.0.9 / versionCode 11：出现新的 active 任务时再发一条会响/振动的通知（channel new_tasks_alert，IMPORTANCE_DEFAULT，id 8102，showBadge=false）——只在 pending 里出现未被提醒过的 id 时发一次；静默角标通知 8101 保持；打开 App / 清零时两条通知一起撤。

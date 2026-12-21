@@ -19,6 +19,8 @@ import dev.phoneagent.app.R
 object TaskBadgeNotifier {
     private const val CHANNEL = "new_tasks_badge"
     private const val ID = 8101
+    private const val ALERT_CHANNEL = "new_tasks_alert"
+    private const val ALERT_ID = 8102
 
     fun sync(context: Context, count: Int) {
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -29,10 +31,18 @@ object TaskBadgeNotifier {
                 enableVibration(false)
             },
         )
+        manager.createNotificationChannel(
+            NotificationChannel(ALERT_CHANNEL, "新任务提醒（声音）", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                setShowBadge(false)
+                enableVibration(true)
+            },
+        )
         if (count <= 0 || SiteConfigStore(context).load() == null ||
             PrefsSessionStore(context).load() == null
         ) {
             manager.cancel(ID)
+            manager.cancel(ALERT_ID)
+            context.getSharedPreferences(ALERT_PREFS, Context.MODE_PRIVATE).edit().remove(ALERT_IDS).apply()
             sendVivoBadge(context, 0)
             sendOppoBadge(context, 0)
             sendHuaweiBadge(context, 0)
@@ -79,7 +89,30 @@ object TaskBadgeNotifier {
         sendVivoBadge(context, count)
         sendOppoBadge(context, count)
         sendHuaweiBadge(context, count)
+
+        // 有新 active 任务时再发一条会响/振动的通知（只在出现新的 pending id 时），角标通道保持静默。
+        val pending = TaskBadgeStore(context).load().pendingIds
+        val alertPrefs = context.getSharedPreferences(ALERT_PREFS, Context.MODE_PRIVATE)
+        val alerted = alertPrefs.getStringSet(ALERT_IDS, null)?.toSet().orEmpty()
+        if (pending.any { it !in alerted }) {
+            val alert = NotificationCompat.Builder(context, ALERT_CHANNEL)
+                .setSmallIcon(R.drawable.ic_stat_newtasks)
+                .setContentTitle("有新任务了")
+                .setContentText("有 $count 个新任务，点开查看")
+                .setAutoCancel(true)
+                .setShowWhen(true)
+                .setContentIntent(open)
+                .build()
+            try {
+                manager.notify(ALERT_ID, alert)
+                alertPrefs.edit().putStringSet(ALERT_IDS, HashSet(pending)).apply()
+            } catch (_: SecurityException) {
+            }
+        }
     }
+
+    private const val ALERT_PREFS = "task_alert_alerted"
+    private const val ALERT_IDS = "ids"
 
     /**
      * vivo/Funtouch 的桌面角标：声明了 BADGE_ICON 权限、并在系统里打开「桌面图标角标」后，

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 核心任务区卡片：更清晰的粉紫顶部彩条与描边，突出主操作区。 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/angel_card" />
+            <corners android:radius="22dp" />
+            <stroke
+                android:width="1.5dp"
+                android:color="@color/angel_secondary_stroke" />
+        </shape>
+    </item>
+    <item
+        android:height="4dp"
+        android:gravity="top|fill_horizontal"
+        android:left="24dp"
+        android:right="24dp"
+        android:top="0dp">
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="0"
+                android:centerColor="@color/angel_violet_deep"
+                android:endColor="@color/angel_aqua"
+                android:startColor="@color/angel_pink_deep" />
+            <corners
+                android:bottomLeftRadius="4dp"
+                android:bottomRightRadius="4dp" />
+        </shape>
+    </item>
+    <item
+        android:width="14dp"
+        android:height="14dp"
+        android:drawable="@drawable/ic_angel_sparkle"
+        android:end="14dp"
+        android:gravity="top|end"
+        android:top="14dp" />
+</layer-list>

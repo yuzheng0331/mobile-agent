@@ -130,7 +130,7 @@ class AgentService : AccessibilityService(), Device {
         // the role back as it attaches. If that can't happen now (no Wi-Fi, not paired), a lost role is worth a word.
         if (Background.wanted(this) && !Background.hasRole(this)) Thread {
             if (!AdbLauncher.start(this) && Background.lostRole(this)) {
-                showHint("Phone Agent：后台运行的授权没了（${AdbLauncher.problem}）。解决后再跑后台任务会自动恢复，在这之前任务在前台跑")
+                showHint("妄想天使后援会-应援绳网：后台运行的授权没了（${AdbLauncher.problem}）。解决后再跑后台任务会自动恢复，在这之前任务在前台跑")
                 mainHandler.postDelayed({ hideHint() }, ROLE_HINT_MS)
             }
         }.start()
@@ -510,7 +510,7 @@ class AgentService : AccessibilityService(), Device {
                 if (display == 0 && !asked && jumpDialogShown()) {
                     asked = true
                     deadline = nowMs() + USER_CONFIRM_TIMEOUT_MS
-                    showHint("Phone Agent：请在下方弹窗里点“始终打开”，任务会继续")
+                    showHint("妄想天使后援会-应援绳网：请在下方弹窗里点“始终打开”，任务会继续")
                 }
                 // Short slices: a live camera preview never goes quiet, so a full settle would eat the whole timeout.
                 awaitSettle(minOf(LAUNCH_POLL_MS, deadline - nowMs()))

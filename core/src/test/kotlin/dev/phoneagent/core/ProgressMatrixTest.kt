@@ -3,6 +3,7 @@ package dev.phoneagent.core
 import dev.phoneagent.core.run.CarrierSlot
 import dev.phoneagent.core.run.ProgressRow
 import dev.phoneagent.core.run.progressMatrix
+import dev.phoneagent.core.run.progressTaskBlocks
 import dev.phoneagent.core.run.uploadedProgressEntries
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -10,6 +11,31 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class ProgressMatrixTest {
+    @Test
+    fun `structured blocks retain order counts account identity and slot completion`() {
+        val slots = listOf(CarrierSlot("standalone", "dkplugin.mnq.nmk", ""))
+        val blocks = progressTaskBlocks(
+            listOf(" task-new " to " 新任务 ", "old-task-id" to ""),
+            listOf(
+                Triple("old-task-id", "clone", "乙"),
+                Triple("old-task-id", "main", "甲"),
+                Triple("task-new", "standalone:dkplugin.mnq.nmk", "slot"),
+            ),
+            slots + slots,
+        )
+        assertEquals(listOf("task-new", "old-task-id"), blocks.map { it.taskId })
+        assertEquals(listOf("新任务", "old-task"), blocks.map { it.title })
+        assertEquals(listOf(1, 2), blocks.map { it.doneCount })
+        assertEquals(listOf(3, 3), blocks.map { it.totalCount })
+        assertEquals(listOf(ProgressRow("main", "甲", false), ProgressRow("clone", "乙", false)), blocks[0].mainRows)
+        assertEquals(ProgressRow("standalone:dkplugin.mnq.nmk", "小X独立", true), blocks[0].slotRows.single())
+        assertFalse(blocks[1].slotRows.single().done)
+        assertTrue(progressTaskBlocks(emptyList(), emptyList(), slots).isEmpty())
+        val pending = progressTaskBlocks(listOf("pending" to ""), emptyList(), emptyList()).single()
+        assertEquals(0, pending.totalCount)
+        assertTrue(pending.mainRows.isEmpty() && pending.slotRows.isEmpty())
+    }
+
     private val sampleSlots = listOf(
         CarrierSlot("container", "info.red.virtual", "0-小红书"),
         CarrierSlot("container", "info.red.virtual", "1-小红书"),

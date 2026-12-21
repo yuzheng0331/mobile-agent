@@ -2,7 +2,7 @@
 
 侧载安装的安卓 App，通过无障碍服务执行任务包。设计见 `docs/ARCHITECTURE.md`，难回退的决定记 `docs/DECISIONS.md`。
 
-**现状速览（2026-12-19）**：发布版 4 个包 —— `douyin-task` 0.5.12、`xhs-task` 0.4.4+desc、`xhs-comment` 0.1.0+nodup.1、`wechat-task` 0.8.9。小红书只留本体 + 系统分身；微信单号。主题「妄想天使」。已删 `wechat-follow-account`、`wechat-switch-account`、`xhs-carrier-task`。
+**现状速览（2026-12-21）**：发布版 4 个包 —— `douyin-task` 0.5.12、`xhs-task` 0.5.0、`xhs-comment` 0.1.2（UI 入口已隐藏）、`wechat-task` 0.8.9。小红书只留本体 + 系统分身；微信单号。主题「妄想天使」。已删 `wechat-follow-account`、`wechat-switch-account`、`xhs-carrier-task`。
 
 ## 开工顺序（每次都做）
 

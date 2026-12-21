@@ -1,7 +1,7 @@
 {
  "schemaVersion": 1,
  "id": "xhs-task",
- "version": "0.4.4+desc",
+ "version": "0.5.0",
  "author": "phone-agent",
  "requires": [
   "com.xingin.xhs"
@@ -69,6 +69,24 @@
    "ifMissing": "读不到当前账号的昵称"
   },
   {
+   "do": "read",
+   "target": {
+    "intent": "我页的小红书号",
+    "find": [
+     {
+      "text": "小红书号"
+     }
+    ]
+   },
+   "save": "whoNoRaw",
+   "timeoutMs": 4000
+  },
+  {
+   "let": {
+    "whoKey": "who + '\n小红书号 ' + string(num(whoNoRaw))"
+   }
+  },
+  {
    "do": "assert",
    "with": {
     "expr": "size(who) > 0 && size(who) < 20"
@@ -80,7 +98,7 @@
    "with": {
     "platform": "小红书",
     "instance": "{task.inst}",
-    "account": "{who}",
+    "account": "{whoKey}",
     "task": "{task.id}"
    },
    "save": "doneNow"
@@ -233,7 +251,9 @@
     {
      "do": "submitProof",
      "with": {
-      "taskId": "{task.id}"
+      "taskId": "{task.id}",
+      "account": "{whoKey}",
+      "instance": "{task.inst}"
      }
     },
     {
@@ -241,7 +261,7 @@
      "with": {
       "platform": "小红书",
       "instance": "{task.inst}",
-      "account": "{who}",
+      "account": "{whoKey}",
       "task": "{task.id}"
      }
     }
@@ -593,7 +613,9 @@
       {
        "do": "submitProof",
        "with": {
-        "taskId": "{task.id}"
+        "taskId": "{task.id}",
+        "account": "{acc}",
+        "instance": "{task.inst}"
        }
       },
       {

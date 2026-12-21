@@ -2,16 +2,19 @@ package dev.phoneagent.app
 
 import android.Manifest
 import android.app.Activity
+import android.app.Dialog
 import android.content.pm.PackageManager
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.text.Editable
 import android.text.InputType
+import android.text.TextUtils
 import android.text.TextWatcher
 import android.util.Log
 import android.util.TypedValue
@@ -20,6 +23,7 @@ import android.view.ViewGroup
 import android.provider.Settings
 import android.view.WindowInsets
 import android.view.View
+import android.view.WindowManager
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
@@ -42,6 +46,8 @@ import dev.phoneagent.core.pack.Pack
 import dev.phoneagent.core.pack.Packs
 import dev.phoneagent.core.pack.validate
 import dev.phoneagent.core.progress.Progress
+import dev.phoneagent.core.progress.xhsCommentAccounts
+import dev.phoneagent.core.progress.resolveXhsCommentAccount
 import dev.phoneagent.core.quota.parseQuota
 import dev.phoneagent.core.qr.QrCode
 import dev.phoneagent.core.run.Cadence
@@ -52,6 +58,8 @@ import dev.phoneagent.core.run.DouyinTaskStatus
 import dev.phoneagent.core.run.Http
 import dev.phoneagent.core.run.Outcome
 import dev.phoneagent.core.run.Proof
+import dev.phoneagent.core.run.ProgressTaskBlock
+import dev.phoneagent.core.run.ProgressRow
 import dev.phoneagent.core.run.RoundResult
 import dev.phoneagent.core.run.RunHistory
 import dev.phoneagent.core.run.RunObserver
@@ -68,11 +76,21 @@ import dev.phoneagent.core.run.hasDouyinAction
 import dev.phoneagent.core.run.parseCarrierSlots
 import dev.phoneagent.core.run.parseContainerClones
 import dev.phoneagent.core.run.progressMatrix
+import dev.phoneagent.core.run.progressCardBlocks
+import dev.phoneagent.core.run.progressAccountLabel
+import dev.phoneagent.core.run.ProgressTaskInfo
+import dev.phoneagent.app.site.PrefsProgressTaskCache
 import dev.phoneagent.core.run.roundPlan
 import dev.phoneagent.core.run.roundSummary
 import dev.phoneagent.core.run.runRound
 import dev.phoneagent.core.run.uploadedProgressEntries
 import dev.phoneagent.core.run.wechatBatchSummary
+import dev.phoneagent.app.site.PrefsMarkerTasks
+import dev.phoneagent.core.site.webStorageJson
+import dev.phoneagent.core.site.parseWebSession
+import dev.phoneagent.core.site.reconcileSubmissionProgress
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonPrimitive
 import dev.phoneagent.core.site.Client
 import dev.phoneagent.core.site.Credentials
 import dev.phoneagent.core.site.SiteHttp
@@ -89,10 +107,13 @@ import java.util.concurrent.Executors
 class MainActivity : Activity() {
 
     private lateinit var service: TextView
+    private lateinit var serviceBadge: TextView
     private lateinit var status: TextView
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private lateinit var runOnClone: CheckBox
     private lateinit var inBackground: CheckBox
+    private lateinit var backgroundBadge: TextView
+    private lateinit var backgroundDesc: TextView
     private lateinit var loginStatus: TextView
 
     /** The logged-in user's site, once there is a session; null runs the pack without `site` steps. */
@@ -100,25 +121,39 @@ class MainActivity : Activity() {
     /** 测试模式：一切照跑，但不向网站写任何东西（不上传、不提交）。 */
     private var dryRun: CheckBox? = null
     private val commentAccounts by lazy { getSharedPreferences("comment_accounts", MODE_PRIVATE) }
+    /** 2026-12-21 用户要求：先隐藏小红书评论号选号入口；小红书任务（xhs-task）不会跑评论要求。 */
+    private val showXhsCommentUi = false
     private val douyinCommentsPerAccount get() = commentAccounts.getInt("douyinCommentsPerAccount", 1).coerceAtLeast(1)
     private val skipXhs get() = commentAccounts.getBoolean("skipXhs", false)
     private val useContainerXhs get() = commentAccounts.getBoolean("useContainerXhs", false)
     private val containerClonesRaw get() = commentAccounts.getString("containerClones", DEFAULT_CONTAINER_CLONES).orEmpty()
     private val carrierSlotsRaw get() = commentAccounts.getString("carrierSlots", DEFAULT_CARRIER_SLOTS).orEmpty()
     private val wechatOnClone get() = commentAccounts.getBoolean("wechatOnClone", false)
+    private var refreshCommentAccount: (() -> Unit)? = null
     private val useOwnClone get() = runOnClone.isChecked
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        service = TextView(this).apply { textSize = 16f }
-        status = TextView(this).apply { textSize = 16f }
-        loginStatus = TextView(this).apply { textSize = 16f; text = "未登录" }
-        val accountInput = EditText(this).apply { hint = "账号" }
-        val passwordInput = EditText(this).apply { hint = "密码"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
+        service = TextView(this).apply { textSize = 14f }
+        serviceBadge = statusPill("未开启", PillTone.BLUSH)
+        status = TextView(this).apply { textSize = 14f }
+        loginStatus = TextView(this).apply { textSize = 13.5f; text = "未登录" }
+        val accountInput = EditText(this).apply {
+            hint = "账号或昵称"
+            setSingleLine(true)
+            styleInput(this)
+        }
+        val passwordInput = EditText(this).apply {
+            hint = "密码"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+            styleInput(this)
+        }
         // Runs on a virtual display while the user goes on using the phone (Background: role or shell mode).
         inBackground = CheckBox(this).apply {
-            textSize = 16f
+            text = "后台运行"
             isChecked = Background.wanted(context)
+            styleCheck(this, emphasized = true)
             setOnCheckedChangeListener { _, on ->
                 Background.want(context, on)
                 // 2026-12-20：新用户配好对（shell 模式）后一勾「后台运行」，就顺手把 role 拿到，
@@ -131,53 +166,148 @@ class MainActivity : Activity() {
                 }
             }
         }
+        backgroundBadge = statusPill("未授权", PillTone.BLUSH)
+        backgroundDesc = captionText("在虚拟屏上跑，你可以照常用手机", indented = true)
+
         val packColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val debugCountBadge = statusPill("0 个包", PillTone.LAVENDER)
         val packs = loadPacks()
-        val xhsCommentButton = Button(this).apply {
-            text = "跑一条小红书评论任务"
-            setOnClickListener { runSiteTask("xhs-comment") }
-        }
-        val xhsTaskButton = Button(this).apply {
-            text = "跑一条小红书互动任务"
-            setOnClickListener { runXhsRound() }
-        }
         fun refreshPacks() {
             packColumn.removeAllViews()
+            var visibleCount = 0
             packs.forEach { (name, pack, problems) ->
                 val id = pack?.id ?: name.removeSuffix(".json")
                 if (skipXhs && id.startsWith("xhs-")) return@forEach
                 if (id == "xhs-container" && !useContainerXhs) return@forEach
+                if (id == "xhs-comment") return@forEach // 评论号选号入口已隐藏，包也先不露出
+                visibleCount++
                 packColumn.addView(Button(this).apply {
                     text = pack?.aliases?.firstOrNull() ?: name
                     isEnabled = pack != null && problems.isEmpty()
+                    styleRowButton(this)
                     setOnClickListener { run(pack!!) }
                 })
-                if (problems.isNotEmpty()) packColumn.addView(TextView(this).apply { text = "$name 无法加载：\n${problems.joinToString("\n")}" })
+                if (problems.isNotEmpty()) {
+                    packColumn.addView(TextView(this).apply {
+                        text = "$name 无法加载：\n${problems.joinToString("\n")}"
+                        styleNote(this)
+                    })
+                }
             }
+            debugCountBadge.text = "$visibleCount 个包"
         }
+
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(48, 96, 48, 48)
-            addView(accountInput)
-            addView(passwordInput)
+            setPadding(dp(14), dp(16), dp(14), dp(28))
+        }
+
+        // ---- 1. 账号与站点（首卡 Hero） ----
+        val loginCard = angelCard(hero = true)
+        loginCard.addView(TextView(this).apply {
+            text = "妄想天使后援会-应援绳网"
+            textSize = 20f
+            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+            setTextColor(getColor(R.color.angel_purple_deep))
+            gravity = Gravity.CENTER
+            letterSpacing = 0.03f
+            isAccessibilityHeading = true
+        })
+        loginCard.addView(TextView(this).apply {
+            text = "站点账号登录与网页入口"
+            textSize = 12.5f
+            setTextColor(getColor(R.color.angel_ink_soft))
+            gravity = Gravity.CENTER
+            setMargins(this, top = 2, bottom = 12)
+        })
+        loginCard.addView(fieldLabel("账号或昵称"))
+        loginCard.addView(accountInput)
+        loginCard.addView(fieldLabel("密码", topMarginDp = 10))
+        loginCard.addView(passwordInput)
+        loginCard.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setMargins(this, top = 14)
             addView(Button(context).apply {
                 text = "登录"
-                angelPrimary += this
+                styleButton(this, primary = true)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.45f).apply {
+                    marginEnd = dp(10)
+                }
                 setOnClickListener { login(accountInput.text.toString(), passwordInput.text.toString()) }
             })
-            addView(loginStatus)
-            addView(TextView(context).apply {
-                text = "—— 任务参数 ——"
-                angelSections += this
-                textSize = 14f
+            addView(Button(context).apply {
+                text = "打开网站"
+                styleSoftButton(this)
+                minHeight = dp(52)
+                minimumHeight = dp(52)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                setOnClickListener { openSiteInApp() }
             })
-            addView(TextView(context).apply { text = "每个抖音号发几条评论" })
+        })
+        loginStatus.apply {
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+            setLineSpacing(dp(2).toFloat(), 1f)
+            setMargins(this, top = 12)
+            fun updateLoginTone(text: CharSequence?) {
+                val s = text?.toString().orEmpty()
+                when {
+                    s.startsWith("已登录") -> {
+                        setBackgroundResource(R.drawable.angel_status_aqua_bg)
+                        setTextColor(getColor(R.color.angel_purple_deep))
+                        setPadding(dp(14), dp(9), dp(12), dp(9))
+                    }
+                    "失败" in s || "过期" in s || "未配置" in s -> {
+                        setBackgroundResource(R.drawable.angel_note_bg)
+                        setTextColor(getColor(R.color.angel_note_text))
+                        setPadding(dp(18), dp(9), dp(12), dp(9))
+                    }
+                    else -> {
+                        setBackgroundResource(R.drawable.angel_status_bg)
+                        setTextColor(getColor(R.color.angel_ink_soft))
+                        setPadding(dp(14), dp(9), dp(12), dp(9))
+                    }
+                }
+            }
+            updateLoginTone(text)
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun afterTextChanged(s: Editable?) { updateLoginTone(s) }
+            })
+        }
+        loginCard.addView(loginStatus)
+        column.addView(loginCard)
+
+        // ---- 2. 任务参数 ----
+        val paramsCard = angelCard()
+        paramsCard.addView(sectionHeader("任务参数", badgeText = "执行前配置"))
+        paramsCard.addView(cardDivider())
+        paramsCard.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = dp(12)
+                }
+                addView(TextView(context).apply {
+                    text = "每个抖音号发几条评论"
+                    textSize = 14.5f
+                    setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+                    setTextColor(getColor(R.color.angel_ink))
+                })
+                addView(captionText("单号评论配额，默认 1 条"))
+            })
             addView(EditText(context).apply {
-                hint = "每个号发几条评论"
+                hint = "1"
                 contentDescription = "每个号发几条评论"
                 setSingleLine(true)
+                gravity = Gravity.CENTER
                 inputType = InputType.TYPE_CLASS_NUMBER
                 setText(douyinCommentsPerAccount.toString())
+                styleInput(this)
+                layoutParams = LinearLayout.LayoutParams(dp(84), LinearLayout.LayoutParams.WRAP_CONTENT)
                 addTextChangedListener(object : TextWatcher {
                     override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                     override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
@@ -187,201 +317,437 @@ class MainActivity : Activity() {
                     override fun afterTextChanged(s: Editable?) {}
                 })
             })
-            listOf("xhs" to "小红书").forEach { (platform, name) ->
-                val title = "${name}评论号账号名"
-                val key = "commentAccount.$platform"
-                addView(TextView(context).apply { text = title })
-                addView(EditText(context).apply {
-                    hint = title
-                    contentDescription = title
-                    setSingleLine(true)
-                    setText(commentAccounts.getString(key, ""))
-                    addTextChangedListener(object : TextWatcher {
-                        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                            commentAccounts.edit().putString(key, s.toString()).apply()
-                        }
-                        override fun afterTextChanged(s: Editable?) {}
-                    })
-                })
-            }
-            addView(TextView(context).apply {
-                text = "—— 运行选项 ——"
-                angelSections += this
-                textSize = 14f
-            })
-            addView(inBackground)
-            addView(CheckBox(context).apply {
-                text = "小红书加跑系统分身"
-                isChecked = commentAccounts.getBoolean("runOnClone", false)
-                setOnCheckedChangeListener { _, on ->
-                    commentAccounts.edit().putBoolean("runOnClone", on).apply()
+        })
+        if (showXhsCommentUi) {
+        paramsCard.addView(innerHairline())
+        paramsCard.addView(TextView(this).apply {
+            text = "小红书评论号账号名"
+            textSize = 14.5f
+            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+            setTextColor(getColor(R.color.angel_ink))
+        })
+        paramsCard.addView(captionText("点击选择用于小红书评论任务的账号；留空则跳过小红书评论任务"))
+
+        val accountTitle = TextView(this).apply {
+            textSize = 15f
+            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        val accountSubtitle = TextView(this).apply {
+            textSize = 12.5f
+            setTextColor(getColor(R.color.angel_ink_soft))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            visibility = View.GONE
+        }
+        val accountActionChip = statusPill("选择 ▾", PillTone.LAVENDER)
+        val accountSelector = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            contentDescription = "小红书评论号账号名"
+            setBackgroundResource(R.drawable.angel_selector_bg)
+            minimumHeight = dp(58)
+            setPadding(dp(14), dp(10), dp(12), dp(10))
+            setMargins(this, top = 8)
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = dp(10)
                 }
-                runOnClone = this
+                addView(accountTitle)
+                addView(accountSubtitle.apply { setMargins(this, top = 2) })
             })
-        addView(CheckBox(context).apply {
-            text = "测试模式（不写网站：不上传、不提交）"
+            addView(accountActionChip)
+        }
+        val accountNotice = TextView(this).apply {
+            setBackgroundResource(R.drawable.angel_note_bg)
+            setTextColor(getColor(R.color.angel_note_text))
+            textSize = 12.5f
+            setLineSpacing(dp(2).toFloat(), 1f)
+            setPadding(dp(18), dp(8), dp(12), dp(8))
+            setMargins(this, top = 8)
+            visibility = View.GONE
+        }
+        paramsCard.addView(accountSelector)
+        paramsCard.addView(accountNotice)
+
+        var shownAccounts: List<String>? = null
+        var shownSaved: String? = null
+        var currentAccounts: List<String> = emptyList()
+        var currentSelected: String? = null
+        fun renderAccountSelector(accounts: List<String>, selected: String?) {
+            accountSelector.isEnabled = accounts.isNotEmpty()
+            accountSelector.isClickable = accounts.isNotEmpty()
+            when {
+                accounts.isEmpty() -> {
+                    accountTitle.text = "暂无可选小红书账号"
+                    accountTitle.setTextColor(getColor(R.color.angel_disabled_text))
+                    accountSubtitle.visibility = View.GONE
+                    applyPillTone(accountActionChip, "暂无", PillTone.LAVENDER)
+                    accountActionChip.alpha = 0.6f
+                }
+                !selected.isNullOrEmpty() -> {
+                    val nickname = selected.substringBefore('\n')
+                    val xhsId = selected.substringAfter('\n', "")
+                    accountTitle.text = nickname
+                    accountTitle.setTextColor(getColor(R.color.angel_purple_deep))
+                    if (xhsId.isNotBlank()) {
+                        accountSubtitle.text = xhsId
+                        accountSubtitle.visibility = View.VISIBLE
+                    } else {
+                        accountSubtitle.visibility = View.GONE
+                    }
+                    applyPillTone(accountActionChip, "切换 ▾", PillTone.AQUA)
+                    accountActionChip.alpha = 1f
+                }
+                else -> {
+                    accountTitle.text = "留空 · 跳过小红书评论任务"
+                    accountTitle.setTextColor(getColor(R.color.angel_hint))
+                    accountSubtitle.visibility = View.GONE
+                    applyPillTone(accountActionChip, "选择 ▾", PillTone.BLUSH)
+                    accountActionChip.alpha = 1f
+                }
+            }
+        }
+        accountSelector.setOnClickListener {
+            if (currentAccounts.isEmpty()) return@setOnClickListener
+            showXhsAccountPicker(currentAccounts, currentSelected) { account ->
+                commentAccounts.edit().putString("commentAccount.xhs", account).apply()
+                shownSaved = account
+                currentSelected = account
+                renderAccountSelector(currentAccounts, account)
+                accountNotice.text = ""
+                accountNotice.visibility = View.GONE
+            }
+        }
+        refreshCommentAccount = refreshAccount@{
+            val accounts = xhsCommentAccounts(Progress(PrefsProgressStore(applicationContext)).snapshot())
+            val saved = commentAccounts.getString("commentAccount.xhs", "").orEmpty()
+            if (shownAccounts == accounts && shownSaved == saved) return@refreshAccount
+            val selected = resolveXhsCommentAccount(saved, accounts)
+            if (selected != null && selected != saved) {
+                commentAccounts.edit().putString("commentAccount.xhs", selected).apply()
+            }
+            shownAccounts = accounts
+            shownSaved = selected ?: saved
+            currentAccounts = accounts
+            currentSelected = selected
+            accountNotice.text = when {
+                accounts.isEmpty() -> "暂无小红书账号，先跑一次小红书任务" +
+                    if (saved.isNotBlank()) "（已保留原设置：${saved.replace("\n", " · ")}）" else ""
+                selected != null -> ""
+                saved.isBlank() -> ""
+                else -> "原评论号无法唯一匹配，请重新选择（已保留：${saved.replace("\n", " · ")}）"
+            }
+            accountNotice.visibility = if (accountNotice.text.isEmpty()) View.GONE else View.VISIBLE
+            renderAccountSelector(accounts, selected)
+        }
+        }
+        refreshCommentAccount?.invoke()
+        column.addView(paramsCard)
+
+        // ---- 3. 运行选项 ----
+        val optionsCard = angelCard()
+        optionsCard.addView(sectionHeader("运行选项"))
+        optionsCard.addView(cardDivider())
+        // 后台运行：短标题 + 状态徽章，说明与微信提示下沉为小号提示文字，不丢信息也不拥挤。
+        optionsCard.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(inBackground, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(8)
+            })
+            addView(backgroundBadge)
+        })
+        optionsCard.addView(backgroundDesc)
+        optionsCard.addView(TextView(this).apply {
+            text = "后台跑微信：先把 微信 → 我 → 设置 → 通用（界面与显示）→ 深色模式 选「普通模式」"
+            textSize = 12f
+            setTextColor(getColor(R.color.angel_note_text))
+            setBackgroundResource(R.drawable.angel_note_bg)
+            setLineSpacing(dp(2).toFloat(), 1f)
+            setPadding(dp(18), dp(8), dp(12), dp(8))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                marginStart = dp(30)
+                topMargin = dp(6)
+            }
+        })
+        optionsCard.addView(innerHairline())
+        optionsCard.addView(CheckBox(this).apply {
+            text = "小红书加跑系统分身"
+            isChecked = commentAccounts.getBoolean("runOnClone", false)
+            styleCheck(this)
+            setOnCheckedChangeListener { _, on ->
+                commentAccounts.edit().putBoolean("runOnClone", on).apply()
+            }
+            runOnClone = this
+        })
+        optionsCard.addView(innerHairline())
+        optionsCard.addView(CheckBox(this).apply {
+            text = "测试模式"
             val prefs = context.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE)
             isChecked = prefs.getBoolean("dryRun", true)
+            styleCheck(this)
             setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("dryRun", checked).apply() }
             dryRun = this
         })
-            addView(CheckBox(context).apply {
-                text = "我用自己的应用分身管小红书（手动跑小红书）"
-                isChecked = skipXhs
-                setOnCheckedChangeListener { _, on ->
-                    commentAccounts.edit().putBoolean("skipXhs", on).apply()
-                    refreshPacks()
-                    status.text = if (on) "小红书任务已跳过（你用自己的分身管）" else ""
-                }
-            })
+        optionsCard.addView(captionText("不写网站：不上传、不提交", indented = true))
+        optionsCard.addView(innerHairline())
+        optionsCard.addView(CheckBox(this).apply {
+            text = "我用自己的应用分身管小红书"
+            isChecked = skipXhs
+            styleCheck(this)
+            setOnCheckedChangeListener { _, on ->
+                commentAccounts.edit().putBoolean("skipXhs", on).apply()
+                refreshPacks()
+                status.text = if (on) "小红书任务已跳过（你用自己的分身管）" else ""
+            }
+        })
+        optionsCard.addView(captionText("手动跑小红书，应用内隐藏小红书相关调试包", indented = true))
+        column.addView(optionsCard)
+
+        // ---- 4. 任务（核心主操作区） ----
+        val tasksCard = angelCard(focus = true)
+        tasksCard.addView(sectionHeader("任务", badgeText = "主操作区", badgeTone = PillTone.BLUSH))
+        tasksCard.addView(cardDivider())
+        tasksCard.addView(Button(this).apply {
+            text = "跑全部（除微信）"
+            styleButton(this, primary = true)
+            setMargins(this, top = 4, bottom = 4)
+            setOnClickListener {
+                Log.i(TAG, "run all except wechat clicked")
+                runAllExceptWechat()
+            }
+        })
+        tasksCard.addView(TextView(this).apply {
+            text = "单平台运行"
+            textSize = 12.5f
+            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+            setTextColor(getColor(R.color.angel_ink_soft))
+            setMargins(this, top = 14, bottom = 2)
+        })
+        tasksCard.addView(Button(this).apply {
+            text = "跑所有小红书任务（逐条）"
+            styleButton(this, primary = false)
+            setOnClickListener {
+                Log.i(TAG, "run all xhs tasks clicked")
+                runAllXhsTasks()
+            }
+        })
+        tasksCard.addView(Button(this).apply {
+            text = "跑所有抖音任务（逐条）"
+            styleButton(this, primary = false)
+            setOnClickListener {
+                Log.i(TAG, "run all douyin tasks clicked")
+                runAllDouyinTasks()
+            }
+        })
+        tasksCard.addView(Button(this).apply {
+            text = "跑微信视频号任务（当前号）"
+            styleButton(this, primary = false)
+            setOnClickListener { runAllWechatTasks() }
+        })
+        tasksCard.addView(TextView(this).apply {
+            text = "注意：小红书后台运行可能不稳定；微信自动化单号仍可能被检测，建议用小号。\n小红书任务目前不会执行评论要求。"
+            styleNote(this)
+        })
+        val statusBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.angel_status_bg)
+            setPadding(dp(12), dp(9), dp(12), dp(10))
+            setMargins(this, top = 12)
+            visibility = View.GONE
             addView(TextView(context).apply {
-                text = "—— 任务 ——"
-                angelSections += this
-                textSize = 14f
+                text = "运行状态"
+                textSize = 11.5f
+                setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+                setTextColor(getColor(R.color.angel_ink_soft))
             })
-            addView(Button(context).apply {
-                text = "跑所有小红书任务（逐条）"
-                setOnClickListener {
-                    Log.i(TAG, "run all xhs tasks clicked")
-                    runAllXhsTasks()
-                }
+            addView(status.apply {
+                setTextColor(getColor(R.color.angel_purple_deep))
+                textSize = 13.5f
+                setLineSpacing(dp(2).toFloat(), 1f)
+                setMargins(this, top = 4)
             })
-            addView(Button(context).apply {
-                text = "跑所有抖音任务（逐条）"
-                setOnClickListener {
-                    Log.i(TAG, "run all douyin tasks clicked")
-                    runAllDouyinTasks()
-                }
-            })
-            addView(Button(context).apply {
-                text = "跑全部（除微信）"
-                angelPrimary += this
-                setOnClickListener {
-                    Log.i(TAG, "run all except wechat clicked")
-                    runAllExceptWechat()
-                }
-            })
-            addView(Button(context).apply {
-                text = "跑微信视频号任务（当前号）"
-                setOnClickListener { runAllWechatTasks() }
-            })
-            addView(TextView(context).apply {
-                text = "注意：小红书后台运行可能不稳定；微信自动化单号仍可能被检测，建议用小号。"
-                angelNotes += this
-                textSize = 14f
-            })
-            addView(status)
-            addView(TextView(context).apply {
-                text = "—— 查看 ——"
-                angelSections += this
-                textSize = 14f
-            })
+        }
+        status.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                statusBox.visibility = if (s.isNullOrBlank()) View.GONE else View.VISIBLE
+            }
+        })
+        tasksCard.addView(statusBox)
+        column.addView(tasksCard)
+
+        // ---- 5. 查看 ----
+        val inspectCard = angelCard()
+        inspectCard.addView(sectionHeader("查看"))
+        inspectCard.addView(cardDivider())
+        inspectCard.addView(Button(this).apply {
+            text = "完成情况（任务 × 号位）"
+            styleButton(this, primary = false)
+            setMargins(this, top = 2)
+            setOnClickListener { showProgressMatrix() }
+        })
+        inspectCard.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setMargins(this, top = 10)
             addView(Button(context).apply {
                 text = "最近的运行"
+                styleSoftButton(this)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = dp(8)
+                }
                 setOnClickListener { showRecentRuns() }
             })
             addView(Button(context).apply {
-                text = "完成情况（任务 × 号位）"
-                setOnClickListener { showProgressMatrix() }
+                text = "分享最近运行"
+                styleSoftButton(this)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                setOnClickListener { shareRecentRun() }
+            })
+        })
+        column.addView(inspectCard)
+
+        // ---- 6. 权限与辅助 ----
+        val setupCard = angelCard()
+        setupCard.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setMargins(this, top = 0, bottom = 10)
+            addView(View(context).apply {
+                setBackgroundResource(R.drawable.angel_section_accent)
+                layoutParams = LinearLayout.LayoutParams(dp(4), dp(18)).apply { marginEnd = dp(10) }
             })
             addView(TextView(context).apply {
-                text = "—— 权限与辅助 ——"
-                angelSections += this
-                textSize = 14f
+                text = "权限与辅助"
+                textSize = 16f
+                setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+                setTextColor(getColor(R.color.angel_purple_deep))
+                isAccessibilityHeading = true
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             })
-            addView(service)
-            addView(Button(context).apply {
-                text = "打开无障碍设置"
-                setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-            })
-            // Once, for background runs without a computer: the code goes in through a notification (Pairing).
-            addView(Button(context).apply {
-                text = "授予悬浮窗权限（悬浮停止窗 / 后台启动豆包）"
-                setOnClickListener {
-                    if (Settings.canDrawOverlays(this@MainActivity)) {
-                        status.text = "已授予"
-                    } else {
-                        startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-                    }
-                }
-            })
-            addView(Button(context).apply {
-                text = "配对无线调试（后台运行用，只需一次）"
-                setOnClickListener {
-                    if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
-                    }
-                    Pairing.show(context)
-                    startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
-                }
-            })
-            // Optional: OCR tasks run ~30% faster with our (keyboard-less) input method enabled.
-            addView(Button(context).apply {
-                text = "微信启用加速（在输入法列表里打开 Phone Agent 加速）"
-                setOnClickListener { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
-            })
+            addView(serviceBadge)
+        })
+        setupCard.addView(cardDivider())
+        service.apply {
+            textSize = 13.5f
+            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+            setMargins(this, top = 0, bottom = 6)
         }
+        setupCard.addView(service)
+        setupCard.addView(settingActionRow("打开无障碍设置", "自动化读取与点击页面所需") {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        })
+        // Once, for background runs without a computer: the code goes in through a notification (Pairing).
+        setupCard.addView(settingActionRow("授予悬浮窗权限", "悬浮停止窗 / 后台启动豆包") {
+            if (Settings.canDrawOverlays(this@MainActivity)) {
+                status.text = "已授予"
+            } else {
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            }
+        })
+        setupCard.addView(settingActionRow("配对无线调试", "后台运行用，只需一次") {
+            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
+            }
+            Pairing.show(this)
+            startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+        })
+        // Optional: OCR tasks run ~30% faster with our (keyboard-less) input method enabled.
+        setupCard.addView(settingActionRow("微信启用加速", "在输入法列表里打开 妄想天使后援会-应援绳网 加速") {
+            startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+        })
+        column.addView(setupCard)
+
+        // ---- 7. 开发调试入口（默认折叠，避免和主任务混淆） ----
         refreshPacks()
-        column.addView(TextView(this).apply {
-            text = "—— 开发调试入口 ——"
-            angelSections += this
-            textSize = 14f
-        })
-        column.addView(android.view.View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 2)
-            setBackgroundColor(0xFFCCCCCC.toInt())
-        })
-        column.addView(packColumn)
-        setContentView(ScrollView(this).apply { addView(column) }.also { applyAngelTheme(it, column) })
+        val debugCard = angelCard()
+        val debugToggleChip = statusPill("展开 ▾", PillTone.LAVENDER)
+        val debugBody = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            addView(cardDivider().apply { setMargins(this, top = 10, bottom = 8) })
+            addView(captionText("单包调试入口，日常请使用上方「任务」区").apply { setMargins(this, top = 0, bottom = 6) })
+            addView(packColumn)
+        }
+        val debugHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            isFocusable = true
+            addView(View(context).apply {
+                background = GradientDrawable().apply {
+                    setColor(getColor(R.color.angel_lavender_deep))
+                    cornerRadius = dp(4).toFloat()
+                }
+                layoutParams = LinearLayout.LayoutParams(dp(4), dp(16)).apply { marginEnd = dp(10) }
+            })
+            addView(TextView(context).apply {
+                text = "开发调试入口"
+                textSize = 15f
+                setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+                setTextColor(getColor(R.color.angel_ink_soft))
+                isAccessibilityHeading = true
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            addView(debugCountBadge.apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { marginEnd = dp(6) }
+            })
+            addView(debugToggleChip)
+            setOnClickListener {
+                val expanded = debugBody.visibility != View.VISIBLE
+                debugBody.visibility = if (expanded) View.VISIBLE else View.GONE
+                debugToggleChip.text = if (expanded) "收起 ▴" else "展开 ▾"
+            }
+        }
+        debugCard.addView(debugHeader)
+        debugCard.addView(debugBody)
+        column.addView(debugCard)
+
+        val scroll = ScrollView(this).apply {
+            addView(column)
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            setEdgeEffectColor(getColor(R.color.angel_pink))
+            // targetSdk 35 强制 edge-to-edge：内容让开状态栏 / 导航栏 / 输入法。
+            setOnApplyWindowInsetsListener { v, insets ->
+                val bars = insets.getInsets(WindowInsets.Type.systemBars())
+                val ime = insets.getInsets(WindowInsets.Type.ime())
+                v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+                insets
+            }
+        }
+        setContentView(scroll)
         restoreSession()
     }
 
-    // ---- 「天使」主题（UI-angel-theme）：只管样式，不碰文案、控件顺序、监听与 pref 读写 ----
+    // ---- 「妄想天使」主题样式与选号弹窗 helper（仅表现层，不碰业务逻辑） ----
 
-    /** 主按钮（渐变突出）、分区标题、注意提示：在 onCreate 里登记，其余控件按类型套样式。 */
-    private val angelPrimary = mutableSetOf<View>()
-    private val angelSections = mutableSetOf<View>()
-    private val angelNotes = mutableSetOf<View>()
+    private enum class PillTone { AQUA, LAVENDER, BLUSH }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun spPx(value: Float): Float =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, value, resources.displayMetrics)
 
-    /**
-     * 把 column 的直接子控件按分区标题分组装进圆角卡片（顺序不变：第一组是登录区，之后每个标题起一张卡），
-     * 再递归给每个控件套样式。后来动态加进来的控件（refreshPacks 重建的包按钮）由 hierarchy 监听补上样式。
-     */
-    private fun applyAngelTheme(scroll: ScrollView, column: LinearLayout) {
-        scroll.setBackgroundColor(android.graphics.Color.TRANSPARENT)
-        scroll.setEdgeEffectColor(getColor(R.color.angel_pink))
-        // targetSdk 35 强制 edge-to-edge：内容让开状态栏 / 导航栏 / 输入法。
-        scroll.setOnApplyWindowInsetsListener { v, insets ->
-            val bars = insets.getInsets(WindowInsets.Type.systemBars())
-            val ime = insets.getInsets(WindowInsets.Type.ime())
-            v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
-            insets
-        }
-        column.setPadding(dp(14), dp(16), dp(14), dp(28))
-        val children = (0 until column.childCount).map(column::getChildAt)
-        column.removeAllViews()
-        var card: LinearLayout? = null
-        for (child in children) {
-            if (card == null || child in angelSections) {
-                card = angelCard(hero = card == null)
-                column.addView(card)
-            }
-            card.addView(child)
-        }
-        styleTree(column)
-    }
-
-    private fun angelCard(hero: Boolean): LinearLayout = LinearLayout(this).apply {
+    private fun angelCard(hero: Boolean = false, focus: Boolean = false): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setBackgroundResource(if (hero) R.drawable.angel_card_hero_bg else R.drawable.angel_card_bg)
-        setPadding(dp(16), if (hero) dp(54) else dp(14), dp(16), dp(18))
-        elevation = dp(3).toFloat()
+        setBackgroundResource(
+            when {
+                hero -> R.drawable.angel_card_hero_bg
+                focus -> R.drawable.angel_card_focus_bg
+                else -> R.drawable.angel_card_bg
+            },
+        )
+        setPadding(dp(16), when { hero -> dp(52); focus -> dp(18); else -> dp(16) }, dp(16), dp(18))
+        elevation = dp(if (focus || hero) 4 else 3).toFloat()
         outlineAmbientShadowColor = getColor(R.color.angel_shadow)
         outlineSpotShadowColor = getColor(R.color.angel_shadow)
         layoutParams = LinearLayout.LayoutParams(
@@ -389,26 +755,125 @@ class MainActivity : Activity() {
         ).apply { bottomMargin = dp(16) }
     }
 
-    private fun styleTree(view: View) {
-        when (view) {
-            is EditText -> styleInput(view)
-            is CheckBox -> styleCheck(view)
-            is Button -> styleButton(view, primary = view in angelPrimary)
-            is TextView -> when (view) {
-                in angelSections -> styleSection(view)
-                in angelNotes -> styleNote(view)
-                else -> styleBody(view)
-            }
-            is ViewGroup -> {
-                for (i in 0 until view.childCount) styleTree(view.getChildAt(i))
-                view.setOnHierarchyChangeListener(object : ViewGroup.OnHierarchyChangeListener {
-                    override fun onChildViewAdded(parent: View?, child: View?) { child?.let(::styleTree) }
-                    override fun onChildViewRemoved(parent: View?, child: View?) {}
-                })
-            }
-            else -> styleDivider(view)
+    private fun sectionHeader(
+        title: String,
+        badgeText: String? = null,
+        badgeTone: PillTone = PillTone.LAVENDER,
+    ): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setMargins(this, top = 0, bottom = 10)
+        addView(View(context).apply {
+            setBackgroundResource(R.drawable.angel_section_accent)
+            layoutParams = LinearLayout.LayoutParams(dp(4), dp(18)).apply { marginEnd = dp(10) }
+        })
+        addView(TextView(context).apply {
+            text = title
+            textSize = 16.5f
+            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+            setTextColor(getColor(R.color.angel_purple_deep))
+            letterSpacing = 0.02f
+            isAccessibilityHeading = true
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        if (badgeText != null) addView(statusPill(badgeText, badgeTone))
+    }
+
+    private fun cardDivider(): View = View(this).apply {
+        setBackgroundResource(R.drawable.angel_divider)
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(2)).apply {
+            bottomMargin = dp(12)
         }
     }
+
+    private fun innerHairline(): View = View(this).apply {
+        setBackgroundResource(R.drawable.angel_hairline)
+        alpha = 0.7f
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)).apply {
+            topMargin = dp(12)
+            bottomMargin = dp(12)
+        }
+    }
+
+    private fun fieldLabel(text: String, topMarginDp: Int = 0): TextView = TextView(this).apply {
+        this.text = text
+        textSize = 13f
+        setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+        setTextColor(getColor(R.color.angel_purple_deep))
+        setMargins(this, top = topMarginDp, bottom = 4)
+    }
+
+    private fun captionText(text: String, indented: Boolean = false): TextView = TextView(this).apply {
+        this.text = text
+        textSize = 12.5f
+        setTextColor(getColor(R.color.angel_ink_soft))
+        setLineSpacing(dp(2).toFloat(), 1f)
+        if (indented) setPadding(dp(32), 0, 0, 0)
+        setMargins(this, top = 2)
+    }
+
+    private fun statusPill(text: String, tone: PillTone): TextView = TextView(this).apply {
+        textSize = 11.5f
+        setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+        setPadding(dp(10), dp(4), dp(10), dp(4))
+        applyPillTone(this, text, tone)
+    }
+
+    private fun applyPillTone(view: TextView, text: String, tone: PillTone) {
+        view.text = text
+        when (tone) {
+            PillTone.AQUA -> {
+                view.setBackgroundResource(R.drawable.angel_pill_aqua)
+                view.setTextColor(getColor(R.color.angel_purple_deep))
+            }
+            PillTone.LAVENDER -> {
+                view.setBackgroundResource(R.drawable.angel_pill_lavender)
+                view.setTextColor(getColor(R.color.angel_purple_deep))
+            }
+            PillTone.BLUSH -> {
+                view.setBackgroundResource(R.drawable.angel_pill_blush)
+                view.setTextColor(getColor(R.color.angel_note_text))
+            }
+        }
+    }
+
+    private fun settingActionRow(title: String, subtitle: String?, onClick: () -> Unit): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            isFocusable = true
+            setBackgroundResource(R.drawable.angel_btn_row)
+            minimumHeight = dp(52)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            setMargins(this, top = 8)
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                addView(TextView(context).apply {
+                    text = title
+                    textSize = 14.5f
+                    setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+                    setTextColor(getColor(R.color.angel_purple_deep))
+                })
+                if (!subtitle.isNullOrBlank()) {
+                    addView(TextView(context).apply {
+                        text = subtitle
+                        textSize = 12f
+                        setTextColor(getColor(R.color.angel_ink_soft))
+                        setMargins(this, top = 2)
+                    })
+                }
+            })
+            addView(TextView(context).apply {
+                text = "›"
+                textSize = 20f
+                setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+                setTextColor(getColor(R.color.angel_lavender_deep))
+                setPadding(dp(10), 0, 0, 0)
+            })
+            setOnClickListener { onClick() }
+        }
 
     private fun setMargins(view: View, top: Int, bottom: Int = 0, width: Int = LinearLayout.LayoutParams.MATCH_PARENT) {
         val lp = view.layoutParams as? LinearLayout.LayoutParams
@@ -428,42 +893,20 @@ class MainActivity : Activity() {
         intArrayOf(getColor(R.color.angel_disabled_text), enabled),
     )
 
-    private fun styleSection(view: TextView) {
-        view.setBackgroundResource(R.drawable.angel_section_bg)
-        view.setTextColor(getColor(R.color.angel_purple_deep))
-        view.textSize = 15f
-        view.setTypeface(Typeface.DEFAULT, Typeface.BOLD)
-        view.letterSpacing = 0.04f
-        view.gravity = Gravity.CENTER
-        view.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_angel_star, 0, R.drawable.ic_angel_heart, 0)
-        view.compoundDrawablePadding = dp(8)
-        view.setPadding(dp(16), dp(7), dp(16), dp(7))
-        setMargins(view, top = 0, bottom = 6, width = LinearLayout.LayoutParams.WRAP_CONTENT)
-        (view.layoutParams as LinearLayout.LayoutParams).gravity = Gravity.CENTER_HORIZONTAL
-    }
-
     private fun styleNote(view: TextView) {
         view.setBackgroundResource(R.drawable.angel_note_bg)
         view.setTextColor(getColor(R.color.angel_note_text))
-        atLeast(view, 14f)
+        view.textSize = 13f
         view.setLineSpacing(dp(2).toFloat(), 1f)
         view.setPadding(dp(18), dp(10), dp(12), dp(10))
-        setMargins(view, top = 12, bottom = 4)
+        setMargins(view, top = 14, bottom = 2)
     }
 
     private fun styleBody(view: TextView) {
         view.setTextColor(getColor(R.color.angel_ink))
         atLeast(view, 14f)
         view.setLineSpacing(dp(2).toFloat(), 1f)
-        // 状态类文字（登录状态 / 运行结果 / 无障碍状态）放进浅紫底块，其它说明文字保持素净。
-        if (view === status || view === loginStatus || view === service) {
-            view.setBackgroundResource(R.drawable.angel_status_bg)
-            view.setTextColor(getColor(R.color.angel_purple_deep))
-            view.setPadding(dp(12), dp(8), dp(12), dp(8))
-            setMargins(view, top = 10, bottom = 2)
-        } else {
-            setMargins(view, top = 10)
-        }
+        setMargins(view, top = 8)
     }
 
     private fun styleInput(view: EditText) {
@@ -472,21 +915,21 @@ class MainActivity : Activity() {
         view.setHintTextColor(getColor(R.color.angel_hint))
         view.highlightColor = getColor(R.color.angel_pink_soft)
         atLeast(view, 15f)
-        view.minHeight = dp(48)
+        view.minHeight = dp(46)
         view.setPadding(dp(14), dp(10), dp(14), dp(10))
-        setMargins(view, top = 6, bottom = 2)
+        setMargins(view, top = 2, bottom = 2)
     }
 
-    private fun styleCheck(view: CheckBox) {
-        view.setTextColor(enabledColors(getColor(R.color.angel_ink)))
+    private fun styleCheck(view: CheckBox, emphasized: Boolean = false) {
+        view.setTextColor(enabledColors(getColor(if (emphasized) R.color.angel_purple_deep else R.color.angel_ink)))
         view.buttonTintList = ColorStateList(
             arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
             intArrayOf(getColor(R.color.angel_pink_deep), getColor(R.color.angel_lavender_deep)),
         )
-        atLeast(view, 15f)
-        view.minHeight = dp(44)
-        view.setPadding(dp(6), dp(4), 0, dp(4))
-        setMargins(view, top = 2)
+        view.textSize = 15f
+        if (emphasized) view.setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+        view.minHeight = dp(40)
+        view.setPadding(dp(6), dp(2), 0, dp(2))
     }
 
     private fun styleButton(view: Button, primary: Boolean) {
@@ -500,28 +943,337 @@ class MainActivity : Activity() {
             view.setTextColor(enabledColors(android.graphics.Color.WHITE))
             view.textSize = 16f
             view.setTypeface(Typeface.DEFAULT, Typeface.BOLD)
-            view.letterSpacing = 0.06f
+            view.letterSpacing = 0.05f
             view.elevation = dp(4).toFloat()
             view.outlineAmbientShadowColor = getColor(R.color.angel_pink_deep)
             view.outlineSpotShadowColor = getColor(R.color.angel_pink_deep)
-            setMargins(view, top = 12, bottom = 4)
+            setMargins(view, top = 8, bottom = 4)
         } else {
             view.setBackgroundResource(R.drawable.angel_btn_secondary)
             view.setTextColor(enabledColors(getColor(R.color.angel_purple_deep)))
-            atLeast(view, 15f)
+            view.textSize = 14.5f
+            view.setTypeface(Typeface.DEFAULT, Typeface.BOLD)
             view.elevation = 0f
             setMargins(view, top = 8)
         }
     }
 
-    private fun styleDivider(view: View) {
-        view.setBackgroundResource(R.drawable.angel_divider)
-        val lp = view.layoutParams as? LinearLayout.LayoutParams
-            ?: LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(2))
-        lp.height = dp(2)
-        lp.topMargin = dp(8)
-        lp.bottomMargin = dp(4)
-        view.layoutParams = lp
+    private fun styleSoftButton(view: Button) {
+        view.stateListAnimator = null
+        view.isAllCaps = false
+        view.minHeight = dp(44)
+        view.minimumHeight = dp(44)
+        view.setPadding(dp(12), dp(8), dp(12), dp(8))
+        view.setBackgroundResource(R.drawable.angel_btn_soft)
+        view.setTextColor(enabledColors(getColor(R.color.angel_purple_deep)))
+        view.textSize = 14f
+        view.setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+        view.elevation = 0f
+    }
+
+    private fun styleRowButton(view: Button) {
+        view.stateListAnimator = null
+        view.isAllCaps = false
+        view.gravity = Gravity.CENTER_VERTICAL or Gravity.START
+        view.minHeight = dp(42)
+        view.minimumHeight = dp(42)
+        view.setPadding(dp(14), dp(8), dp(14), dp(8))
+        view.setBackgroundResource(R.drawable.angel_btn_row)
+        view.setTextColor(enabledColors(getColor(R.color.angel_ink_soft)))
+        view.textSize = 13.5f
+        view.elevation = 0f
+        setMargins(view, top = 6)
+    }
+
+    /** 底部主题选号弹窗：显示「昵称 + 小红书号」、选中高亮/勾、可滚动、顶部与底部均可关闭。 */
+    private fun showXhsAccountPicker(
+        accounts: List<String>,
+        currentSelected: String?,
+        onSelect: (String) -> Unit,
+    ) {
+        if (isFinishing || isDestroyed) return
+        val dialog = Dialog(this)
+        val bounds = windowManager.currentWindowMetrics.bounds
+        val maxListHeight = (bounds.height() * 0.52f).toInt()
+
+        val listColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+        }
+        // 「不选（留空）」：跳过小红书评论任务
+        val skipSelected = currentSelected.isNullOrEmpty()
+        listColumn.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            isFocusable = true
+            setBackgroundResource(
+                if (skipSelected) R.drawable.angel_picker_item_selected else R.drawable.angel_picker_item_bg,
+            )
+            minimumHeight = dp(62)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            contentDescription = "不选，跳过小红书评论任务" + if (skipSelected) " 已选中" else ""
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = dp(10) }
+            addView(TextView(context).apply {
+                text = "—"
+                textSize = 15f
+                setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setTextColor(if (skipSelected) android.graphics.Color.WHITE else getColor(R.color.angel_purple_deep))
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    if (skipSelected) {
+                        colors = intArrayOf(getColor(R.color.angel_pink_deep), getColor(R.color.angel_violet_deep))
+                        orientation = GradientDrawable.Orientation.TL_BR
+                    } else {
+                        setColor(getColor(R.color.angel_lavender))
+                    }
+                }
+                layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(12) }
+            })
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) }
+                addView(TextView(context).apply {
+                    text = "不选（留空）"
+                    textSize = 15.5f
+                    setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+                    setTextColor(getColor(if (skipSelected) R.color.angel_purple_deep else R.color.angel_ink))
+                })
+                addView(TextView(context).apply {
+                    text = "跳过小红书评论任务"
+                    textSize = 12.5f
+                    setTextColor(getColor(R.color.angel_ink_soft))
+                    setMargins(this, top = 2)
+                })
+            })
+            if (skipSelected) {
+                addView(TextView(context).apply {
+                    text = "✓ 已选"
+                    textSize = 12f
+                    setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+                    setTextColor(android.graphics.Color.WHITE)
+                    setBackgroundResource(R.drawable.angel_pill_selected)
+                    setPadding(dp(10), dp(4), dp(10), dp(4))
+                })
+            } else {
+                addView(View(context).apply {
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(android.graphics.Color.TRANSPARENT)
+                        setStroke(dp(2), getColor(R.color.angel_input_stroke))
+                    }
+                    layoutParams = LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(4) }
+                })
+            }
+            setOnClickListener {
+                onSelect("")
+                dialog.dismiss()
+            }
+        })
+        for (account in accounts) {
+            val nickname = account.substringBefore('\n')
+            val xhsId = account.substringAfter('\n', "")
+            val isSelected = account == currentSelected
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                isClickable = true
+                isFocusable = true
+                setBackgroundResource(
+                    if (isSelected) R.drawable.angel_picker_item_selected else R.drawable.angel_picker_item_bg,
+                )
+                minimumHeight = dp(62)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                contentDescription = "$nickname $xhsId ${if (isSelected) "已选中" else ""}".trim()
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { bottomMargin = dp(10) }
+
+                // 左侧首字圆章
+                addView(TextView(context).apply {
+                    text = nickname.trim().firstOrNull()?.toString() ?: "★"
+                    textSize = 15f
+                    setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+                    gravity = Gravity.CENTER
+                    setTextColor(
+                        if (isSelected) android.graphics.Color.WHITE else getColor(R.color.angel_purple_deep),
+                    )
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        if (isSelected) {
+                            colors = intArrayOf(getColor(R.color.angel_pink_deep), getColor(R.color.angel_violet_deep))
+                            orientation = GradientDrawable.Orientation.TL_BR
+                        } else {
+                            setColor(getColor(R.color.angel_lavender))
+                        }
+                    }
+                    layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(12) }
+                })
+
+                // 中间昵称 + 小红书号
+                addView(LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginEnd = dp(8)
+                    }
+                    addView(TextView(context).apply {
+                        text = nickname
+                        textSize = 15.5f
+                        setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+                        setTextColor(getColor(if (isSelected) R.color.angel_purple_deep else R.color.angel_ink))
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                    })
+                    if (xhsId.isNotBlank()) {
+                        addView(TextView(context).apply {
+                            text = xhsId
+                            textSize = 12.5f
+                            setTextColor(getColor(if (isSelected) R.color.angel_pink_deep else R.color.angel_ink_soft))
+                            maxLines = 1
+                            ellipsize = TextUtils.TruncateAt.END
+                            setMargins(this, top = 2)
+                        })
+                    }
+                })
+
+                // 右侧选中态勾 / 未选空心圆
+                if (isSelected) {
+                    addView(TextView(context).apply {
+                        text = "✓ 已选"
+                        textSize = 12f
+                        setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+                        setTextColor(android.graphics.Color.WHITE)
+                        setBackgroundResource(R.drawable.angel_pill_selected)
+                        setPadding(dp(10), dp(4), dp(10), dp(4))
+                    })
+                } else {
+                    addView(View(context).apply {
+                        background = GradientDrawable().apply {
+                            shape = GradientDrawable.OVAL
+                            setColor(android.graphics.Color.TRANSPARENT)
+                            setStroke(dp(2), getColor(R.color.angel_input_stroke))
+                        }
+                        layoutParams = LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(4) }
+                    })
+                }
+
+                setOnClickListener {
+                    onSelect(account)
+                    dialog.dismiss()
+                }
+            }
+            listColumn.addView(item)
+        }
+
+        val scrollList = object : ScrollView(this) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                super.onMeasure(
+                    widthMeasureSpec,
+                    MeasureSpec.makeMeasureSpec(maxListHeight, MeasureSpec.AT_MOST),
+                )
+            }
+        }.apply {
+            setEdgeEffectColor(getColor(R.color.angel_pink))
+            addView(listColumn)
+        }
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.angel_sheet_bg)
+            setPadding(0, dp(10), 0, dp(16))
+
+            // 顶部拖拽条
+            addView(View(context).apply {
+                background = GradientDrawable().apply {
+                    setColor(getColor(R.color.angel_lavender_deep))
+                    cornerRadius = dp(4).toFloat()
+                }
+                layoutParams = LinearLayout.LayoutParams(dp(38), dp(4)).apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    bottomMargin = dp(12)
+                }
+            })
+
+            // 标题栏 + 右上角关闭
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(18), 0, dp(14), dp(10))
+                addView(LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    addView(TextView(context).apply {
+                        text = "选择小红书评论号"
+                        textSize = 17f
+                        setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+                        setTextColor(getColor(R.color.angel_purple_deep))
+                        isAccessibilityHeading = true
+                    })
+                    addView(TextView(context).apply {
+                        text = "共 ${accounts.size} 个可用账号，选中即保存"
+                        textSize = 12.5f
+                        setTextColor(getColor(R.color.angel_ink_soft))
+                        setMargins(this, top = 2)
+                    })
+                })
+                addView(TextView(context).apply {
+                    text = "✕"
+                    contentDescription = "关闭"
+                    textSize = 15f
+                    setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+                    setTextColor(getColor(R.color.angel_purple_deep))
+                    gravity = Gravity.CENTER
+                    setBackgroundResource(R.drawable.angel_pill_lavender)
+                    layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+                    setOnClickListener { dialog.dismiss() }
+                })
+            })
+
+            addView(View(context).apply {
+                setBackgroundResource(R.drawable.angel_divider)
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(2)).apply {
+                    marginStart = dp(16)
+                    marginEnd = dp(16)
+                    bottomMargin = dp(6)
+                }
+            })
+
+            addView(scrollList, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT,
+            ))
+
+            addView(Button(context).apply {
+                text = "关闭"
+                styleSoftButton(this)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply {
+                    marginStart = dp(16)
+                    marginEnd = dp(16)
+                    topMargin = dp(8)
+                }
+                setOnClickListener { dialog.dismiss() }
+            })
+        }
+
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        dialog.setContentView(root)
+        dialog.setCanceledOnTouchOutside(true)
+        dialog.show()
+        dialog.window?.apply {
+            setBackgroundDrawableResource(android.R.color.transparent)
+            setGravity(Gravity.BOTTOM)
+            setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT)
+            setDimAmount(0.45f)
+        }
+        root.setOnApplyWindowInsetsListener { v, insets ->
+            val bottom = insets.getInsets(WindowInsets.Type.systemBars()).bottom
+            v.setPadding(0, dp(10), 0, dp(16) + bottom)
+            insets
+        }
     }
 
     /** A session saved by an earlier login, restored so a restart doesn't require logging in again. */
@@ -546,7 +1298,9 @@ class MainActivity : Activity() {
             val result = SiteBootstrap(transport).discover(siteUrl).fold(
                 onSuccess = { endpoints ->
                     val client = Client(endpoints.base, endpoints.domain, transport, endpoints.anonKey)
-                    client.login(Credentials(account, password)).map { session -> Triple(endpoints, client, session) }
+                    val byAccount = client.login(Credentials(account, password))
+                        if (byAccount.isSuccess) byAccount.map { session -> Triple(endpoints, client, session) }
+                        else client.nicknameLogin(account, password).map { session -> Triple(endpoints, client, session) }
                 },
                 onFailure = { Result.failure(it) },
             )
@@ -561,6 +1315,71 @@ class MainActivity : Activity() {
                 }
             }
         }
+    }
+
+    /** 应用内打开任务网站（WebView 弹窗，不跳系统浏览器）。 */
+    private fun sameSiteOrigin(expected: String, actual: String): Boolean {
+        val a = android.net.Uri.parse(expected)
+        val b = android.net.Uri.parse(actual)
+        fun port(uri: android.net.Uri) = if (uri.port != -1) uri.port else if (uri.scheme == "https") 443 else 80
+        return a.host != null && a.scheme in setOf("http", "https") &&
+            a.scheme == b.scheme && a.host.equals(b.host, ignoreCase = true) && port(a) == port(b)
+    }
+
+    private fun openSiteInApp() {
+        val url = BuildConfig.SITE_URL
+        if (url.isBlank()) {
+            status.text = "未配置站点（local.properties 里加 SITE_URL）"
+            return
+        }
+        val dialog = Dialog(this)
+        val web = android.webkit.WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.loadWithOverviewMode = true
+            settings.useWideViewPort = true
+            val site = siteHttp
+            val session = site?.current()
+            var injected = false
+            webViewClient = object : android.webkit.WebViewClient() {
+                override fun onPageFinished(view: android.webkit.WebView, pageUrl: String) {
+                    if (injected || session == null || !sameSiteOrigin(url, pageUrl)) return
+                    injected = true
+                    val value = JsonPrimitive(session.webStorageJson()).toString()
+                    view.evaluateJavascript("localStorage.setItem('app-et5mojq7zncx-auth-token', $value);") {
+                        if (dialog.isShowing && sameSiteOrigin(url, view.url.orEmpty())) view.reload()
+                    }
+                }
+            }
+            loadUrl(url)
+        }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(web, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            addView(Button(this@MainActivity).apply {
+                text = "关闭"
+                setOnClickListener { dialog.dismiss() }
+            })
+        }
+        dialog.setContentView(root)
+        val openedSite = siteHttp
+        dialog.setOnDismissListener {
+            if (openedSite == null || !sameSiteOrigin(url, web.url.orEmpty())) {
+                web.destroy()
+            } else {
+                web.evaluateJavascript("localStorage.getItem('app-et5mojq7zncx-auth-token')") { result ->
+                    runCatching {
+                        val raw = Json.parseToJsonElement(result).jsonPrimitive.content
+                        parseWebSession(raw)?.let { updated ->
+                            if (siteHttp === openedSite) openedSite.adopt(updated)
+                        }
+                    }
+                    web.destroy()
+                }
+            }
+        }
+        dialog.show()
+        dialog.window?.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
     }
 
     override fun onResume() {
@@ -629,13 +1448,33 @@ class MainActivity : Activity() {
     }
 
     private fun refresh() {
-        service.text = if (AgentService.instance != null) "无障碍服务：已开启" else "无障碍服务：未开启"
-        inBackground.text = "后台运行（在虚拟屏上跑，你可以照常用手机）" + when {
-            Background.hasRole(this) -> ""
-            Shell.server != null -> "：shell 模式"
-            Background.lostRole(this) -> "：授权没了，连着 Wi-Fi 跑一次后台任务就会恢复"
-            else -> "：未授权，先配对无线调试"
-        } + "\n后台跑微信：先把 微信 → 我 → 设置 → 通用(界面与显示） → 深色模式 选「普通模式」"
+        refreshCommentAccount?.invoke()
+        val serviceOn = AgentService.instance != null
+        service.text = if (serviceOn) "无障碍服务：已开启" else "无障碍服务：未开启"
+        service.setBackgroundResource(if (serviceOn) R.drawable.angel_status_aqua_bg else R.drawable.angel_note_bg)
+        service.setTextColor(getColor(if (serviceOn) R.color.angel_purple_deep else R.color.angel_note_text))
+        service.setPadding(dp(if (serviceOn) 14 else 18), dp(9), dp(12), dp(9))
+        applyPillTone(serviceBadge, if (serviceOn) "已开启" else "未开启", if (serviceOn) PillTone.AQUA else PillTone.BLUSH)
+
+        inBackground.text = "后台运行"
+        when {
+            Background.hasRole(this) -> {
+                applyPillTone(backgroundBadge, "已授权", PillTone.AQUA)
+                backgroundDesc.text = "在虚拟屏上跑，你可以照常用手机"
+            }
+            Shell.server != null -> {
+                applyPillTone(backgroundBadge, "shell 模式", PillTone.LAVENDER)
+                backgroundDesc.text = "在虚拟屏上跑，你可以照常用手机（当前 shell 模式）"
+            }
+            Background.lostRole(this) -> {
+                applyPillTone(backgroundBadge, "待恢复", PillTone.BLUSH)
+                backgroundDesc.text = "在虚拟屏上跑，你可以照常用手机 · 授权没了，连着 Wi-Fi 跑一次后台任务就会恢复"
+            }
+            else -> {
+                applyPillTone(backgroundBadge, "未授权", PillTone.BLUSH)
+                backgroundDesc.text = "在虚拟屏上跑，你可以照常用手机 · 未授权，先配对无线调试"
+            }
+        }
     }
 
     /** 从网站取第一条 active 任务，按任务卡拼变量，跑 `douyin-task` 包(T-018)。 */
@@ -658,7 +1497,20 @@ class MainActivity : Activity() {
         status.text = RunHistory.recentSummary(java.io.File(filesDir, "last-run.txt"), java.io.File(filesDir, "runs/"))
     }
 
-    /** T-071 完成情况矩阵：读站点全部任务 + 本地进度，渲染后显示到状态栏并写 `files/progress-report.txt`。 */
+    private fun shareRecentRun() {
+        val trace = runCatching { java.io.File(filesDir, "last-run.txt").readText() }.getOrDefault("")
+        if (trace.isBlank()) {
+            status.text = "暂无运行记录"
+            return
+        }
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "妄想天使后援会-应援绳网 最近运行")
+            putExtra(Intent.EXTRA_TEXT, trace)
+        }, "分享最近运行"))
+    }
+
+    /** T-071 完成情况矩阵：读站点全部任务 + 本地进度，显示卡片并写 `files/progress-report.txt`。 */
     private fun showProgressMatrix() {
         val slots = parseCarrierSlots(carrierSlotsRaw)
         val app = applicationContext
@@ -666,29 +1518,125 @@ class MainActivity : Activity() {
         val site = siteHttp
         val config = SiteConfigStore(this).load()
         if (site == null || config == null) {
-            val entries = uploadedProgressEntries(Progress(PrefsProgressStore(app)).snapshot())
+            val snapshot = Progress(PrefsProgressStore(app)).snapshot()
+            val entries = uploadedProgressEntries(snapshot)
             val report = progressMatrix(emptyList(), entries, slots)
             runCatching { reportFile.writeText(report) }
                 .onFailure { Log.w(TAG, "write progress-report.txt failed: ${it.message}") }
-            status.text = "未登录，仅按本地进度统计：\n$report"
+            val notice = "未登录，仅按本地进度统计："
+            status.text = notice
+            showProgressCards(progressCardBlocks(emptyList(), snapshot, slots, PrefsProgressTaskCache(app).load()), notice)
             return
         }
         status.text = "统计完成情况中…"
         worker.execute {
             val fetched = fetchSiteTaskList(site, config)
-            val tasks = fetched.getOrNull().orEmpty().map { it.id to it.name }
-            val entries = uploadedProgressEntries(Progress(PrefsProgressStore(app)).snapshot())
+            val fetchedTasks = fetched.getOrNull().orEmpty()
+            // 2026-12-21：登录后完成情况只看当前网站 active 的任务卡
+            val activeTasks = fetchedTasks.filter { it.status == "active" }
+            val tasks = activeTasks.map { it.id to it.name }
+            val snapshot = Progress(PrefsProgressStore(app)).snapshot()
+            val entries = uploadedProgressEntries(snapshot)
             val report = progressMatrix(tasks, entries, slots)
             runCatching { reportFile.writeText(report) }
                 .onFailure { Log.w(TAG, "write progress-report.txt failed: ${it.message}") }
-            val display = if (fetched.isFailure) {
+            val notice = if (fetched.isFailure) {
                 val error = fetched.exceptionOrNull()?.message ?: "未知"
-                "取站点任务失败（$error），仅按本地进度统计：\n$report"
+                "取站点任务失败（$error），仅按本地进度统计："
             } else {
-                report
+                null
             }
-            runOnUiThread { status.text = display }
+            val metadata = activeTasks.map { ProgressTaskInfo(it.id, it.name, it.platform) }
+            val activeIds = activeTasks.map { it.id }.toSet()
+            val submissions = if (fetched.isSuccess) {
+                Client(config.base, config.domain, UrlConnectionTransport(), config.anonKey).submissions(site.current()).getOrNull()
+            } else null
+            val localBlocks = if (fetched.isFailure) {
+                progressCardBlocks(emptyList(), snapshot, slots, PrefsProgressTaskCache(app).load())
+            } else {
+                progressCardBlocks(metadata, snapshot, slots, PrefsProgressTaskCache(app).load())
+                    .filter { it.taskId in activeIds }
+            }
+            val blocks = reconcileSubmissionProgress(localBlocks, snapshot, PrefsMarkerTasks(app).load(), submissions)
+            runOnUiThread {
+                status.text = notice ?: "完成情况（任务 × 号位）"
+                showProgressCards(blocks, notice)
+            }
         }
+    }
+
+    private fun showProgressCards(blocks: List<ProgressTaskBlock>, notice: String?) {
+        if (isFinishing || isDestroyed) return
+        val dialog = Dialog(this)
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(16), dp(14), dp(4))
+        }
+        fun label(text: String, bold: Boolean = false) = TextView(this).apply {
+            this.text = text
+            styleBody(this)
+            if (bold) {
+                textSize = 16f
+                setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+                setTextColor(getColor(R.color.angel_purple_deep))
+                isAccessibilityHeading = true
+            }
+        }
+        column.addView(label("完成情况（任务 × 号位）", bold = true))
+        notice?.let { column.addView(label(it)) }
+        if (blocks.isEmpty()) column.addView(label("暂无进度"))
+        for (block in blocks) {
+            val card = angelCard(hero = false)
+            card.addView(label(block.title, bold = true))
+            card.addView(label("${block.doneCount}/${block.totalCount}"))
+            fun addRows(title: String, rows: List<ProgressRow>, main: Boolean) {
+                if (rows.isEmpty()) return
+                card.addView(label(title))
+                card.addView(ProgressChipLayout(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ).apply { topMargin = dp(8) }
+                    for (row in rows) {
+                        addView(TextView(context).apply {
+                            val account = if (main) progressAccountLabel(block.platform, row) else row.account
+                            text = "${if (row.done) "✅" else "⬜"} $account"
+                            contentDescription = "$account ${if (row.done) "已完成" else "未完成"}"
+                            textSize = 14f
+                            setTextColor(getColor(if (row.done) R.color.angel_purple_deep else R.color.angel_note_text))
+                            setPadding(dp(10), dp(7), dp(10), dp(7))
+                            background = android.graphics.drawable.GradientDrawable().apply {
+                                cornerRadius = dp(14).toFloat()
+                                setColor(getColor(if (row.done) R.color.angel_aqua_soft else R.color.angel_blush))
+                                setStroke(dp(1), getColor(if (row.done) R.color.angel_aqua else R.color.angel_secondary_stroke))
+                            }
+                        })
+                    }
+                })
+            }
+            addRows("号位", block.mainRows, main = true)
+            addRows("承载槽位", block.slotRows, main = false)
+            column.addView(card)
+        }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.angel_status_bg)
+            addView(ScrollView(context).apply {
+                setEdgeEffectColor(getColor(R.color.angel_pink))
+                addView(column)
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            addView(Button(context).apply {
+                text = "关闭"
+                styleButton(this, primary = false)
+                setOnClickListener { dialog.dismiss() }
+            })
+            setPadding(dp(4), dp(4), dp(4), dp(12))
+        }
+        dialog.setContentView(root)
+        dialog.show()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        // Dialog windows keep system-bar insets; reserve space for the persistent close button.
+        val bounds = windowManager.currentWindowMetrics.bounds
+        dialog.window?.setLayout((bounds.width() * 0.94f).toInt(), (bounds.height() * 0.85f).toInt())
     }
 
 
@@ -859,14 +1807,14 @@ class MainActivity : Activity() {
             traceFile(if (stopped) "END 已手动停止 tasks=${outcomes.size}/${tasks.size}" else "END tasks=${outcomes.size} failed=$failedCount")
             device.hideHint()
             if (stopped) {
-                device.showHint("Phone Agent 已手动停止")
+                device.showHint("妄想天使后援会-应援绳网 已手动停止")
                 Handler(Looper.getMainLooper()).postDelayed({ device.hideHint() }, STOP_HINT_MS)
                 runOnUiThread {
                     status.text = if (outcomes.isEmpty()) "已手动停止" else "已手动停止\n$summary"
                 }
             } else {
                 if (failedCount > 0) {
-                    device.showHint("Phone Agent 微信视频号任务有 $failedCount 条失败，请查看状态栏")
+                    device.showHint("妄想天使后援会-应援绳网 微信视频号任务有 $failedCount 条失败，请查看状态栏")
                     Handler(Looper.getMainLooper()).postDelayed({ device.hideHint() }, STOP_HINT_MS)
                 }
                 runOnUiThread { status.text = summary }
@@ -1041,6 +1989,11 @@ class MainActivity : Activity() {
         if (site.current().expiresAtMs <= System.currentTimeMillis()) site.refreshNow()
         var fetched = client.tasks(site.current())
         if (fetched.isFailure && site.refreshNow()) fetched = client.tasks(site.current())
+        fetched.onSuccess { tasks ->
+            runCatching {
+                PrefsProgressTaskCache(applicationContext).save(tasks.map { ProgressTaskInfo(it.id, it.name, it.platform) })
+            }.onFailure { Log.w(TAG, "cache progress task names failed: ${it.message}") }
+        }
         return fetched
     }
 
@@ -1075,6 +2028,7 @@ class MainActivity : Activity() {
         val site = siteHttp ?: return run { status.text = "未登录，没法跑网站任务" }
         val config = SiteConfigStore(this).load() ?: return run { status.text = "未配置站点" }
         val commentAccount = if (packId.startsWith("xhs")) commentAccounts.getString("commentAccount.xhs", "") else ""
+        if (packId == "xhs-comment" && commentAccount.isNullOrBlank()) return run { status.text = "小红书评论号留空，已跳过小红书评论任务" }
         val commentsPerAccount = douyinCommentsPerAccount
         status.text = "取任务中…"
         worker.execute {
@@ -1170,12 +2124,12 @@ class MainActivity : Activity() {
                 runMainFor(fetched.task, fetched.pack, fetched.resolvedAppUrl, includeClone, ctx, extraHeaderLine = hint)
             }
             if (stopped) {
-                device.showHint("Phone Agent 已手动停止")
+                device.showHint("妄想天使后援会-应援绳网 已手动停止")
                 Handler(Looper.getMainLooper()).postDelayed({ device.hideHint() }, STOP_HINT_MS)
                 runOnUiThread { status.text = if (outcome.body.isEmpty()) "已手动停止" else "已手动停止\n${outcome.body}" }
             } else {
                 if (outcome.failureLines.isNotEmpty()) {
-                    device.showHint("Phone Agent ${outcome.summary}（${outcome.failureLines.joinToString("；")}）")
+                    device.showHint("妄想天使后援会-应援绳网 ${outcome.summary}（${outcome.failureLines.joinToString("；")}）")
                     Handler(Looper.getMainLooper()).postDelayed({ device.hideHint() }, STOP_HINT_MS)
                 }
                 runOnUiThread { status.text = if (outcome.body.isEmpty()) outcome.header else "${outcome.header}\n${outcome.body}" }
@@ -1240,12 +2194,12 @@ class MainActivity : Activity() {
             }
             val joined = sections.joinToString("\n")
             if (stopped) {
-                device.showHint("Phone Agent 已手动停止")
+                device.showHint("妄想天使后援会-应援绳网 已手动停止")
                 Handler(Looper.getMainLooper()).postDelayed({ device.hideHint() }, STOP_HINT_MS)
                 runOnUiThread { status.text = if (joined.isEmpty()) "已手动停止" else "已手动停止\n$joined" }
             } else {
                 if (hasFailure) {
-                    device.showHint("Phone Agent 本轮有失败项，请查看状态栏")
+                    device.showHint("妄想天使后援会-应援绳网 本轮有失败项，请查看状态栏")
                     Handler(Looper.getMainLooper()).postDelayed({ device.hideHint() }, STOP_HINT_MS)
                 }
                 runOnUiThread { status.text = joined.ifEmpty { "完成" } }
@@ -1438,12 +2392,12 @@ class MainActivity : Activity() {
             device.hideHint()
             val body = synchronized(lines) { lines.joinToString("\n") }
             if (stopped) {
-                device.showHint("Phone Agent 已手动停止")
+                device.showHint("妄想天使后援会-应援绳网 已手动停止")
                 Handler(Looper.getMainLooper()).postDelayed({ device.hideHint() }, STOP_HINT_MS)
                 runOnUiThread { status.text = if (body.isEmpty()) "已手动停止" else "已手动停止\n$body" }
             } else {
                 if (!roundResult.allOk) {
-                    device.showHint("Phone Agent $summary")
+                    device.showHint("妄想天使后援会-应援绳网 $summary")
                     Handler(Looper.getMainLooper()).postDelayed({ device.hideHint() }, STOP_HINT_MS)
                 }
                 runOnUiThread { status.text = if (body.isEmpty()) summary else "$summary\n$body" }
@@ -1488,12 +2442,12 @@ class MainActivity : Activity() {
                 runCarrierFor(fetched.task, fetched.pack, fetched.resolvedAppUrl, slots, ctx, extraHeaderLine = hint)
             }
             if (stopped) {
-                device.showHint("Phone Agent 已手动停止")
+                device.showHint("妄想天使后援会-应援绳网 已手动停止")
                 Handler(Looper.getMainLooper()).postDelayed({ device.hideHint() }, STOP_HINT_MS)
                 runOnUiThread { status.text = if (outcome.body.isEmpty()) "已手动停止" else "已手动停止\n${outcome.body}" }
             } else {
                 if (!outcome.roundResult.allOk) {
-                    device.showHint("Phone Agent ${outcome.summary}")
+                    device.showHint("妄想天使后援会-应援绳网 ${outcome.summary}")
                     Handler(Looper.getMainLooper()).postDelayed({ device.hideHint() }, STOP_HINT_MS)
                 }
                 runOnUiThread { status.text = if (outcome.body.isEmpty()) outcome.summary else "${outcome.summary}\n${outcome.body}" }
@@ -1730,7 +2684,7 @@ class MainActivity : Activity() {
             device.hideHint()
             val body = detailLines.joinToString("\n")
             if (stopped) {
-                device.showHint("Phone Agent 已手动停止")
+                device.showHint("妄想天使后援会-应援绳网 已手动停止")
                 Handler(Looper.getMainLooper()).postDelayed({ device.hideHint() }, STOP_HINT_MS)
                 runOnUiThread {
                     val tail = listOf(summary, body).filter { it.isNotEmpty() }.joinToString("\n")
@@ -1738,7 +2692,7 @@ class MainActivity : Activity() {
                 }
             } else {
                 if (totalFailures > 0) {
-                    device.showHint("Phone Agent $summary")
+                    device.showHint("妄想天使后援会-应援绳网 $summary")
                     Handler(Looper.getMainLooper()).postDelayed({ device.hideHint() }, STOP_HINT_MS)
                 }
                 runOnUiThread { status.text = if (body.isEmpty()) summary else "$summary\n$body" }
@@ -1878,14 +2832,14 @@ class MainActivity : Activity() {
             traceFile(if (stopped) "END 已手动停止 tasks=${outcomes.size}/${tasks.size}" else "END tasks=${outcomes.size} failed=$failedCount")
             device.hideHint()
             if (stopped) {
-                device.showHint("Phone Agent 已手动停止")
+                device.showHint("妄想天使后援会-应援绳网 已手动停止")
                 Handler(Looper.getMainLooper()).postDelayed({ device.hideHint() }, STOP_HINT_MS)
                 runOnUiThread {
                     status.text = if (outcomes.isEmpty()) "已手动停止" else "已手动停止\n$summary"
                 }
             } else {
                 if (failedCount > 0) {
-                    device.showHint("Phone Agent 抖音任务有 $failedCount 条失败，请查看状态栏")
+                    device.showHint("妄想天使后援会-应援绳网 抖音任务有 $failedCount 条失败，请查看状态栏")
                     Handler(Looper.getMainLooper()).postDelayed({ device.hideHint() }, STOP_HINT_MS)
                 }
                 runOnUiThread { status.text = summary }
@@ -1992,7 +2946,7 @@ class MainActivity : Activity() {
                     site,
                     progress,
                     platform,
-                    site.current().userId,
+                    PrefsMarkerTasks(app),
                 )
             }
         }
@@ -2093,8 +3047,8 @@ class MainActivity : Activity() {
                 // A dialog on the virtual display can't be seen, let alone closed, by the user.
                 override fun onStuck(reason: String) {
                     device.showHint(
-                        if (display != 0) "Phone Agent 后台任务卡住：$reason"
-                        else "Phone Agent：$reason\n如果有弹窗，请手动关掉，关掉后会自动重试（最多等 20 秒）",
+                        if (display != 0) "妄想天使后援会-应援绳网 后台任务卡住：$reason"
+                        else "妄想天使后援会-应援绳网：$reason\n如果有弹窗，请手动关掉，关掉后会自动重试（最多等 20 秒）",
                     )
                 }
             }).run(pack)
@@ -2133,6 +3087,10 @@ class MainActivity : Activity() {
         }
         if (pack.id == "xhs-container" && !useContainerXhs) {
             status.text = "容器分身未启用，已跳过"
+            return
+        }
+        if (pack.id == "xhs-comment" && commentAccounts.getString("commentAccount.xhs", "").orEmpty().isBlank()) {
+            status.text = "小红书评论号留空，已跳过小红书评论任务"
             return
         }
         val device = AgentService.instance ?: return run { status.text = "请先开启无障碍服务" }
@@ -2212,7 +3170,7 @@ class MainActivity : Activity() {
                                 site,
                                 progress,
                                 platform,
-                                site.current().userId,
+                                PrefsMarkerTasks(app),
                             )
                         }
                     }
@@ -2246,8 +3204,8 @@ class MainActivity : Activity() {
                             // A dialog on the virtual display can't be seen, let alone closed, by the user.
                             override fun onStuck(reason: String) {
                                 device.showHint(
-                                    if (display != 0) "Phone Agent 后台任务卡住：$reason"
-                                    else "Phone Agent：$reason\n如果有弹窗，请手动关掉，关掉后会自动重试（最多等 20 秒）",
+                                    if (display != 0) "妄想天使后援会-应援绳网 后台任务卡住：$reason"
+                                    else "妄想天使后援会-应援绳网：$reason\n如果有弹窗，请手动关掉，关掉后会自动重试（最多等 20 秒）",
                                 )
                             }
                         }).let { runner ->
@@ -2289,7 +3247,7 @@ class MainActivity : Activity() {
                 // The target app hides this screen, so say why it stopped over it, on the service's overlay
                 // strip: vivo drops toasts from a background app. It goes away by itself.
                 reason?.let {
-                    device.showHint(if (stopped) "Phone Agent 已手动停止" else "Phone Agent 已停止：$it")
+                    device.showHint(if (stopped) "妄想天使后援会-应援绳网 已手动停止" else "妄想天使后援会-应援绳网 已停止：$it")
                     Handler(Looper.getMainLooper()).postDelayed({ device.hideHint() }, STOP_HINT_MS)
                 }
                 runOnUiThread { status.text = (reason ?: "完成") + "\n" + lines.joinToString("\n") }

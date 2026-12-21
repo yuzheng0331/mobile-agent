@@ -9,6 +9,79 @@ data class ProgressRow(
     val done: Boolean,
 )
 
+/** Shared statistics for the card view and the compatible text report. */
+data class ProgressTaskBlock(
+    val taskId: String,
+    val title: String,
+    val doneCount: Int,
+    val totalCount: Int,
+    val mainRows: List<ProgressRow>,
+    val slotRows: List<ProgressRow>,
+    val platform: String = "",
+)
+
+@kotlinx.serialization.Serializable
+data class ProgressTaskInfo(val id: String, val name: String, val platform: String)
+
+/** Retain historical names, including tasks no longer returned by the site. */
+fun mergeProgressTaskInfo(cached: List<ProgressTaskInfo>, fetched: List<ProgressTaskInfo>): List<ProgressTaskInfo> {
+    val merged = cached.associateByTo(linkedMapOf()) { it.id }
+    for (task in fetched) {
+        if (task.id.isBlank()) continue
+        val old = merged[task.id]
+        merged[task.id] = task.copy(
+            name = task.name.takeIf { it.isNotBlank() } ?: old?.name.orEmpty(),
+            platform = task.platform.takeIf { it.isNotBlank() } ?: old?.platform.orEmpty(),
+        )
+    }
+    return merged.values.toList()
+}
+
+/** Card-only projection; the compatible text report below keeps its original rules. */
+fun progressCardBlocks(
+    tasks: List<ProgressTaskInfo>,
+    snapshot: Map<String, String>,
+    slots: List<CarrierSlot>,
+    cached: List<ProgressTaskInfo> = emptyList(),
+): List<ProgressTaskBlock> {
+    val metadata = mergeProgressTaskInfo(cached, tasks).associateBy { it.id }
+    val normalized = normalizeLegacyProgressKeys(snapshot)
+    val keys = normalized.keys.map { it.split('|') }.filter {
+        it.size == 4 && it.all(String::isNotBlank)
+    }
+    val uploaded = uploadedProgressEntries(normalized)
+    val ids = linkedSetOf<String>()
+    tasks.mapTo(ids) { it.id }
+    uploaded.mapTo(ids) { it.first }
+    return ids.filter { it.isNotBlank() }.map { id ->
+        val info = metadata[id]
+        val inferred = keys.filter { it[3] == id }.map { it[0] }.distinct().singleOrNull().orEmpty()
+        val platform = info?.platform?.takeIf { it.isNotBlank() } ?: inferred
+        // Unknown/ambiguous platforms cannot safely borrow another task's accounts.
+        val scoped = normalized.filterKeys { key ->
+            val parts = key.split('|')
+            parts.size == 4 && platform.isNotEmpty() && parts[0] == platform &&
+                !looksLikeSiteUserId(parts[2])
+        }
+        progressTaskBlocks(
+            listOf(id to info?.name.orEmpty()), uploadedProgressEntries(scoped),
+            if (platform == "小红书") slots else emptyList(),
+        ).first { it.taskId == id }.copy(platform = platform)
+    }
+}
+
+private val SITE_USER_ID = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+
+/** 旧进度里把站点用户 id 当账号名的脏数据；只在卡片投影里过滤，不改原进度。 */
+fun looksLikeSiteUserId(account: String): Boolean = SITE_USER_ID.matches(account.trim())
+
+fun progressAccountLabel(platform: String, row: ProgressRow): String = when {
+    platform == "抖音" || platform == "微信" -> row.account
+    platform == "小红书" && row.instance == "main" -> "本体·${row.account}"
+    platform == "小红书" && row.instance == "clone" -> "系统分身·${row.account}"
+    else -> "${row.instance}·${row.account}"
+}
+
 /**
  * 从 [dev.phoneagent.core.progress.Progress.snapshot] 中提取所有 `"uploaded"` 记录，
  * 转为 `(taskId, instance, account)` 三元组（自动归一化旧 3 段键，去重并保留首次出现顺序）。
@@ -31,7 +104,7 @@ fun uploadedProgressEntries(snapshot: Map<String, String>): List<Triple<String, 
 }
 
 /**
- * 将站点任务列表与本地已完成进度渲染为「任务 × 号位」矩阵文本：
+ * 将站点任务列表与本地已完成进度统计为「任务 × 号位」结构：
  * - [tasks] 为 `(taskId, name)`，按站点返回顺序（`created_at desc`）排列；
  * - [entries] 为 `(task, instance, account)` 三元组（已 `uploaded` 条目）；
  * - [slots] 为当前 `carrierSlots` 解析出的承载槽位列表。
@@ -41,11 +114,11 @@ fun uploadedProgressEntries(snapshot: Map<String, String>): List<Triple<String, 
  * - 承载槽位段：[slots] 对应的槽位（按 [carrierSlotLabel] 展示），位于本体段之后；
  * - 任务名优先取站点列表，查不到或为空时取任务 id 前 8 位。
  */
-fun progressMatrix(
+fun progressTaskBlocks(
     tasks: List<Pair<String, String>>,
     entries: List<Triple<String, String, String>>,
     slots: List<CarrierSlot>,
-): String {
+): List<ProgressTaskBlock> {
     val taskNameById = LinkedHashMap<String, String>()
     val orderedTaskIds = LinkedHashSet<String>()
     for ((rawId, rawName) in tasks) {
@@ -60,7 +133,7 @@ fun progressMatrix(
             orderedTaskIds += taskId
         }
     }
-    if (orderedTaskIds.isEmpty()) return "暂无进度"
+    if (orderedTaskIds.isEmpty()) return emptyList()
 
     val uniqueSlots = LinkedHashMap<String, CarrierSlot>()
     for (slot in slots) {
@@ -90,7 +163,7 @@ fun progressMatrix(
         compareBy<Pair<String, String>>({ if (it.first == "main") 0 else 1 }, { it.second }),
     )
 
-    val blocks = orderedTaskIds.map { taskId ->
+    return orderedTaskIds.map { taskId ->
         val escapedTask = escapeMatrixField(taskId)
         val mainRows = expectedMainAccounts.map { (instance, account) ->
             val done = Triple(taskId, instance, account) in doneMainKeys ||
@@ -107,6 +180,20 @@ fun progressMatrix(
         val totalCount = mainRows.size + slotRows.size
         val title = taskNameById[taskId]?.takeIf { it.isNotEmpty() } ?: taskId.take(8)
 
+        ProgressTaskBlock(taskId, title, doneCount, totalCount, mainRows, slotRows)
+    }
+}
+
+/** Keeps the original report format for existing callers. */
+fun progressMatrix(
+    tasks: List<Pair<String, String>>,
+    entries: List<Triple<String, String, String>>,
+    slots: List<CarrierSlot>,
+): String {
+    val blocks = progressTaskBlocks(tasks, entries, slots)
+    if (blocks.isEmpty()) return "暂无进度"
+    return blocks.joinToString("\n\n") { block ->
+        val (_, title, doneCount, totalCount, mainRows, slotRows) = block
         buildList {
             add("$title  $doneCount/$totalCount")
             if (mainRows.isNotEmpty()) {
@@ -123,8 +210,6 @@ fun progressMatrix(
             }
         }.joinToString("\n")
     }
-
-    return blocks.joinToString("\n\n")
 }
 
 private fun escapeMatrixField(value: String): String =

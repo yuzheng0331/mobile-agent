@@ -183,7 +183,11 @@ private class Checker(val pack: Pack, val registry: Registry, val problems: Muta
             }
         }
         if (step.action == "submitProof") {
-            (step.with.keys - "taskId").forEach { problems += "$at: submitProof's with has no param $it" }
+            (step.with.keys - setOf("taskId", "account", "instance")).forEach { problems += "$at: submitProof's with has no param $it" }
+            for (name in listOf("account", "instance")) {
+                val value = step.with[name]
+                if (value != null && (value !is JsonPrimitive || !value.isString)) problems += "$at: submitProof needs with.$name as a string"
+            }
             val taskId = step.with["taskId"]
             if (taskId !is JsonPrimitive || !taskId.isString) problems += "$at: submitProof needs with.taskId as a string"
         }

@@ -38,10 +38,18 @@ object RunHistory {
             .take(limit)
         if (files.isEmpty()) return "暂无运行记录"
         files.joinToString("\n\n") { file ->
-            val head = runCatching {
-                file.bufferedReader().useLines { it.take(previewLines).toList() }
+            val preview = runCatching {
+                file.bufferedReader().useLines { lines ->
+                    if (file != lastRun) lines.take(previewLines).toList()
+                    else {
+                        val all = lines.toList()
+                        all.filterIndexed { index, line ->
+                            index < previewLines || index >= all.size - PREVIEW_LINES || "FAIL" in line
+                        }
+                    }
+                }
             }.getOrDefault(emptyList())
-            (listOf(file.name) + head).joinToString("\n")
+            (listOf(file.name) + preview).joinToString("\n")
         }
     }.getOrDefault("暂无运行记录")
 }

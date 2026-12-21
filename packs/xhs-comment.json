@@ -1,7 +1,7 @@
 {
  "schemaVersion": 1,
  "id": "xhs-comment",
- "version": "0.1.0+nodup.1",
+ "version": "0.1.2",
  "author": "phone-agent",
  "requires": [
   "com.xingin.xhs",
@@ -99,17 +99,17 @@
   {
    "do": "read",
    "target": {
-    "intent": "读账号面板：只取名字，跳过“小红书号 …”与底部提示",
+    "intent": "读账号面板：保留昵称和小红书号行",
     "find": [
      {
       "allText": {
        "region": [
         0,
-        0.6,
+        0.5,
         1,
-        0.95
+        1.0
        ],
-       "skip": "搜索|篇资料|展开全部|AI 生成|发消息或按住说话|聊聊新话题|深度思考|对话|视频解析中|解析中|正在生成|生成中|深度思考"
+       "skip": "如需更换"
       }
      }
     ]
@@ -120,7 +120,8 @@
   },
   {
    "let": {
-    "accounts": "lines(accRaw)"
+    "accounts": "above(lines(accRaw), '小红书号')",
+    "targetName": "first(lines(task.commentAccount))"
    }
   },
   {
@@ -130,7 +131,7 @@
      "do": "assert",
      "with": {
       "expr": "false",
-      "message": "未输入小红书评论号账号名，已跳过评论"
+      "message": "未选择小红书评论号，请在下拉框选择账号"
      }
     }
    ]
@@ -142,13 +143,13 @@
      "do": "assert",
      "with": {
       "expr": "false",
-      "message": "{task.commentAccount} 不在账号列表（现有 {accounts}）"
+      "message": "评论号 {task.commentAccount} 不在账号列表或仍为旧昵称，请在下拉框重新选择（现有 {accounts}）"
      }
     }
    ]
   },
   {
-   "when": "task.commentAccount != cur1",
+   "when": "targetName != cur1",
    "then": [
     {
      "do": "tap",
@@ -156,13 +157,13 @@
       "intent": "切到评论号",
       "find": [
        {
-        "text": "{task.commentAccount}"
+        "text": "{targetName}"
        }
       ]
      },
      "timeoutMs": 8000,
      "maxRetry": 2,
-     "ifMissing": "点不到账号行 {task.commentAccount}"
+     "ifMissing": "点不到账号行 {targetName}"
     },
     {
      "do": "wait",
@@ -198,8 +199,8 @@
     {
      "do": "assert",
      "with": {
-      "expr": "whoOk1 == task.commentAccount",
-      "message": "切到评论号没生效：页面昵称是 {whoOk1}，目标是 {task.commentAccount}"
+      "expr": "whoOk1 == targetName",
+      "message": "切到评论号没生效：页面昵称是 {whoOk1}，目标是 {targetName}"
      }
     }
    ]

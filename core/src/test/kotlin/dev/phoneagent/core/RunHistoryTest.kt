@@ -59,7 +59,7 @@ class RunHistoryTest {
     }
 
     @Test
-    fun `recentSummary shows latest 5 filenames with first 3 lines and does not write trace`() = withTempDir { dir ->
+    fun `recentSummary shows latest 5 filenames and latest run tail without writing trace`() = withTempDir { dir ->
         val lastRun = File(dir, "last-run.txt")
         val runsDir = File(dir, "runs")
         assertEquals("暂无运行记录", RunHistory.recentSummary(lastRun, runsDir))
@@ -76,16 +76,28 @@ class RunHistoryTest {
         assertEquals(beforeCount, runsDir.listFiles().orEmpty().size)
 
         val expected = listOf(
-            "last-run.txt\ncur-1\ncur-2\ncur-3",
+            "last-run.txt\ncur-1\ncur-2\ncur-3\ncur-4\nEND cur",
             "20261208-120600.txt\nr6-1\nr6-2\nr6-3",
             "20261208-120500.txt\nr5-1\nr5-2\nr5-3",
             "20261208-120400.txt\nr4-1\nr4-2\nr4-3",
             "20261208-120300.txt\nr3-1\nr3-2\nr3-3",
         ).joinToString("\n\n")
         assertEquals(expected, summary)
-        assertFalse(summary.contains("cur-4"))
+        assertTrue(summary.contains("cur-4"))
         assertFalse(summary.contains("r6-4"))
         assertFalse(summary.contains("20261208-120200.txt"))
+    }
+
+    @Test
+    fun `latest run includes middle FAIL and tail once in source order`() = withTempDir { dir ->
+        val lastRun = File(dir, "last-run.txt")
+        val trace = "start\nstep2\nstep3\nstep4\nFAIL timeout\nstep6\nstep7\nstep8\nEND stopped\n"
+        lastRun.writeText(trace)
+        assertEquals(
+            "last-run.txt\nstart\nstep2\nstep3\nFAIL timeout\nstep7\nstep8\nEND stopped",
+            RunHistory.recentSummary(lastRun, File(dir, "runs")),
+        )
+        assertEquals(trace, lastRun.readText())
     }
 
     @Test

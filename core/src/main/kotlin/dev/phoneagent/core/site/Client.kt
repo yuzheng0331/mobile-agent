@@ -21,6 +21,8 @@ data class Credentials(val account: String, val password: String)
 
 data class Session(val accessToken: String, val refreshToken: String, val userId: String, val expiresAtMs: Long)
 
+data class Submission(val taskId: String, val imagePath: String)
+
 data class Task(
     val id: String,
     val name: String,
@@ -61,6 +63,53 @@ class Client(
         return parseSession(transport.send(HttpRequest("POST", "$base/auth/v1/token?grant_type=password", authHeaders(), body)))
     }
 
+    /**
+     * 网站新增的「昵称登录」：走站点的 Edge Function nickname-login
+     * （POST {action:"login", nickname, password} → {ok, session:{access_token, refresh_token}}）。
+     */
+    fun nicknameLogin(nickname: String, password: String): Result<Session> {
+        val body = JsonObject(mapOf(
+            "action" to JsonPrimitive("login"),
+            "nickname" to JsonPrimitive(nickname),
+            "password" to JsonPrimitive(password),
+        )).toString()
+        val headers = authHeaders() + if (anonKey.isEmpty()) emptyMap() else mapOf("Authorization" to "Bearer $anonKey")
+        val response = transport.send(HttpRequest("POST", "$base/functions/v1/nickname-login", headers, body))
+        val parsed = runCatching { Json.parseToJsonElement(response.body).jsonObject }.getOrNull()
+            ?: return Result.failure(SiteException("返回的不是 JSON", response.status))
+        val ok = parsed["ok"]?.jsonPrimitive?.content == "true"
+        if (!ok) {
+            val error = parsed["error"]?.jsonPrimitive?.contentOrNull
+            return Result.failure(SiteException(error ?: "昵称登录失败（${response.status}）", response.status))
+        }
+        val session = parsed["session"]?.jsonObject
+            ?: return Result.failure(SiteException("昵称登录没有返回 session", response.status))
+        val access = session["access_token"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val refresh = session["refresh_token"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        if (access.isBlank() || refresh.isBlank()) {
+            return Result.failure(SiteException("昵称登录返回的 session 不完整", response.status))
+        }
+        val claims = jwtClaims(access)
+        val userId = session["user"]?.jsonObject?.get("id")?.jsonPrimitive?.contentOrNull
+            ?: claims?.get("sub")?.jsonPrimitive?.contentOrNull
+        val expSec = session["expires_at"]?.jsonPrimitive?.contentOrNull?.toLongOrNull()
+            ?: claims?.get("exp")?.jsonPrimitive?.contentOrNull?.toLongOrNull()
+        if (userId.isNullOrBlank() || expSec == null) {
+            return Result.failure(SiteException("昵称登录返回的 session 缺字段", response.status))
+        }
+        return Result.success(Session(access, refresh, userId, expSec * 1000))
+    }
+
+    /** JWT 的 payload（不验签，只读 sub/exp）。 */
+    private fun jwtClaims(token: String): JsonObject? {
+        val parts = token.split('.')
+        if (parts.size < 2) return null
+        return runCatching {
+            val bytes = java.util.Base64.getUrlDecoder().decode(parts[1])
+            Json.parseToJsonElement(String(bytes)).jsonObject
+        }.getOrNull()
+    }
+
     /** Exchanges [session]'s refresh token for a new one; call this once after a 401 and retry. */
     fun refresh(session: Session): Result<Session> {
         val body = JsonObject(mapOf("refresh_token" to JsonPrimitive(session.refreshToken))).toString()
@@ -94,6 +143,16 @@ class Client(
             })
         } catch (e: Exception) {
             Result.failure(SiteException("返回的结构不对", response.status))
+        }
+    }
+
+    fun submissions(session: Session): Result<List<Submission>> = runCatching {
+        val headers = authHeaders() + ("Authorization" to "Bearer ${session.accessToken}")
+        val response = transport.send(HttpRequest("GET", "$base/rest/v1/submissions?user_id=eq.${session.userId}&select=task_id,image_path", headers, null))
+        if (response.status !in 200..299) throw siteError(response)
+        (Json.parseToJsonElement(response.body) as JsonArray).map { row ->
+            val obj = row.jsonObject
+            Submission(obj.getValue("task_id").jsonPrimitive.content, obj.getValue("image_path").jsonPrimitive.content)
         }
     }
 

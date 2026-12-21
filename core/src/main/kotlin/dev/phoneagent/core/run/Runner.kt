@@ -78,6 +78,7 @@ data class RunResult(val packId: String, val steps: List<StepTrace>, val reason:
 interface Proof {
     /** 成功返回提交记录的 id（或上传后的 url），失败返回站点/设备给的原因。 */
     fun submit(taskId: String): Result<String>
+    fun submit(taskId: String, account: String, instance: String): Result<String> = submit(taskId)
 }
 
 /** Hears about a run while it goes, so the UI can draw progress. Teach / skip / stop for debug runs joins in M4. */
@@ -345,7 +346,9 @@ class Runner(
         }
         val taskId = fill(step.with.getValue("taskId"), vars).jsonPrimitive.content
         val start = device.nowMs()
-        val result = proof.submit(taskId)
+        val account = step.with["account"]?.let { fill(it, vars).jsonPrimitive.content }.orEmpty()
+        val instance = step.with["instance"]?.let { fill(it, vars).jsonPrimitive.content }.orEmpty()
+        val result = proof.submit(taskId, account, instance)
         val outcome = if (result.isSuccess) Outcome.SUCCESS else Outcome.ACTION_FAILED
         val trace = StepTrace(index, step.action!!, null, null, 0, device.nowMs() - start, 0, 0, 1, outcome)
         traces += trace

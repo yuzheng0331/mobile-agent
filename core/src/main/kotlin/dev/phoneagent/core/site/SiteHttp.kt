@@ -26,6 +26,13 @@ class SiteHttp(
     /** The session in hand, after any refresh: other callers must not hold a stale copy. */
     fun current(): Session = session
 
+    /** Accept a same-user session returned by the embedded site. */
+    fun adopt(updated: Session) {
+        if (updated.userId != session.userId) return
+        session = updated
+        store.save(updated)
+    }
+
     /** Refreshes on demand (before a call that would otherwise 401). False when the refresh fails. */
     fun refreshNow(): Boolean {
         val refreshed = client.refresh(session).getOrNull() ?: return false

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 选号弹窗：已选中账号项（浅粉到浅紫渐变 + 深粉描边）。 -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="@color/angel_ripple">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="0"
+                android:endColor="@color/angel_status_bg"
+                android:startColor="@color/angel_blush" />
+            <corners android:radius="16dp" />
+            <stroke
+                android:width="2dp"
+                android:color="@color/angel_pink_deep" />
+        </shape>
+    </item>
+</ripple>

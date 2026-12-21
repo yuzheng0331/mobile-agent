@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 分区标题左侧竖向渐变条：视觉锚点。 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:angle="270"
+        android:endColor="@color/angel_aqua"
+        android:startColor="@color/angel_pink_deep" />
+    <corners android:radius="4dp" />
+</shape>

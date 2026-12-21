@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 选中态深粉渐变胶囊（选号列表选中勾）。 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:angle="0"
+        android:endColor="@color/angel_violet_deep"
+        android:startColor="@color/angel_pink_deep" />
+    <corners android:radius="999dp" />
+</shape>

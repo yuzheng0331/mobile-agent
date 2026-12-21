@@ -116,4 +116,29 @@ class LoginTest {
         assertTrue(result.isFailure)
         assertTrue("刷新令牌已失效" in result.exceptionOrNull()!!.message!!)
     }
+
+    @Test
+    fun `nickname login posts to the edge function and parses the session`() {
+        val payload = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString("""{"sub":"u-9","exp":1700000000}""".toByteArray())
+        val jwt = "h.$payload.s"
+        val transport = FakeTransport { HttpResponse(200, """{"ok":true,"session":{"access_token":"$jwt","refresh_token":"r-9"}}""") }
+        val client = Client(BASE, DOMAIN, transport, anonKey = "anon-1")
+        val s = client.nicknameLogin("昵称A", "pw").getOrThrow()
+        assertEquals("u-9", s.userId)
+        assertEquals(1_700_000_000_000, s.expiresAtMs)
+        assertEquals("r-9", s.refreshToken)
+        val req = transport.sent.single()
+        assertEquals("POST", req.method)
+        assertTrue(req.url.endsWith("/functions/v1/nickname-login"), req.url)
+        assertTrue(req.body!!.contains("\"action\":\"login\"") && req.body!!.contains("\"nickname\":\"昵称A\""), req.body!!)
+        assertEquals("anon-1", req.headers["apikey"])
+    }
+
+    @Test
+    fun `nickname login failure reports site error`() {
+        val transport = FakeTransport { HttpResponse(200, """{"ok":false,"error":"昵称或密码不对"}""") }
+        val r = Client(BASE, DOMAIN, transport, anonKey = "anon-1").nicknameLogin("x", "y")
+        assertTrue(r.isFailure)
+        assertTrue("昵称或密码不对" in r.exceptionOrNull()!!.message!!)
+    }
 }

@@ -109,7 +109,7 @@ object AdbLauncher {
                     return adb
                 } catch (e: javax.net.ssl.SSLException) {
                     adb.close()
-                    fail("无线调试拒绝了 Phone Agent（还没配对，或者配对被撤销了）：$e")
+                    fail("无线调试拒绝了 妄想天使后援会-应援绳网（还没配对，或者配对被撤销了）：$e")
                     return null
                 } catch (e: Exception) {
                     adb.close()

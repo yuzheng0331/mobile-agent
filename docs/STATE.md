@@ -16,15 +16,15 @@
 | 包 | 版本 |
 |---|---|
 | `douyin-task` | 0.5.12 |
-| `xhs-task` | 0.4.4+desc |
-| `xhs-comment` | 0.1.0+nodup.1 |
+| `xhs-task` | 0.5.0 |
+| `xhs-comment` | 0.1.2 |
 | `wechat-task` | 0.8.9 |
 
 **已删除**：`wechat-follow-account`、`wechat-switch-account`、`xhs-carrier-task`（以及对应按钮/输入框/槽位逻辑）。
 **小红书只留本体 + 系统分身**；微信只跑当前号（单号）。
 
 **App 内发布备注**（界面里的注意文字）：
-> 注意：小红书后台运行可能不稳定；微信自动化单号仍可能被检测，建议用小号。
+> 注意：小红书后台运行可能不稳定；微信自动化单号仍可能被检测，建议用小号。\n> 小红书任务目前不会执行评论要求。
 
 ## 2026-12-19 完成
 
@@ -36,21 +36,21 @@
 - **主题**：妄想天使（粉/青/紫 pastel）；图标：妄想天使 千夏网图裁切（`res/mipmap-*/ic_launcher.png`）。
 - 文档全部重写（CLAUDE.md、README.md、docs/ARCHITECTURE.md、docs/STATE.md、docs/DECISIONS.md、docs/INDEX.md、app/CLAUDE.md、core/CLAUDE.md）。
 
-## 已知问题 / 风险
+## 2026-12-21 完成\n\n- 完成情况卡片：结构化 progressCardBlocks + 主题卡片弹窗；按平台隔离号位（抖音/微信只显示账号，小红书 本体/系统分身）；任务名/平台缓存；登录后只显示 active 任务；隐藏 site userId 脏号位。\n- 「分享最近运行」按钮；最近的运行预览补末尾与 FAIL 行。\n- 小红书账号键统一为复合键 `昵称\n小红书号 N`（xhs-task 0.5.0 / xhs-comment 0.1.2），历史昵称键已迁移；评论号改下拉选号（优先昵称匹配）。\n- 登录支持昵称（Edge Function nickname-login 回退）；「打开网站」= 应用内 WebView，注入 App 会话免再登录，关闭时回写同用户会话。\n- 提交元数据：submitProof 带 account/instance，上传目录带 m-<base64url(平台|实例|账号)> 标记；登录后完成情况按网站 submissions 对账（marker task 覆盖）。\n- UI：Gemini Neon (High) 重排（分区卡、主次按钮、精简「后台运行」）；App 改名「妄想天使后援会-应援绳网」；小红书评论号入口隐藏，注明小红书任务不跑评论。\n- 版本 1.0.2 / versionCode 4。\n\n## 已知问题 / 风险
 
 - **小红书后台运行可能不稳定**（发布备注）。
 - 小红书账号面板枚举偶发只读到 1 个号（`items=1`，fallback `lines(who)`）；下拉刷新只缓解。
 - 小红书**视频类笔记**没有那四条提示文案 → scrollTo 超时（本轮未修）。
 - 微信自动化**单号仍可能被检测**（建议小号）。
 - 微信「赞」的大拇指偏移（dx -6.34）是按底栏 OCR 数字位置推算的，**未真机验证**。
-- `xhs-comment` 已没有界面按钮入口（只剩 JSON 调试入口，需要 task 变量）。
+- `xhs-comment` 选号入口与调试包列表入口已隐藏（2026-12-21 用户要求）；`xhs-task` 不会执行评论要求。
 - **站点数据事故**：授权只撤两条最近提交时我误删了全部 48 个小红书任务的 161 条 submission（2026-12-19），积分 586→425；`app_users.points` 改不了（RLS：PATCH 返回 0 行）、往已完成任务插 submission 被触发器拒（“该任务已被标记为已完成”）、改 task status 也被 RLS 拒；用普通用户 token 补不回来，需要管理员在后台改 `app_users.points = 586`。本机进度已把非活跃任务的 56 个键恢复；两条活跃任务的进度已清空。
 - 站点刷新 token 轮换（refresh 后旧 token 立即失效）：每次手工 refresh 都会让手机里的会话需要重新登录。
 
 ## 下一步
 
 - 发布前确认 release 打包配置；真机验证微信「赞」。
-- 待用户确认：`xhs-comment` 是否要恢复一个入口（或把包删掉）。
+- 已定（2026-12-21）：小红书评论先隐藏（选号 UI + xhs-comment 包列表入口）；以后要接回评论任务再恢复。
 - 补回 161 分需要站点管理员。
 
 ## 未决与风险（沿用）

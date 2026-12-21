@@ -950,7 +950,9 @@
               {
                "do": "submitProof",
                "with": {
-                "taskId": "{task.id}"
+                "taskId": "{task.id}",
+                "account": "{acc}",
+                "instance": "main"
                }
               },
               {
@@ -1575,7 +1577,9 @@
               {
                "do": "submitProof",
                "with": {
-                "taskId": "{task.id}"
+                "taskId": "{task.id}",
+                "account": "{acc}",
+                "instance": "main"
                }
               }
              ]
@@ -2077,7 +2081,9 @@
             {
              "do": "submitProof",
              "with": {
-              "taskId": "{task.id}"
+              "taskId": "{task.id}",
+              "account": "{acc}",
+              "instance": "main"
              }
             }
            ]

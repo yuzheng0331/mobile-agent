@@ -730,6 +730,21 @@ class MainActivity : Activity() {
         setupCard.addView(settingActionRow("微信启用加速", "在输入法列表里打开 妄想天使后援会-应援绳网 加速") {
             startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
         })
+
+        // 桌面角标是系统通知设置里的一个开关（vivo/小米等默认关），App 不能直接打开，只能把用户带到这一页。
+        setupCard.addView(settingActionRow("桌面角标（新任务提醒）", "在系统通知设置里打开本应用的「桌面角标」") {
+            val open = runCatching {
+                startActivity(
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
+                )
+            }
+            if (open.isFailure) {
+                runCatching {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                }
+            }
+        })
         column.addView(setupCard)
 
         // ---- 7. 开发调试入口（默认折叠，避免和主任务混淆） ----

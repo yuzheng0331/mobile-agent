@@ -16,6 +16,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- vivo: lets the launcher show a badge on the app icon (user still has to enable 桌面图标角标 for this app). -->
     <uses-permission android:name="com.vivo.notification.permission.BADGE_ICON" />
+    <!-- 华为/荣耀桌面角标（ContentProvider change_badge）；没有该桌面的机器上声明无害。 -->
+    <uses-permission android:name="com.huawei.android.launcher.permission.CHANGE_BADGE" />
+    <uses-permission android:name="com.hihonor.android.launcher.permission.CHANGE_BADGE" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />

@@ -1,12 +1,15 @@
 package dev.phoneagent.app.site
 
 import android.Manifest
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Bundle
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import dev.phoneagent.app.MainActivity
@@ -31,6 +34,8 @@ object TaskBadgeNotifier {
         ) {
             manager.cancel(ID)
             sendVivoBadge(context, 0)
+            sendOppoBadge(context, 0)
+            sendHuaweiBadge(context, 0)
             return
         }
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -56,6 +61,15 @@ object TaskBadgeNotifier {
             .setShowWhen(false)
             .setContentIntent(open)
             .build()
+        // 小米：通知里塞 MIUI 的 messageCount（反射；非 MIUI 上字段不存在，忽略）。
+        runCatching {
+            val field = notification.javaClass.getDeclaredField("extraNotification")
+            field.isAccessible = true
+            val extra = field.get(notification)
+            val set = extra.javaClass.getDeclaredMethod("setMessageCount", Int::class.javaPrimitiveType)
+            set.isAccessible = true
+            set.invoke(extra, count)
+        }
         // Permission can be revoked between the check and notify.
         try {
             manager.notify(ID, notification)
@@ -63,6 +77,8 @@ object TaskBadgeNotifier {
             // The in-app badge remains available without notification permission.
         }
         sendVivoBadge(context, count)
+        sendOppoBadge(context, count)
+        sendHuaweiBadge(context, count)
     }
 
     /**
@@ -85,6 +101,45 @@ object TaskBadgeNotifier {
                 .putExtra("count", n)
                 .addFlags(0x01000000)
             context.sendBroadcast(older)
+        }
+    }
+
+    /** OPPO/ColorOS 老版私有角标广播（新系统可能已拦，尽力而为）。 */
+    private fun sendOppoBadge(context: Context, count: Int) {
+        val n = count.coerceIn(0, 99)
+        runCatching {
+            val intent = Intent("com.oppo.unsettledevent").apply {
+                putExtra("packageName", context.packageName)
+                putExtra("number", n)
+                putExtra("upgradeNumber", n)
+                putExtra("appName", "妄想天使后援会-应援绳网")
+            }
+            context.sendBroadcast(intent)
+        }
+        runCatching {
+            val intent = Intent("com.oppo.unsettledevent").apply {
+                putExtra("pakeageName", context.packageName)
+                putExtra("number", n)
+            }
+            context.sendBroadcast(intent)
+        }
+    }
+
+    /** 华为/荣耀：ContentProvider 写角标（需 CHANGE_BADGE 权限；不存在就失败忽略）。 */
+    private fun sendHuaweiBadge(context: Context, count: Int) {
+        val n = count.coerceIn(0, 99)
+        val extra = Bundle().apply {
+            putString("package", context.packageName)
+            putString("class", context.packageName + ".MainActivity")
+            putInt("badgenumber", n)
+        }
+        for (authority in listOf(
+            "content://com.huawei.android.launcher.settings/badge/",
+            "content://com.hihonor.android.launcher.settings/badge/",
+        )) {
+            runCatching {
+                context.contentResolver.call(Uri.parse(authority), "change_badge", null, extra)
+            }
         }
     }
 }

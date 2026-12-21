@@ -37,6 +37,7 @@ class SiteWebActivity : Activity() {
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var leaving = false
     private val fileChooserRequest = 4301
+    private val imagePickerRequest = 4302
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -100,11 +101,27 @@ class SiteWebActivity : Activity() {
                 ): Boolean {
                     fileCallback?.onReceiveValue(null)
                     fileCallback = filePathCallback
-                    val intent = fileChooserParams?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
-                        addCategory(Intent.CATEGORY_OPENABLE)
-                        type = "image/*"
+                    val imageOnly = fileChooserParams?.acceptTypes.orEmpty()
+                        .flatMap { it.split(',') }
+                        .all { it.isBlank() || it.contains("image", ignoreCase = true) }
+                    if (imageOnly) {
+                        try {
+                            val picker = Intent(this@SiteWebActivity, ImagePickerActivity::class.java).apply {
+                                putExtra(Intent.EXTRA_ALLOW_MULTIPLE,
+                                    fileChooserParams?.mode == FileChooserParams.MODE_OPEN_MULTIPLE)
+                            }
+                            @Suppress("DEPRECATION")
+                            startActivityForResult(picker, imagePickerRequest)
+                            return true
+                        } catch (_: Exception) {
+                            // Keep the platform chooser available if the app picker cannot launch.
+                        }
                     }
                     return try {
+                        val intent = fileChooserParams?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "image/*"
+                        }
                         @Suppress("DEPRECATION")
                         startActivityForResult(intent, fileChooserRequest)
                         true
@@ -202,7 +219,7 @@ class SiteWebActivity : Activity() {
     /** 内嵌网站的文件选择（<input type=file>）：把系统选择器结果回传给 WebView。 */
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode == fileChooserRequest) {
+        if (requestCode == fileChooserRequest || requestCode == imagePickerRequest) {
             val cb = fileCallback
             fileCallback = null
             if (cb != null) {

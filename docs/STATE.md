@@ -40,7 +40,9 @@
 - 1.0.3：内嵌网站 WebView 支持 `<input type=file>`（WebChromeClient.onShowFileChooser + onActivityResult，一键上传/说明图片能选图）；修会话覆盖（网页刷新过的 token 被 App 旧会话覆盖 → 掉登录页）：打开时比较本地会话与网页会话的过期时间，网页更新则采纳回 App；键盘 adjustResize。
 - 版本 1.0.3 / versionCode 5。
 - 1.0.4：打开网站改为独立页面 SiteWebActivity（顶部 ← 返回；返回键=网页能后退先后退，否则回自动化主界面；离开前回写网页会话；MainActivity.onResume 跟上新会话）。
-- 版本 1.0.4 / versionCode 6。\n\n## 已知问题 / 风险
+- 版本 1.0.4 / versionCode 6。
+- 1.0.5：应用内选图页 ImagePickerActivity（四列网格、单击选中、长按 350ms 后滑动连选、单选模式、白名单权限 READ_MEDIA_IMAGES/READ_MEDIA_VISUAL_USER_SELECTED + Android 11/12 的 READ_EXTERNAL_STORAGE）；SiteWebActivity 图片类 accept 走它，其它仍走系统选择器。
+- 版本 1.0.5 / versionCode 7。\n\n## 已知问题 / 风险
 
 - **小红书后台运行可能不稳定**（发布备注）。
 - 小红书账号面板枚举偶发只读到 1 个号（`items=1`，fallback `lines(who)`）；下拉刷新只缓解。

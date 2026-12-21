@@ -22,8 +22,8 @@ android {
         applicationId = "dev.phoneagent.app"
         minSdk = 30
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.0.4"
+        versionCode = 7
+        versionName = "1.0.5"
         // Neo5 and current phones are arm64; other ABIs would only add native OCR libraries.
         ndk { abiFilters += "arm64-v8a" }
         buildConfigField("String", "SITE_URL", "\"${localProperties.getProperty("SITE_URL", "")}\"")
@@ -50,6 +50,7 @@ kotlin {
 }
 
 dependencies {
+    testImplementation(kotlin("test"))
     implementation(project(":core"))
     // Same version as core's compileOnly desktop runtime: core's OCR code is built against that API.
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
@@ -64,6 +65,8 @@ dependencies {
     // Kadb.pair is a suspend function; Kadb brings this at runtime already.
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
 }
+
+tasks.withType<Test>().configureEach { useJUnitPlatform() }
 
 // PP-OCRv6 small (Apache-2.0) from PaddlePaddle's Hugging Face repos, pinned to a revision and
 // checked by SHA-256, so the 31 MB of weights stay out of git. dict.txt is committed next to them.

@@ -2976,6 +2976,14 @@ class MainActivity : Activity() {
                         outcomes += DouyinTaskOutcome(displayName, DouyinTaskStatus.SKIPPED, "没有互动要求")
                         continue
                     }
+                    if (task.name.contains("评") &&
+                        runCatching { ctx.app.packageManager.getPackageInfo("com.larus.nova", 0) }.isFailure
+                    ) {
+                        Log.i(TAG, "ALL_DOUYIN skip task=${task.id} reason=没有安装豆包")
+                        traceFile("SKIP 没有安装豆包（评论任务需要豆包）")
+                        outcomes += DouyinTaskOutcome(displayName, DouyinTaskStatus.SKIPPED, "没有安装豆包，评论任务跳过（请先安装豆包）")
+                        continue
+                    }
                     if (task.linkUrl.isNullOrBlank()) {
                         Log.i(TAG, "ALL_DOUYIN fail task=${task.id} reason=缺少任务链接")
                         traceFile("FAIL 缺少任务链接")

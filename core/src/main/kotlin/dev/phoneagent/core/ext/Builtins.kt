@@ -685,7 +685,11 @@ object Builtins {
         if (words("after") != null && afterHits.isNullOrEmpty()) return null
         if (words("before") != null && beforeHits.isNullOrEmpty()) return null
         val afterBottom = afterHits?.maxOfOrNull { it.bounds.bottom }
-        val beforeTop = beforeHits?.minOfOrNull { it.bounds.top }
+        // before 锚点只看 after 下面的命中：豆包多条回复各带一排「复制/重新生成」工具条，
+        // 取全局最小 top 会把范围截在上一条回复的工具条上（什么都读不到）。
+        val beforeTop = beforeHits
+            ?.filter { afterBottom == null || it.bounds.top >= afterBottom }
+            ?.minOfOrNull { it.bounds.top }
         // 豆包会在回复区里插检索提示条（"搜索 N 个关键词…"），用 skip 词表把它挡掉。
         val skip = words("skip").orEmpty()
         val lines = frame.nodes()

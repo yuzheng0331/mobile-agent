@@ -22,8 +22,8 @@ android {
         applicationId = "dev.phoneagent.app"
         minSdk = 30
         targetSdk = 35
-        versionCode = 29
-        versionName = "1.0.27"
+        versionCode = 30
+        versionName = "1.0.28"
         // Neo5 and current phones are arm64; other ABIs would only add native OCR libraries.
         ndk { abiFilters += "arm64-v8a" }
         buildConfigField("String", "SITE_URL", "\"${localProperties.getProperty("SITE_URL", "")}\"")

@@ -93,3 +93,4 @@
 - 1.0.25 / versionCode 27：荣耀选择器实测（1.0.24 日志）：两个选项 text=小红书 / id=android:id/text1 / desc=null / kids=0 完全同构，只有 bounds 不同（左 120-528、右 552-960），无任何角标节点；同构时按阅读顺序（先上后左）第一项=本体、第二项=分身；调试 picked 行加 b=bounds。
 - 1.0.26 / versionCode 28：选择器挑选逻辑整理成带规则名的 ResolverPick（keyword → badge → subtree → order，最后才是阅读顺序兜底），调试多一行 `resolver rule=…`；选择器识别增加按 package 名含 resolver/chooser/intentresolver 判断（OPPO 等可能没有标题/activity 可认）；测试夹具包名改 example.app。
 - 1.0.27 / versionCode 29：douyin-task 0.5.13——收藏的 unless 从「已收藏」补成「已收藏|已选中，收藏|取消收藏」；原来抖音已收藏态的描述是「已选中，收藏」（未收藏是「未选中，收藏」），unless 不命中导致对已收藏的笔记又点了一次、把收藏取消了。点赞的 unless「已点赞」本身能命中所以没被取消。
+- 1.0.28 / versionCode 30：douyin-task 0.5.14——豆包回复 allText 加 before 锚点（复制|重新生成|朗读，且只取 after 下方的命中，避免多条工具条把范围截死）+ skip 补 置顶|回复|展开|收起；allText 的 beforeTop 只在 afterBottom 之后取 min。没有豆包时：评论类抖音任务在批跑里直接 SKIPPED，汇总/轨迹提示「没有安装豆包，评论任务跳过（请先安装豆包）」；之前会跑到豆包 launch 步才失败，显示「操作没有执行成功」。

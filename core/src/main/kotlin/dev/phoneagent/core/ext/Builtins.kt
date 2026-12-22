@@ -213,8 +213,28 @@ object Builtins {
         return node.children.any { hasCloneMarker(it) }
     }
 
+    /**
+     * 选择器所在窗口的根：frame 会并入状态栏等其它窗口的节点（荣耀实测：状态栏 22:49 的
+     * TextView 也被当成选项 → 点到时钟上空跑），选项只能在含选择器标题的那个窗口子树里找。
+     */
+    private fun resolverScopeNodes(frame: Frame): Sequence<UiNode> {
+        val windows = frame.tree?.children
+        if (!windows.isNullOrEmpty() && windows.size > 1) {
+            val scope = windows.firstOrNull { root ->
+                root.walk().any { n -> n.text?.let { t -> RESOLVER_TITLES.any { it in t } } == true }
+            }
+            val hasOption = scope?.walk()?.any { n ->
+                val text = n.text?.trim().orEmpty()
+                text.length > 1 && RESOLVER_TITLES.none { it in text } && text !in RESOLVER_CONTROLS
+            } == true
+            if (scope != null && hasOption) return scope.walk()
+        }
+        return frame.nodes()
+    }
+
     private fun selectResolverOption(frame: Frame, wantClone: Boolean): UiNode? {
-        val options = frame.nodes().filter { node ->
+        val scopeNodes = resolverScopeNodes(frame)
+        val options = scopeNodes.filter { node ->
             val text = node.text?.trim().orEmpty()
             // 单字文本（荣耀的「②」角标常是独立小节点）不当成选项本身。
             text.length > 1 && RESOLVER_TITLES.none { it in text } && text !in RESOLVER_CONTROLS

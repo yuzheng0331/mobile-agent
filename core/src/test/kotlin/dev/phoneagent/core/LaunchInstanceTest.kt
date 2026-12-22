@@ -120,6 +120,26 @@ class LaunchInstanceTest {
         assertNull(wantClone.hit)
     }
 
+    @Test fun `status bar window nodes are not treated as resolver options`() {
+        val statusBar = UiNode(children = listOf(UiNode(text = "22:49", bounds = Box(10, 10, 120, 60))))
+        val mainNode = UiNode(text = "小红书", bounds = Box(10, 900, 100, 960))
+        val cloneNode = UiNode(
+            text = "小红书",
+            bounds = Box(110, 900, 200, 960),
+            children = listOf(UiNode(text = "2", bounds = Box(170, 900, 195, 925))),
+        )
+        val dialog = UiNode(children = listOf(
+            UiNode(text = "使用以下方式打开"), mainNode, cloneNode,
+        ))
+        val fixture = Frame("com.hihonor.android.internal.app", UiNode(children = listOf(statusBar, dialog)))
+        val wantClone = InstanceDevice(fixture, launched = true)
+        assertTrue(run(wantClone, cloneWith))
+        assertEquals(cloneNode, wantClone.hit?.node)
+        val wantMain = InstanceDevice(fixture, launched = true)
+        assertTrue(run(wantMain, mainWith))
+        assertEquals(mainNode, wantMain.hit?.node)
+    }
+
     @Test fun `honor style chooser with suffix clone option picks clone and main`() {
         val chooser = Frame("com.hihonor.android.internal.app", UiNode(children = listOf(
             UiNode(text = "打开方式"), UiNode(text = "小红书"), UiNode(text = "小红书分身"),

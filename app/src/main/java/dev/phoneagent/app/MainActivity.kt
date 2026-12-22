@@ -2979,9 +2979,12 @@ class MainActivity : Activity() {
                     if (task.name.contains("评") &&
                         runCatching { ctx.app.packageManager.getPackageInfo("com.larus.nova", 0) }.isFailure
                     ) {
+                        val hint = "「${displayName}」含评论但没装豆包，已跳过；安装豆包并登录后可续跑"
                         Log.i(TAG, "ALL_DOUYIN skip task=${task.id} reason=没有安装豆包")
-                        traceFile("SKIP 没有安装豆包（评论任务需要豆包）")
-                        outcomes += DouyinTaskOutcome(displayName, DouyinTaskStatus.SKIPPED, "没有安装豆包，评论任务跳过（请先安装豆包）")
+                        traceFile("SKIP 没有安装豆包（评论任务需要豆包）：${displayName}")
+                        runOnUiThread { status.text = hint }
+                        runCatching { device.showHint("妄想天使后援会-应援绳网 $hint") }
+                        outcomes += DouyinTaskOutcome(displayName, DouyinTaskStatus.SKIPPED, "没装豆包，评论任务跳过；安装豆包并登录后可续跑")
                         continue
                     }
                     if (task.linkUrl.isNullOrBlank()) {

@@ -683,6 +683,12 @@ class MainActivity : Activity() {
             setMargins(this, top = 10)
             setOnClickListener { shareRecentRun() }
         })
+        inspectCard.addView(Button(this).apply {
+            text = "分享选择器调试"
+            styleSoftButton(this)
+            setMargins(this, top = 6)
+            setOnClickListener { shareResolverDebug() }
+        })
         column.addView(inspectCard)
 
         // ---- 6. 权限与辅助 ----
@@ -1616,6 +1622,22 @@ class MainActivity : Activity() {
         } else {
             runCatching { file.appendText(line + "\n") }
         }
+    }
+
+    /** 只分享选择器调试行（短，方便转发）；记录来自 runner-debug.txt 里的「resolver 」行。 */
+    private fun shareResolverDebug() {
+        val lines = runCatching {
+            java.io.File(filesDir, "runner-debug.txt").readLines().filter { it.contains("resolver ") }.takeLast(120)
+        }.getOrDefault(emptyList())
+        if (lines.isEmpty()) {
+            status.text = "没有选择器调试记录"
+            return
+        }
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "选择器调试")
+            putExtra(Intent.EXTRA_TEXT, lines.joinToString("\n"))
+        }, "分享选择器调试"))
     }
 
     private fun shareRecentRun() {

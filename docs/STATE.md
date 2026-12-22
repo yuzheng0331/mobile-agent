@@ -86,3 +86,4 @@
 - 1.0.18 / versionCode 20：选择器选项克隆标记扩展到子树——选项子树里出现 分身/双开/clone/克隆/Ⅱ 或单字「2」「②」角标（text 或 desc）即认作分身；单字文本节点不再当选项候选。vivo 实测选择器树：com.android.intentresolver 底部面板，选项为 clickable LinearLayout(content) > icon_contain>ImageView(icon) + TextView(text1)，本体「小红书」/分身「Ⅱ·小红书」。
 - 1.0.19 / versionCode 21：unless 快速退出——target 的 find 因「已关注/互相关注/已点赞/已收藏」等 unless 词在屏幕上而不成立时，不再等满 timeout，立即按 MISSING 处理（onStuck ignore → 不写 trace、直接跳过）；Registry.unlessHit 抽出，Runner 的 target 等待循环抛 UnlessDone 提前结束。加了模拟时钟的时序单测（<600ms）。
 - 1.0.20 / versionCode 22：「分享最近运行」的调试附段改为“所有 resolver 行（最多 200 条）+ runner-debug 最后 300 行”，保证选择器树行不会被后面的 waitFor 日志挤出。
+- 1.0.21 / versionCode 23：新增「分享选择器调试」按钮——只分享 runner-debug.txt 里带「resolver 」的行（最多 120 行），避免整段轨迹+调试太长转不过来。

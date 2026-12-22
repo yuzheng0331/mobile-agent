@@ -201,7 +201,9 @@ object Builtins {
         return when {
             sa > sb -> a
             sb > sa -> b
-            else -> null
+            // 结构完全一样（荣耀实测：两个「小红书」id/text/desc/kids 全同，只差 bounds）：
+            // 按阅读顺序（先上后左）第一项当本体、第二项当分身——截图 + 用户实测左边没角标=本体。
+            else -> listOf(a, b).sortedWith(compareBy<UiNode>({ it.bounds.top }, { it.bounds.left })).last()
         }
     }
 
@@ -280,7 +282,7 @@ object Builtins {
             }
         }
         val option = selectResolverOption(frame, wantClone) ?: return false
-        runCatching { device.debugLog("resolver picked t=${option.text} d=${option.desc} id=${option.id} c=${option.className} kids=${option.children.size}") }
+        runCatching { device.debugLog("resolver picked t=${option.text} d=${option.desc} id=${option.id} c=${option.className} kids=${option.children.size} b=${option.bounds}") }
         return device.press(Target(option.bounds, option), long = false) &&
             pollFrame(device, 1500) { !isCloneResolver(it) } != null
     }

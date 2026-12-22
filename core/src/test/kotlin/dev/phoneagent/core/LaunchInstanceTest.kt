@@ -109,15 +109,18 @@ class LaunchInstanceTest {
         assertEquals(mainNode, wantMain.hit?.node)
     }
 
-    @Test fun `duplicate label chooser with identical structure is left alone`() {
+    @Test fun `identical duplicate options use reading order - first main second clone`() {
         val a = UiNode(text = "小红书", bounds = Box(10, 20, 100, 80))
         val b = UiNode(text = "小红书", bounds = Box(110, 20, 200, 80))
         val chooser = Frame("com.hihonor.android.internal.app", UiNode(children = listOf(
             UiNode(text = "使用以下方式打开"), a, b,
         )))
         val wantClone = InstanceDevice(chooser, launched = true)
-        assertFalse(run(wantClone, cloneWith))
-        assertNull(wantClone.hit)
+        assertTrue(run(wantClone, cloneWith))
+        assertEquals(b, wantClone.hit?.node)
+        val wantMain = InstanceDevice(chooser, launched = true)
+        assertTrue(run(wantMain, mainWith))
+        assertEquals(a, wantMain.hit?.node)
     }
 
     @Test fun `status bar window nodes are not treated as resolver options`() {

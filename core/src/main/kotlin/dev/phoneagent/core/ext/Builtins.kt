@@ -205,12 +205,21 @@ object Builtins {
         }
     }
 
+    /** 选项节点自己或子树里的标记（角标节点可能只是单字「2」/「②」或带 desc）。 */
+    private fun hasCloneMarker(node: UiNode): Boolean {
+        val own = node.text?.trim().orEmpty()
+        if (isCloneOption(own) || own == "2" || own == "②") return true
+        if (isCloneOption(node.desc.orEmpty())) return true
+        return node.children.any { hasCloneMarker(it) }
+    }
+
     private fun selectResolverOption(frame: Frame, wantClone: Boolean): UiNode? {
         val options = frame.nodes().filter { node ->
             val text = node.text?.trim().orEmpty()
-            text.isNotEmpty() && RESOLVER_TITLES.none { it in text } && text !in RESOLVER_CONTROLS
+            // 单字文本（荣耀的「②」角标常是独立小节点）不当成选项本身。
+            text.length > 1 && RESOLVER_TITLES.none { it in text } && text !in RESOLVER_CONTROLS
         }.toList()
-        val cloneOption = options.firstOrNull { isCloneOption(it.text!!) } ?: structuralClone(options)
+        val cloneOption = options.firstOrNull { hasCloneMarker(it) } ?: structuralClone(options)
         if (wantClone) return cloneOption
         if (cloneOption != null) {
             // vivo: 「Ⅱ·小红书」 vs 「小红书」；荣耀等: 「小红书分身」 vs 「小红书」。

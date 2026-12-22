@@ -73,6 +73,24 @@ class LaunchInstanceTest {
         assertNull(cloneDevice.hit)
     }
 
+    @Test fun `duplicate label chooser picks the option whose subtree has a numeric clone badge`() {
+        val mainNode = UiNode(text = "小红书", bounds = Box(10, 20, 100, 80))
+        val cloneNode = UiNode(
+            text = "小红书",
+            bounds = Box(110, 20, 200, 80),
+            children = listOf(UiNode(text = "2", bounds = Box(170, 20, 195, 45))),
+        )
+        val chooser = Frame("com.hihonor.android.internal.app", UiNode(children = listOf(
+            UiNode(text = "使用以下方式打开"), mainNode, cloneNode, UiNode(text = "2", bounds = Box(900, 300, 920, 320)),
+        )))
+        val wantClone = InstanceDevice(chooser, launched = true)
+        assertTrue(run(wantClone, cloneWith))
+        assertEquals(cloneNode, wantClone.hit?.node)
+        val wantMain = InstanceDevice(chooser, launched = true)
+        assertTrue(run(wantMain, mainWith))
+        assertEquals(mainNode, wantMain.hit?.node)
+    }
+
     @Test fun `duplicate label chooser picks the option with an extra badge child as clone`() {
         val mainNode = UiNode(text = "小红书", bounds = Box(10, 20, 100, 80))
         val cloneNode = UiNode(

@@ -132,7 +132,10 @@ object Builtins {
         capabilities = setOf("ocr", "http", "qr"),
     )
 
-    private val RESOLVER_TITLES = listOf("选择要使用的应用", "打开方式", "Open with")
+    private val RESOLVER_TITLES = listOf(
+        "选择要使用的应用", "选择打开方式", "选择应用", "使用以下方式打开", "打开方式", "Open with",
+        "Choose an app", "Select an app", "选择分身", "选择应用分身",
+    )
     private val RESOLVER_CONTROLS = setOf("取消", "Cancel", "始终", "Always", "仅此一次", "Just once")
 
     private const val BACK_UNTIL_DEFAULT_MAX = 3
@@ -169,30 +172,40 @@ object Builtins {
     }
 
     private fun isCloneResolver(frame: Frame): Boolean {
-        if (frame.activityName?.contains("DoubleAppResolver") == true) return true
-        val hasTitle = frame.nodes().any { node ->
+        // 不同厂商（vivo / 荣耀 / 小米 / OPPO ...）的选择器 activity 名或文案不一样：
+        // 名字带 resolver/chooser、或用「打开方式」等系统选择器常见标题，都当作选择器让 selectResolverOption 去挑。
+        val activity = frame.activityName.orEmpty().lowercase()
+        if ("resolver" in activity || "chooser" in activity) return true
+        return frame.nodes().any { node ->
             node.text?.let { text -> RESOLVER_TITLES.any { it in text } } == true
         }
-        if (!hasTitle) return false
-        // 「选择要使用的应用」是 vivo 的专用标题；「打开方式 / Open with」是通用标题（各种系统选择器都有），
-        // 通用标题还必须真的出现 vivo 分身的 Ⅱ 选项才算，免把别的厂商/普通打开方式对话框当成分身选择器而乱点。
-        if (frame.nodes().any { node -> node.text?.contains("选择要使用的应用") == true }) return true
-        return frame.nodes().any { node -> node.text?.startsWith("Ⅱ") == true }
+    }
+
+    private fun isCloneOption(text: String): Boolean {
+        val t = text.trim()
+        return t.startsWith("Ⅱ") || "分身" in t || "双开" in t ||
+            "clone" in t.lowercase() || "克隆" in t
     }
 
     private fun selectResolverOption(frame: Frame, wantClone: Boolean): UiNode? {
-        if (wantClone) return frame.nodes().firstOrNull { it.text?.startsWith("Ⅱ") == true }
-        val cloneLabel = frame.nodes().firstNotNullOfOrNull { node ->
-            node.text?.takeIf { it.startsWith("Ⅱ") }
-                ?.removePrefix("Ⅱ")?.trimStart('·', '•', '.', '-', ' ')?.trim()?.takeIf { it.isNotEmpty() }
+        val options = frame.nodes().filter { node ->
+            val text = node.text?.trim().orEmpty()
+            text.isNotEmpty() && RESOLVER_TITLES.none { it in text } && text !in RESOLVER_CONTROLS
         }
-        if (cloneLabel != null) {
-            frame.nodes().firstOrNull { it.text?.trim() == cloneLabel }?.let { return it }
+        if (wantClone) return options.firstOrNull { isCloneOption(it.text!!) }
+        val cloneOption = options.firstOrNull { isCloneOption(it.text!!) }
+        if (cloneOption != null) {
+            // vivo: 「Ⅱ·小红书」 vs 「小红书」；荣耀等: 「小红书分身」 vs 「小红书」。
+            val base = cloneOption.text!!.trim()
+                .removePrefix("Ⅱ").trimStart('·', '•', '.', '-', ' ')
+                .replace("分身", "").replace("双开", "").replace("克隆", "")
+                .replace("clone", "", ignoreCase = true)
+                .trim().trim('（', ')', '(', '）', '·', '-', ' ')
+            if (base.isNotEmpty()) {
+                options.firstOrNull { it !== cloneOption && it.text!!.trim() == base }?.let { return it }
+            }
         }
-        return frame.nodes().firstOrNull { node ->
-            val text = node.text?.trim()?.takeIf { it.isNotEmpty() } ?: return@firstOrNull false
-            !text.startsWith("Ⅱ") && RESOLVER_TITLES.none { it in text } && text !in RESOLVER_CONTROLS
-        }
+        return options.firstOrNull { !isCloneOption(it.text!!) }
     }
 
     private fun pollFrame(device: Device, timeoutMs: Long, matches: (Frame) -> Boolean): Frame? {

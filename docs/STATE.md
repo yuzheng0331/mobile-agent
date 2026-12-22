@@ -80,3 +80,4 @@
 - 1.0.12 / versionCode 14（T-083）：跨厂商系统分身——按厂商表（小米/OPPO/一加/realme/vivo=999，华为/荣耀=128，三星=95）+ 实际用户枚举发现分身；shell 兜底 am start --user；ShellServer v2 新增 users / startAsUser / ensureCloneAccessibility（install-existing + settings --user 追加无障碍服务）；分身启动后探测无障碍是否读得到（读不到→跳过该分身轮、提示、按机型记 unsupported 下次不再试，不计失败）；克隆轮在主屏运行。测试模式下 unmatchedNotice 返回 null（不因网站提交不一致跳过，便于重测已提交任务）。
 - 1.0.13 / versionCode 15：xhs-task 0.5.1 去掉切号面板流程里两个固定 wait（1500 / 2500 ms），改由事件（tap expect / awaitSettle）驱动；分身选择器识别收紧：通用标题「打开方式 / Open with」还必须出现 vivo 的 Ⅱ 前缀选项才算（「选择要使用的应用」标题与 DoubleAppResolver activity 不变），避免别的厂商选择器被误当 vivo 分身选择器。
 - 1.0.14 / versionCode 16：分身深链不再强制依赖后台 shell——有 shell 时仍用 startAsUser（显式 user/component，不弹选择器），无 shell（未配对/服务不在）或 startAsUser 失败时退回普通 ACTION_VIEW + 选择器自动选分身（vivo 已验路径）；分身运行可离线，自动配置无障碍仍需配对。
+- 1.0.15 / versionCode 17：选择器处理泛化到其它厂商——activity 名含 resolver/chooser 或「打开方式 / 选择应用 / Select an app / 选择分身」等标题即认；选项匹配不再只认 vivo 的「Ⅱ」前缀，支持 分身/双开/clone/克隆 关键词（如荣耀「小红书 / 小红书分身」），本体按去掉关键词后的同名项匹配。

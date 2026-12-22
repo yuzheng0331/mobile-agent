@@ -61,15 +61,28 @@ class LaunchInstanceTest {
         assertEquals(listOf("launch:test.app:https://example.test", "capture", "press:false", "capture"), device.calls)
     }
 
-    @Test fun `generic open with dialog without clone prefix is left alone`() {
+    @Test fun `generic open with chooser picks the app main option and rejects a missing clone option`() {
         val generic = Frame("com.android.intentresolver", UiNode(children = listOf(
             UiNode(text = "打开方式"), UiNode(text = "小红书"), UiNode(text = "浏览器"),
         )))
-        val device = InstanceDevice(generic, launched = true)
-        assertTrue(run(device, mainWith))
-        assertNull(device.hit)
-        assertFalse(device.calls.any { it.startsWith("press:") })
-        assertTrue(run(InstanceDevice(generic, launched = true), ""))
+        val mainDevice = InstanceDevice(generic, launched = true)
+        assertTrue(run(mainDevice, mainWith))
+        assertEquals("小红书", mainDevice.hit?.node?.text)
+        val cloneDevice = InstanceDevice(generic, launched = true)
+        assertFalse(run(cloneDevice, cloneWith))
+        assertNull(cloneDevice.hit)
+    }
+
+    @Test fun `honor style chooser with suffix clone option picks clone and main`() {
+        val chooser = Frame("com.hihonor.android.internal.app", UiNode(children = listOf(
+            UiNode(text = "打开方式"), UiNode(text = "小红书"), UiNode(text = "小红书分身"),
+        )))
+        val wantClone = InstanceDevice(chooser, launched = true)
+        assertTrue(run(wantClone, cloneWith))
+        assertEquals("小红书分身", wantClone.hit?.node?.text)
+        val wantMain = InstanceDevice(chooser, launched = true)
+        assertTrue(run(wantMain, mainWith))
+        assertEquals("小红书", wantMain.hit?.node?.text)
     }
 
     @Test fun `open with titles select xhs clone`() {

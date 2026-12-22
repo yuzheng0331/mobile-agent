@@ -684,7 +684,7 @@ class MainActivity : Activity() {
             setOnClickListener { shareRecentRun() }
         })
         inspectCard.addView(Button(this).apply {
-            text = "分享选择器调试"
+            text = "选择器调试（显示到运行状态）"
             styleSoftButton(this)
             setMargins(this, top = 6)
             setOnClickListener { shareResolverDebug() }
@@ -1631,13 +1631,11 @@ class MainActivity : Activity() {
         }.getOrDefault(emptyList())
         if (lines.isEmpty()) {
             status.text = "没有选择器调试记录"
-            return
+        } else {
+            // 直接打到「运行状态」里，朋友截图/复制就能发。
+            status.text = lines.joinToString("\n")
         }
-        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, "选择器调试")
-            putExtra(Intent.EXTRA_TEXT, lines.joinToString("\n"))
-        }, "分享选择器调试"))
+        mainScroll.post { mainScroll.smoothScrollTo(0, 0) }
     }
 
     private fun shareRecentRun() {

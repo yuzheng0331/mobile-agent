@@ -252,9 +252,11 @@ object Builtins {
     private fun resolveCloneResolverOnce(device: Device, wantClone: Boolean): Boolean? {
         val frame = pollFrame(device, 1200, ::isCloneResolver) ?: return null
         runCatching {
-            device.debugLog("resolver pkg=${frame.packageName} act=${frame.activityName} wantClone=$wantClone")
-            frame.nodes().take(60).forEach { n ->
-                device.debugLog("resolver node t=${n.text} d=${n.desc} id=${n.id} c=${n.className} kids=${n.children.size} b=${n.bounds}")
+            val nodes = frame.nodes().toList()
+            device.debugLog("resolver pkg=${frame.packageName} act=${frame.activityName} wantClone=$wantClone nodes=${nodes.size}")
+            // 只记带文字的节点：荣耀的选择器里系统 UI 的空容器节点太多，take(60) 会把「小红书」选项截掉。
+            nodes.filter { !it.text.isNullOrBlank() || !it.desc.isNullOrBlank() }.take(80).forEach { n ->
+                device.debugLog("resolver text t=${n.text} d=${n.desc} id=${n.id} c=${n.className} kids=${n.children.size} b=${n.bounds}")
             }
         }
         val option = selectResolverOption(frame, wantClone) ?: return false

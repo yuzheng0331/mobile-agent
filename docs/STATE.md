@@ -87,3 +87,4 @@
 - 1.0.19 / versionCode 21：unless 快速退出——target 的 find 因「已关注/互相关注/已点赞/已收藏」等 unless 词在屏幕上而不成立时，不再等满 timeout，立即按 MISSING 处理（onStuck ignore → 不写 trace、直接跳过）；Registry.unlessHit 抽出，Runner 的 target 等待循环抛 UnlessDone 提前结束。加了模拟时钟的时序单测（<600ms）。
 - 1.0.20 / versionCode 22：「分享最近运行」的调试附段改为“所有 resolver 行（最多 200 条）+ runner-debug 最后 300 行”，保证选择器树行不会被后面的 waitFor 日志挤出。
 - 1.0.21 / versionCode 23：新增「分享选择器调试」按钮——只分享 runner-debug.txt 里带「resolver 」的行（最多 120 行），避免整段轨迹+调试太长转不过来。
+- 1.0.22 / versionCode 24：选择器调试日志改为只记带 text/desc 的节点（最多 80 个）+ 总节点数——荣耀选择器树里系统 UI 空容器太多，原来的 take(60) 把两个「小红书」选项截掉了。

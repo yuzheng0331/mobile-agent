@@ -374,8 +374,13 @@ class AgentService : AccessibilityService(), Device {
     override fun launch(packageName: String, url: String?): Boolean {
         // 显式给 component：隐式 launcher intent 在 vivo 上有系统分身的包会弹「选择本体/分身」，
         // 拿到主用户的启动 Intent 直接起，避免每次 launch 都弹一次选择器。
-        val intent = if (url != null) Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(packageName)
-            else packageManager.getLaunchIntentForPackage(packageName)
+        val intent = if (url != null) {
+            val view = Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(packageName)
+            // 显式 component：有系统分身时隐式 VIEW 也会弹「选择本体/分身」，同用户的显式跳转不会。
+            val info = runCatching { packageManager.resolveActivity(view, 0)?.activityInfo }.getOrNull()
+            val component = info?.let { ComponentName(it.packageName, it.name) }
+            if (component != null) view.setComponent(component) else view
+        } else packageManager.getLaunchIntentForPackage(packageName)
                 ?: Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(packageName)
         val display = display
         // 2026-12-18 实测：虚拟屏上用 MAIN/CATEGORY_LAUNCHER 的 launcher intent 起微信，会以 ~1 次/秒

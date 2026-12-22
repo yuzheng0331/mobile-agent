@@ -81,3 +81,4 @@
 - 1.0.13 / versionCode 15：xhs-task 0.5.1 去掉切号面板流程里两个固定 wait（1500 / 2500 ms），改由事件（tap expect / awaitSettle）驱动；分身选择器识别收紧：通用标题「打开方式 / Open with」还必须出现 vivo 的 Ⅱ 前缀选项才算（「选择要使用的应用」标题与 DoubleAppResolver activity 不变），避免别的厂商选择器被误当 vivo 分身选择器。
 - 1.0.14 / versionCode 16：分身深链不再强制依赖后台 shell——有 shell 时仍用 startAsUser（显式 user/component，不弹选择器），无 shell（未配对/服务不在）或 startAsUser 失败时退回普通 ACTION_VIEW + 选择器自动选分身（vivo 已验路径）；分身运行可离线，自动配置无障碍仍需配对。
 - 1.0.15 / versionCode 17：选择器处理泛化到其它厂商——activity 名含 resolver/chooser 或「打开方式 / 选择应用 / Select an app / 选择分身」等标题即认；选项匹配不再只认 vivo 的「Ⅱ」前缀，支持 分身/双开/clone/克隆 关键词（如荣耀「小红书 / 小红书分身」），本体按去掉关键词后的同名项匹配。
+- 1.0.16 / versionCode 18：本体深链（含无分身）改为 resolveActivity 拿 component → 显式 component 启动 ACTION_VIEW（同用户不弹选择器、不需要 shell）；分身深链仍只有两条路：有 shell 用 startAsUser（不弹）；无 shell 退回 ACTION_VIEW + 选择器自动选分身（会闪一下选择器）。

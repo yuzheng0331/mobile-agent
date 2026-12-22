@@ -61,6 +61,17 @@ class LaunchInstanceTest {
         assertEquals(listOf("launch:test.app:https://example.test", "capture", "press:false", "capture"), device.calls)
     }
 
+    @Test fun `generic open with dialog without clone prefix is left alone`() {
+        val generic = Frame("com.android.intentresolver", UiNode(children = listOf(
+            UiNode(text = "打开方式"), UiNode(text = "小红书"), UiNode(text = "浏览器"),
+        )))
+        val device = InstanceDevice(generic, launched = true)
+        assertTrue(run(device, mainWith))
+        assertNull(device.hit)
+        assertFalse(device.calls.any { it.startsWith("press:") })
+        assertTrue(run(InstanceDevice(generic, launched = true), ""))
+    }
+
     @Test fun `open with titles select xhs clone`() {
         for (title in listOf("打开方式", "Open with")) {
             val option = UiNode(text = "Ⅱ·小红书", bounds = clone.bounds)

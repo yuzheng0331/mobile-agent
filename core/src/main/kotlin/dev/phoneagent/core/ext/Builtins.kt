@@ -168,10 +168,17 @@ object Builtins {
         return ocrHits(frame, null).any { cleanWant in it.second }
     }
 
-    private fun isCloneResolver(frame: Frame): Boolean =
-        frame.activityName?.contains("DoubleAppResolver") == true || frame.nodes().any { node ->
+    private fun isCloneResolver(frame: Frame): Boolean {
+        if (frame.activityName?.contains("DoubleAppResolver") == true) return true
+        val hasTitle = frame.nodes().any { node ->
             node.text?.let { text -> RESOLVER_TITLES.any { it in text } } == true
         }
+        if (!hasTitle) return false
+        // 「选择要使用的应用」是 vivo 的专用标题；「打开方式 / Open with」是通用标题（各种系统选择器都有），
+        // 通用标题还必须真的出现 vivo 分身的 Ⅱ 选项才算，免把别的厂商/普通打开方式对话框当成分身选择器而乱点。
+        if (frame.nodes().any { node -> node.text?.contains("选择要使用的应用") == true }) return true
+        return frame.nodes().any { node -> node.text?.startsWith("Ⅱ") == true }
+    }
 
     private fun selectResolverOption(frame: Frame, wantClone: Boolean): UiNode? {
         if (wantClone) return frame.nodes().firstOrNull { it.text?.startsWith("Ⅱ") == true }

@@ -1,693 +1,681 @@
 {
- "schemaVersion": 1,
- "id": "xhs-task",
- "version": "0.5.0",
- "author": "phone-agent",
- "requires": [
-  "com.xingin.xhs"
- ],
- "needs": [],
- "steps": [
-  {
-   "do": "back",
-   "onStuck": "ignore",
-   "timeoutMs": 2000
-  },
-  {
-   "do": "launch",
-   "app": "com.xingin.xhs",
-   "expect": {
-    "anyText": [
-     "首页"
-    ]
-   },
-   "timeoutMs": 15000,
-   "maxRetry": 2,
-   "ifMissing": "小红书没打开到首页",
-   "with": {
-    "instance": "{task.inst}"
-   }
-  },
-  {
-   "do": "tap",
-   "target": {
-    "intent": "底部“我”标签",
-    "find": [
-     {
-      "text": "我",
-      "exact": true
-     }
-    ]
-   },
-   "expect": {
-    "anyText": [
-     "粉丝"
-    ]
-   },
-   "timeoutMs": 9000,
-   "maxRetry": 3,
-   "ifMissing": "点「我」之后没等到个人页",
-   "onStuck": "ignore"
-  },
-  {
-   "do": "read",
-   "target": {
-    "intent": "个人页昵称＝当前登录的号",
-    "find": [
-     {
-      "rightOf": {
-       "desc": "头像,"
-      },
-      "clickable": true,
-      "overlap": true,
-      "why": "昵称是头像右侧第一个有文字的可点节点；用 overlap 兼容头像框与昵称纵向范围不完全重合的情况"
-     }
-    ]
-   },
-   "save": "who",
-   "timeoutMs": 6000,
-   "ifMissing": "读不到当前账号的昵称"
-  },
-  {
-   "do": "read",
-   "target": {
-    "intent": "我页的小红书号",
-    "find": [
-     {
-      "text": "小红书号"
-     }
-    ]
-   },
-   "save": "whoNoRaw",
-   "timeoutMs": 4000
-  },
-  {
-   "let": {
-    "whoKey": "who + '\n小红书号 ' + string(num(whoNoRaw))"
-   }
-  },
-  {
-   "do": "assert",
-   "with": {
-    "expr": "size(who) > 0 && size(who) < 20"
-   },
-   "ifMissing": "读到的账号名异常（长度 ${size(who)}，可能是 UUID）；跳过以免记错进度"
-  },
-  {
-   "do": "progressGuard",
-   "with": {
-    "platform": "小红书",
-    "instance": "{task.inst}",
-    "account": "{whoKey}",
-    "task": "{task.id}"
-   },
-   "save": "doneNow"
-  },
-  {
-   "when": "!doneNow",
-   "then": [
+  "schemaVersion": 1,
+  "id": "xhs-task",
+  "version": "0.5.1",
+  "author": "phone-agent",
+  "requires": [
+    "com.xingin.xhs"
+  ],
+  "needs": [],
+  "steps": [
     {
-     "do": "launch",
-     "app": "com.xingin.xhs",
-     "with": {
-      "url": "{task.appUrl}",
-      "instance": "{task.inst}"
-     },
-     "expect": {
-      "anyText": [
-       "说点什么"
-      ]
-     },
-     "timeoutMs": 15000,
-     "maxRetry": 2,
-     "ifMissing": "小红书没打开到笔记页"
+      "do": "back",
+      "onStuck": "ignore",
+      "timeoutMs": 2000
     },
     {
-     "when": "task.actions.follow",
-     "then": [
-      {
-       "do": "tap",
-       "target": {
-        "intent": "关注该笔记的作者",
-        "find": [
-         {
-          "text": "关注",
-          "exact": true,
-          "unless": "已关注|互相关注"
-         }
-        ]
-       },
-       "onStuck": "ignore",
-       "timeoutMs": 4000
-      }
-     ]
-    },
-    {
-     "when": "task.actions.like",
-     "then": [
-      {
-       "do": "tap",
-       "target": {
-        "intent": "点赞这篇笔记",
-        "find": [
-         {
-          "desc": "点赞",
-          "unless": "已点赞"
-         }
-        ]
-       },
-       "onStuck": "ignore",
-       "timeoutMs": 4000
-      }
-     ]
-    },
-    {
-     "when": "task.actions.favorite",
-     "then": [
-      {
-       "do": "tap",
-       "target": {
-        "intent": "收藏这篇笔记",
-        "find": [
-         {
-          "desc": "收藏",
-          "unless": "已收藏"
-         }
-        ]
-       },
-       "onStuck": "ignore",
-       "timeoutMs": 4000
-      }
-     ]
-    },
-    {
-     "do": "scrollTo",
-     "target": {
-      "intent": "下滑到「我的头像」可见就停（第二个头像）",
-      "find": [
-       {
-        "leftOf": {
-         "text": "让大家听到你的声音"
-        },
-        "class": "ImageView",
-        "blank": true,
-        "overlap": true,
-        "anchorOnScreen": true,
-        "anchorAbove": "说点什么",
-        "why": "2026-12-19：文案要完全出现在屏内且完全在底部「说点什么…」栏上方；用树判定，不用 OCR"
-       },
-       {
-        "leftOf": {
-         "text": "爱评论的人运气都不差"
-        },
-        "class": "ImageView",
-        "blank": true,
-        "overlap": true,
-        "anchorOnScreen": true,
-        "anchorAbove": "说点什么",
-        "why": "2026-12-19：文案要完全出现在屏内且完全在底部「说点什么…」栏上方；用树判定，不用 OCR"
-       },
-       {
-        "leftOf": {
-         "text": "有话要说，快来评论"
-        },
-        "class": "ImageView",
-        "blank": true,
-        "overlap": true,
-        "anchorOnScreen": true,
-        "anchorAbove": "说点什么",
-        "why": "2026-12-19：文案要完全出现在屏内且完全在底部「说点什么…」栏上方；用树判定，不用 OCR"
-       },
-       {
-        "leftOf": {
-         "text": "留下你的想法吧"
-        },
-        "class": "ImageView",
-        "blank": true,
-        "overlap": true,
-        "anchorOnScreen": true,
-        "anchorAbove": "说点什么",
-        "why": "2026-12-19：文案要完全出现在屏内且完全在底部「说点什么…」栏上方；用树判定，不用 OCR"
-       }
-      ],
-      "fullVisible": true
-     },
-     "with": {
-      "from": [
-       0.5,
-       0.72
-      ],
-      "to": [
-       0.5,
-       0.57
-      ],
-      "ms": 400,
-      "unit": "fraction"
-     },
-     "max": 12,
-     "timeoutMs": 8000,
-     "ifMissing": "没滚到评论区：凭证里拍不到自己的头像"
-    },
-    {
-     "do": "submitProof",
-     "with": {
-      "taskId": "{task.id}",
-      "account": "{whoKey}",
-      "instance": "{task.inst}"
-     }
-    },
-    {
-     "do": "progressDone",
-     "with": {
-      "platform": "小红书",
-      "instance": "{task.inst}",
-      "account": "{whoKey}",
-      "task": "{task.id}"
-     }
-    }
-   ]
-  },
-  {
-   "do": "back",
-   "onStuck": "ignore",
-   "timeoutMs": 1500
-  },
-  {
-   "do": "tap",
-   "target": {
-    "intent": "底部“我”标签",
-    "find": [
-     {
-      "text": "我",
-      "exact": true
-     }
-    ]
-   },
-   "expect": {
-    "anyText": [
-     "粉丝"
-    ]
-   },
-   "timeoutMs": 9000,
-   "maxRetry": 3,
-   "ifMissing": "点「我」之后没等到个人页",
-   "onStuck": "ignore"
-  },
-  {
-   "do": "swipe",
-   "with": {
-    "from": [
-     0.5,
-     0.35
-    ],
-    "to": [
-     0.5,
-     0.75
-    ],
-    "ms": 350,
-    "unit": "fraction"
-   },
-   "timeoutMs": 1200,
-   "onStuck": "ignore",
-   "cadence": false
-  },
-  {
-   "do": "wait",
-   "with": {
-    "ms": 1500
-   }
-  },
-  {
-   "do": "tap",
-   "target": {
-    "intent": "账号名称右边的小箭头（resource-id: changeAccountLayout）",
-    "find": [
-     {
-      "rightOf": {
-       "desc": "头像,"
-      },
-      "clickable": true,
-      "blank": true,
-      "overlap": true,
-      "class": "ViewGroup",
-      "why": "切号箭头 = 头像右侧那个空白可点 ViewGroup；class 排除昵称(TextView)与二维码(ImageView)，不依赖昵称变量"
-     }
-    ]
-   },
-   "expect": {
-    "anyText": [
-     "如需更换"
-    ]
-   },
-   "timeoutMs": 8000,
-   "maxRetry": 2,
-   "ifMissing": "点箭头之后没出现账号面板",
-   "onStuck": "ignore"
-  },
-  {
-   "do": "wait",
-   "with": {
-    "ms": 2500
-   }
-  },
-  {
-   "do": "read",
-   "target": {
-    "intent": "账号面板：只取名字",
-    "find": [
-     {
-      "allText": {
-       "region": [
-        0,
-        0.5,
-        1,
-        1.0
-       ],
-       "skip": "如需更换"
-      }
-     }
-    ]
-   },
-   "save": "accRaw",
-   "timeoutMs": 6000,
-   "ifMissing": "账号面板里没读到账号名",
-   "expect": {
-    "anyText": [
-     "如需更换其他账号"
-    ]
-   },
-   "maxRetry": 2,
-   "onStuck": "ignore"
-  },
-  {
-   "let": {
-    "panelAccounts": "above(lines(accRaw), '小红书号')",
-    "accounts": "choose(size(panelAccounts) > 0, union(panelAccounts, panelAccounts), lines(who))"
-   }
-  },
-  {
-   "do": "assert",
-   "with": {
-    "expr": "size(accounts) > 0",
-    "message": "账号面板按行切分后为空且当前账号为空"
-   }
-  },
-  {
-   "forEach": "accounts",
-   "as": "acc",
-   "max": 10,
-   "body": [
-    {
-     "let": {
-      "accName": "first(lines(acc))"
-     }
-    },
-    {
-     "do": "progressGuard",
-     "with": {
-      "platform": "小红书",
-      "instance": "{task.inst}",
-      "account": "{acc}",
-      "task": "{task.id}"
-     },
-     "save": "done"
-    },
-    {
-     "when": "!done && accName != who",
-     "then": [
-      {
-       "do": "tap",
-       "target": {
-        "intent": "切到这个号（它一定不是当前号，所以行可点）",
-        "find": [
-         {
-          "text": "{accName}"
-         }
-        ]
-       },
-       "timeoutMs": 6000,
-       "maxRetry": 2,
-       "ifMissing": "点不到账号行 {acc}",
-       "onStuck": "ignore"
-      },
-      {
-       "do": "wait",
-       "with": {
-        "kind": "reply",
-        "ms": "1500"
-       }
-      },
-      {
-       "do": "read",
-       "target": {
-        "intent": "切号后个人页昵称",
-        "find": [
-         {
-          "rightOf": {
-           "desc": "头像,"
-          },
-          "clickable": true,
-          "overlap": true,
-          "why": "昵称是头像右侧第一个有文字的可点节点；用 overlap 兼容头像框与昵称纵向范围不完全重合的情况"
-         }
-        ]
-       },
-       "save": "whoAfter",
-       "timeoutMs": 6000,
-       "ifMissing": "切号后读不到个人页昵称"
-      },
-      {
-       "let": {
-        "whoOk": "first(lines(whoAfter))"
-       }
-      },
-      {
-       "do": "assert",
-       "with": {
-        "expr": "accName in whoOk",
-        "message": "切号没生效：页面昵称是 {whoOk}，目标是 {accName}"
-       }
-      },
-      {
-       "do": "launch",
-       "app": "com.xingin.xhs",
-       "with": {
-        "url": "{task.appUrl}",
-        "instance": "{task.inst}"
-       },
-       "expect": {
+      "do": "launch",
+      "app": "com.xingin.xhs",
+      "expect": {
         "anyText": [
-         "说点什么"
+          "首页"
         ]
-       },
-       "timeoutMs": 15000,
-       "maxRetry": 2,
-       "ifMissing": "小红书没打开到笔记页"
       },
-      {
-       "when": "task.actions.follow",
-       "then": [
-        {
-         "do": "tap",
-         "target": {
-          "intent": "关注该笔记的作者",
-          "find": [
-           {
-            "text": "关注",
-            "exact": true,
-            "unless": "已关注|互相关注"
-           }
-          ]
-         },
-         "onStuck": "ignore",
-         "timeoutMs": 4000
-        }
-       ]
-      },
-      {
-       "when": "task.actions.like",
-       "then": [
-        {
-         "do": "tap",
-         "target": {
-          "intent": "点赞这篇笔记",
-          "find": [
-           {
-            "desc": "点赞",
-            "unless": "已点赞"
-           }
-          ]
-         },
-         "onStuck": "ignore",
-         "timeoutMs": 4000
-        }
-       ]
-      },
-      {
-       "when": "task.actions.favorite",
-       "then": [
-        {
-         "do": "tap",
-         "target": {
-          "intent": "收藏这篇笔记",
-          "find": [
-           {
-            "desc": "收藏",
-            "unless": "已收藏"
-           }
-          ]
-         },
-         "onStuck": "ignore",
-         "timeoutMs": 4000
-        }
-       ]
-      },
-      {
-       "do": "scrollTo",
-       "target": {
-        "intent": "下滑到「我的头像」可见就停（第二个头像）",
-        "find": [
-         {
-          "leftOf": {
-           "text": "让大家听到你的声音"
-          },
-          "class": "ImageView",
-          "blank": true,
-          "overlap": true,
-          "anchorOnScreen": true,
-          "anchorAbove": "说点什么",
-          "why": "2026-12-19：文案要完全出现在屏内且完全在底部「说点什么…」栏上方；用树判定，不用 OCR"
-         },
-         {
-          "leftOf": {
-           "text": "爱评论的人运气都不差"
-          },
-          "class": "ImageView",
-          "blank": true,
-          "overlap": true,
-          "anchorOnScreen": true,
-          "anchorAbove": "说点什么",
-          "why": "2026-12-19：文案要完全出现在屏内且完全在底部「说点什么…」栏上方；用树判定，不用 OCR"
-         },
-         {
-          "leftOf": {
-           "text": "有话要说，快来评论"
-          },
-          "class": "ImageView",
-          "blank": true,
-          "overlap": true,
-          "anchorOnScreen": true,
-          "anchorAbove": "说点什么",
-          "why": "2026-12-19：文案要完全出现在屏内且完全在底部「说点什么…」栏上方；用树判定，不用 OCR"
-         },
-         {
-          "leftOf": {
-           "text": "留下你的想法吧"
-          },
-          "class": "ImageView",
-          "blank": true,
-          "overlap": true,
-          "anchorOnScreen": true,
-          "anchorAbove": "说点什么",
-          "why": "2026-12-19：文案要完全出现在屏内且完全在底部「说点什么…」栏上方；用树判定，不用 OCR"
-         }
-        ],
-        "fullVisible": true
-       },
-       "with": {
-        "from": [
-         0.5,
-         0.72
-        ],
-        "to": [
-         0.5,
-         0.57
-        ],
-        "ms": 400,
-        "unit": "fraction"
-       },
-       "max": 12,
-       "timeoutMs": 8000,
-       "ifMissing": "没滚到评论区：凭证里拍不到自己的头像"
-      },
-      {
-       "do": "submitProof",
-       "with": {
-        "taskId": "{task.id}",
-        "account": "{acc}",
+      "timeoutMs": 15000,
+      "maxRetry": 2,
+      "ifMissing": "小红书没打开到首页",
+      "with": {
         "instance": "{task.inst}"
-       }
-      },
-      {
-       "do": "progressDone",
-       "with": {
-        "platform": "小红书",
-        "instance": "{task.inst}",
-        "account": "{acc}",
-        "task": "{task.id}"
-       }
-      },
-      {
-       "do": "back",
-       "onStuck": "ignore",
-       "timeoutMs": 1500
-      },
-      {
-       "do": "tap",
-       "target": {
+      }
+    },
+    {
+      "do": "tap",
+      "target": {
         "intent": "底部“我”标签",
         "find": [
-         {
-          "text": "我",
-          "exact": true
-         }
+          {
+            "text": "我",
+            "exact": true
+          }
         ]
-       },
-       "expect": {
-        "anyText": [
-         "粉丝"
-        ]
-       },
-       "timeoutMs": 9000,
-       "maxRetry": 3,
-       "ifMissing": "点「我」之后没等到个人页",
-       "onStuck": "ignore"
       },
-      {
-       "do": "tap",
-       "target": {
-        "intent": "账号名称右边的小箭头",
-        "find": [
-         {
-          "rightOf": {
-           "desc": "头像,"
-          },
-          "clickable": true,
-          "blank": true,
-          "overlap": true,
-          "class": "ViewGroup",
-          "why": "切号箭头 = 头像右侧那个空白可点 ViewGroup；class 排除昵称(TextView)与二维码(ImageView)，不依赖昵称变量"
-         }
-        ]
-       },
-       "expect": {
+      "expect": {
         "anyText": [
-         "如需更换"
+          "粉丝"
         ]
-       },
-       "timeoutMs": 8000,
-       "maxRetry": 2,
-       "ifMissing": "点箭头之后没出现账号面板",
-       "onStuck": "ignore"
+      },
+      "timeoutMs": 9000,
+      "maxRetry": 3,
+      "ifMissing": "点「我」之后没等到个人页",
+      "onStuck": "ignore"
+    },
+    {
+      "do": "read",
+      "target": {
+        "intent": "个人页昵称＝当前登录的号",
+        "find": [
+          {
+            "rightOf": {
+              "desc": "头像,"
+            },
+            "clickable": true,
+            "overlap": true,
+            "why": "昵称是头像右侧第一个有文字的可点节点；用 overlap 兼容头像框与昵称纵向范围不完全重合的情况"
+          }
+        ]
+      },
+      "save": "who",
+      "timeoutMs": 6000,
+      "ifMissing": "读不到当前账号的昵称"
+    },
+    {
+      "do": "read",
+      "target": {
+        "intent": "我页的小红书号",
+        "find": [
+          {
+            "text": "小红书号"
+          }
+        ]
+      },
+      "save": "whoNoRaw",
+      "timeoutMs": 4000
+    },
+    {
+      "let": {
+        "whoKey": "who + '\n小红书号 ' + string(num(whoNoRaw))"
       }
-     ]
+    },
+    {
+      "do": "assert",
+      "with": {
+        "expr": "size(who) > 0 && size(who) < 20"
+      },
+      "ifMissing": "读到的账号名异常（长度 ${size(who)}，可能是 UUID）；跳过以免记错进度"
+    },
+    {
+      "do": "progressGuard",
+      "with": {
+        "platform": "小红书",
+        "instance": "{task.inst}",
+        "account": "{whoKey}",
+        "task": "{task.id}"
+      },
+      "save": "doneNow"
+    },
+    {
+      "when": "!doneNow",
+      "then": [
+        {
+          "do": "launch",
+          "app": "com.xingin.xhs",
+          "with": {
+            "url": "{task.appUrl}",
+            "instance": "{task.inst}"
+          },
+          "expect": {
+            "anyText": [
+              "说点什么"
+            ]
+          },
+          "timeoutMs": 15000,
+          "maxRetry": 2,
+          "ifMissing": "小红书没打开到笔记页"
+        },
+        {
+          "when": "task.actions.follow",
+          "then": [
+            {
+              "do": "tap",
+              "target": {
+                "intent": "关注该笔记的作者",
+                "find": [
+                  {
+                    "text": "关注",
+                    "exact": true,
+                    "unless": "已关注|互相关注"
+                  }
+                ]
+              },
+              "onStuck": "ignore",
+              "timeoutMs": 4000
+            }
+          ]
+        },
+        {
+          "when": "task.actions.like",
+          "then": [
+            {
+              "do": "tap",
+              "target": {
+                "intent": "点赞这篇笔记",
+                "find": [
+                  {
+                    "desc": "点赞",
+                    "unless": "已点赞"
+                  }
+                ]
+              },
+              "onStuck": "ignore",
+              "timeoutMs": 4000
+            }
+          ]
+        },
+        {
+          "when": "task.actions.favorite",
+          "then": [
+            {
+              "do": "tap",
+              "target": {
+                "intent": "收藏这篇笔记",
+                "find": [
+                  {
+                    "desc": "收藏",
+                    "unless": "已收藏"
+                  }
+                ]
+              },
+              "onStuck": "ignore",
+              "timeoutMs": 4000
+            }
+          ]
+        },
+        {
+          "do": "scrollTo",
+          "target": {
+            "intent": "下滑到「我的头像」可见就停（第二个头像）",
+            "find": [
+              {
+                "leftOf": {
+                  "text": "让大家听到你的声音"
+                },
+                "class": "ImageView",
+                "blank": true,
+                "overlap": true,
+                "anchorOnScreen": true,
+                "anchorAbove": "说点什么",
+                "why": "2026-12-19：文案要完全出现在屏内且完全在底部「说点什么…」栏上方；用树判定，不用 OCR"
+              },
+              {
+                "leftOf": {
+                  "text": "爱评论的人运气都不差"
+                },
+                "class": "ImageView",
+                "blank": true,
+                "overlap": true,
+                "anchorOnScreen": true,
+                "anchorAbove": "说点什么",
+                "why": "2026-12-19：文案要完全出现在屏内且完全在底部「说点什么…」栏上方；用树判定，不用 OCR"
+              },
+              {
+                "leftOf": {
+                  "text": "有话要说，快来评论"
+                },
+                "class": "ImageView",
+                "blank": true,
+                "overlap": true,
+                "anchorOnScreen": true,
+                "anchorAbove": "说点什么",
+                "why": "2026-12-19：文案要完全出现在屏内且完全在底部「说点什么…」栏上方；用树判定，不用 OCR"
+              },
+              {
+                "leftOf": {
+                  "text": "留下你的想法吧"
+                },
+                "class": "ImageView",
+                "blank": true,
+                "overlap": true,
+                "anchorOnScreen": true,
+                "anchorAbove": "说点什么",
+                "why": "2026-12-19：文案要完全出现在屏内且完全在底部「说点什么…」栏上方；用树判定，不用 OCR"
+              }
+            ],
+            "fullVisible": true
+          },
+          "with": {
+            "from": [
+              0.5,
+              0.72
+            ],
+            "to": [
+              0.5,
+              0.57
+            ],
+            "ms": 400,
+            "unit": "fraction"
+          },
+          "max": 12,
+          "timeoutMs": 8000,
+          "ifMissing": "没滚到评论区：凭证里拍不到自己的头像"
+        },
+        {
+          "do": "submitProof",
+          "with": {
+            "taskId": "{task.id}",
+            "account": "{whoKey}",
+            "instance": "{task.inst}"
+          }
+        },
+        {
+          "do": "progressDone",
+          "with": {
+            "platform": "小红书",
+            "instance": "{task.inst}",
+            "account": "{whoKey}",
+            "task": "{task.id}"
+          }
+        }
+      ]
+    },
+    {
+      "do": "back",
+      "onStuck": "ignore",
+      "timeoutMs": 1500
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "底部“我”标签",
+        "find": [
+          {
+            "text": "我",
+            "exact": true
+          }
+        ]
+      },
+      "expect": {
+        "anyText": [
+          "粉丝"
+        ]
+      },
+      "timeoutMs": 9000,
+      "maxRetry": 3,
+      "ifMissing": "点「我」之后没等到个人页",
+      "onStuck": "ignore"
+    },
+    {
+      "do": "swipe",
+      "with": {
+        "from": [
+          0.5,
+          0.35
+        ],
+        "to": [
+          0.5,
+          0.75
+        ],
+        "ms": 350,
+        "unit": "fraction"
+      },
+      "timeoutMs": 1200,
+      "onStuck": "ignore",
+      "cadence": false
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "账号名称右边的小箭头（resource-id: changeAccountLayout）",
+        "find": [
+          {
+            "rightOf": {
+              "desc": "头像,"
+            },
+            "clickable": true,
+            "blank": true,
+            "overlap": true,
+            "class": "ViewGroup",
+            "why": "切号箭头 = 头像右侧那个空白可点 ViewGroup；class 排除昵称(TextView)与二维码(ImageView)，不依赖昵称变量"
+          }
+        ]
+      },
+      "expect": {
+        "anyText": [
+          "如需更换"
+        ]
+      },
+      "timeoutMs": 8000,
+      "maxRetry": 2,
+      "ifMissing": "点箭头之后没出现账号面板",
+      "onStuck": "ignore"
+    },
+    {
+      "do": "read",
+      "target": {
+        "intent": "账号面板：只取名字",
+        "find": [
+          {
+            "allText": {
+              "region": [
+                0,
+                0.5,
+                1,
+                1.0
+              ],
+              "skip": "如需更换"
+            }
+          }
+        ]
+      },
+      "save": "accRaw",
+      "timeoutMs": 6000,
+      "ifMissing": "账号面板里没读到账号名",
+      "expect": {
+        "anyText": [
+          "如需更换其他账号"
+        ]
+      },
+      "maxRetry": 2,
+      "onStuck": "ignore"
+    },
+    {
+      "let": {
+        "panelAccounts": "above(lines(accRaw), '小红书号')",
+        "accounts": "choose(size(panelAccounts) > 0, union(panelAccounts, panelAccounts), lines(who))"
+      }
+    },
+    {
+      "do": "assert",
+      "with": {
+        "expr": "size(accounts) > 0",
+        "message": "账号面板按行切分后为空且当前账号为空"
+      }
+    },
+    {
+      "forEach": "accounts",
+      "as": "acc",
+      "max": 10,
+      "body": [
+        {
+          "let": {
+            "accName": "first(lines(acc))"
+          }
+        },
+        {
+          "do": "progressGuard",
+          "with": {
+            "platform": "小红书",
+            "instance": "{task.inst}",
+            "account": "{acc}",
+            "task": "{task.id}"
+          },
+          "save": "done"
+        },
+        {
+          "when": "!done && accName != who",
+          "then": [
+            {
+              "do": "tap",
+              "target": {
+                "intent": "切到这个号（它一定不是当前号，所以行可点）",
+                "find": [
+                  {
+                    "text": "{accName}"
+                  }
+                ]
+              },
+              "timeoutMs": 6000,
+              "maxRetry": 2,
+              "ifMissing": "点不到账号行 {acc}",
+              "onStuck": "ignore"
+            },
+            {
+              "do": "wait",
+              "with": {
+                "kind": "reply",
+                "ms": "1500"
+              }
+            },
+            {
+              "do": "read",
+              "target": {
+                "intent": "切号后个人页昵称",
+                "find": [
+                  {
+                    "rightOf": {
+                      "desc": "头像,"
+                    },
+                    "clickable": true,
+                    "overlap": true,
+                    "why": "昵称是头像右侧第一个有文字的可点节点；用 overlap 兼容头像框与昵称纵向范围不完全重合的情况"
+                  }
+                ]
+              },
+              "save": "whoAfter",
+              "timeoutMs": 6000,
+              "ifMissing": "切号后读不到个人页昵称"
+            },
+            {
+              "let": {
+                "whoOk": "first(lines(whoAfter))"
+              }
+            },
+            {
+              "do": "assert",
+              "with": {
+                "expr": "accName in whoOk",
+                "message": "切号没生效：页面昵称是 {whoOk}，目标是 {accName}"
+              }
+            },
+            {
+              "do": "launch",
+              "app": "com.xingin.xhs",
+              "with": {
+                "url": "{task.appUrl}",
+                "instance": "{task.inst}"
+              },
+              "expect": {
+                "anyText": [
+                  "说点什么"
+                ]
+              },
+              "timeoutMs": 15000,
+              "maxRetry": 2,
+              "ifMissing": "小红书没打开到笔记页"
+            },
+            {
+              "when": "task.actions.follow",
+              "then": [
+                {
+                  "do": "tap",
+                  "target": {
+                    "intent": "关注该笔记的作者",
+                    "find": [
+                      {
+                        "text": "关注",
+                        "exact": true,
+                        "unless": "已关注|互相关注"
+                      }
+                    ]
+                  },
+                  "onStuck": "ignore",
+                  "timeoutMs": 4000
+                }
+              ]
+            },
+            {
+              "when": "task.actions.like",
+              "then": [
+                {
+                  "do": "tap",
+                  "target": {
+                    "intent": "点赞这篇笔记",
+                    "find": [
+                      {
+                        "desc": "点赞",
+                        "unless": "已点赞"
+                      }
+                    ]
+                  },
+                  "onStuck": "ignore",
+                  "timeoutMs": 4000
+                }
+              ]
+            },
+            {
+              "when": "task.actions.favorite",
+              "then": [
+                {
+                  "do": "tap",
+                  "target": {
+                    "intent": "收藏这篇笔记",
+                    "find": [
+                      {
+                        "desc": "收藏",
+                        "unless": "已收藏"
+                      }
+                    ]
+                  },
+                  "onStuck": "ignore",
+                  "timeoutMs": 4000
+                }
+              ]
+            },
+            {
+              "do": "scrollTo",
+              "target": {
+                "intent": "下滑到「我的头像」可见就停（第二个头像）",
+                "find": [
+                  {
+                    "leftOf": {
+                      "text": "让大家听到你的声音"
+                    },
+                    "class": "ImageView",
+                    "blank": true,
+                    "overlap": true,
+                    "anchorOnScreen": true,
+                    "anchorAbove": "说点什么",
+                    "why": "2026-12-19：文案要完全出现在屏内且完全在底部「说点什么…」栏上方；用树判定，不用 OCR"
+                  },
+                  {
+                    "leftOf": {
+                      "text": "爱评论的人运气都不差"
+                    },
+                    "class": "ImageView",
+                    "blank": true,
+                    "overlap": true,
+                    "anchorOnScreen": true,
+                    "anchorAbove": "说点什么",
+                    "why": "2026-12-19：文案要完全出现在屏内且完全在底部「说点什么…」栏上方；用树判定，不用 OCR"
+                  },
+                  {
+                    "leftOf": {
+                      "text": "有话要说，快来评论"
+                    },
+                    "class": "ImageView",
+                    "blank": true,
+                    "overlap": true,
+                    "anchorOnScreen": true,
+                    "anchorAbove": "说点什么",
+                    "why": "2026-12-19：文案要完全出现在屏内且完全在底部「说点什么…」栏上方；用树判定，不用 OCR"
+                  },
+                  {
+                    "leftOf": {
+                      "text": "留下你的想法吧"
+                    },
+                    "class": "ImageView",
+                    "blank": true,
+                    "overlap": true,
+                    "anchorOnScreen": true,
+                    "anchorAbove": "说点什么",
+                    "why": "2026-12-19：文案要完全出现在屏内且完全在底部「说点什么…」栏上方；用树判定，不用 OCR"
+                  }
+                ],
+                "fullVisible": true
+              },
+              "with": {
+                "from": [
+                  0.5,
+                  0.72
+                ],
+                "to": [
+                  0.5,
+                  0.57
+                ],
+                "ms": 400,
+                "unit": "fraction"
+              },
+              "max": 12,
+              "timeoutMs": 8000,
+              "ifMissing": "没滚到评论区：凭证里拍不到自己的头像"
+            },
+            {
+              "do": "submitProof",
+              "with": {
+                "taskId": "{task.id}",
+                "account": "{acc}",
+                "instance": "{task.inst}"
+              }
+            },
+            {
+              "do": "progressDone",
+              "with": {
+                "platform": "小红书",
+                "instance": "{task.inst}",
+                "account": "{acc}",
+                "task": "{task.id}"
+              }
+            },
+            {
+              "do": "back",
+              "onStuck": "ignore",
+              "timeoutMs": 1500
+            },
+            {
+              "do": "tap",
+              "target": {
+                "intent": "底部“我”标签",
+                "find": [
+                  {
+                    "text": "我",
+                    "exact": true
+                  }
+                ]
+              },
+              "expect": {
+                "anyText": [
+                  "粉丝"
+                ]
+              },
+              "timeoutMs": 9000,
+              "maxRetry": 3,
+              "ifMissing": "点「我」之后没等到个人页",
+              "onStuck": "ignore"
+            },
+            {
+              "do": "tap",
+              "target": {
+                "intent": "账号名称右边的小箭头",
+                "find": [
+                  {
+                    "rightOf": {
+                      "desc": "头像,"
+                    },
+                    "clickable": true,
+                    "blank": true,
+                    "overlap": true,
+                    "class": "ViewGroup",
+                    "why": "切号箭头 = 头像右侧那个空白可点 ViewGroup；class 排除昵称(TextView)与二维码(ImageView)，不依赖昵称变量"
+                  }
+                ]
+              },
+              "expect": {
+                "anyText": [
+                  "如需更换"
+                ]
+              },
+              "timeoutMs": 8000,
+              "maxRetry": 2,
+              "ifMissing": "点箭头之后没出现账号面板",
+              "onStuck": "ignore"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "do": "back",
+      "onStuck": "ignore",
+      "timeoutMs": 2000
     }
-   ]
-  },
-  {
-   "do": "back",
-   "onStuck": "ignore",
-   "timeoutMs": 2000
-  }
- ]
+  ]
 }

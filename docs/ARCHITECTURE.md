@@ -112,7 +112,7 @@ archive/packs/           下线包（QQ、夸克、容器槽位等）
 
 **抖音（douyin-task 0.5.12）**：切号（`acc != curNow` 时）→ launch URL → 关注/点赞/收藏（`task.actions`）、评论（豆包多批、humanize、分号发）→ `verifyText 分享` → submitProof → progressDone → back。爱心数用 `ocrUnder` 读；评论块前有 `expect 分享`；`progressPending` 在包层让“还有账号没做”才进账号循环/豆包，全满跳过。
 
-**小红书（xhs-task 0.5.0）**：`我` → 箭头 → 下拉刷新 → 读账号面板（`above` 取「昵称+小红书号」）→ forEach 账号：tap 昵称 → `assert accName in whoOk` → progressGuard → launch 笔记（短链→`xhsdiscover://item/…`）→ 关注 / 点赞 / 收藏 → `scrollTo` 到「我的头像」：**4 条树锚点**（大家听到你的声音 / 爱评论的人运气都不差 / 有话要说，快来评论 / 留下你的想法吧），`leftOf + class ImageView + blank + overlap + anchorOnScreen + anchorAbove:"说点什么"`，目标 `fullVisible` → submitProof → back。`needs: []`（不用 OCR）。视频类笔记没有这四条文案，会超时失败（已知缺口）。系统分身实例走同一包。
+**小红书（xhs-task 0.5.1）**：`我` → 箭头 → 下拉刷新 → 读账号面板（`above` 取「昵称+小红书号」）→ forEach 账号：tap 昵称 → `assert accName in whoOk` → progressGuard → launch 笔记（短链→`xhsdiscover://item/…`）→ 关注 / 点赞 / 收藏 → `scrollTo` 到「我的头像」：**4 条树锚点**（大家听到你的声音 / 爱评论的人运气都不差 / 有话要说，快来评论 / 留下你的想法吧），`leftOf + class ImageView + blank + overlap + anchorOnScreen + anchorAbove:"说点什么"`，目标 `fullVisible` → submitProof → back。`needs: []`（不用 OCR）。视频类笔记没有这四条文案，会超时失败（已知缺口）。系统分身实例走同一包。
 **小红书评论（xhs-comment 0.1.2，UI 入口已隐藏）**：切评论号 → 豆包开新对话（expect 欢迎语）→ 生成 → 笔记页底部「说点什么…」→ 发评论。
 
 ## 7. 站点会话

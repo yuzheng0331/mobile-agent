@@ -1626,7 +1626,10 @@ class MainActivity : Activity() {
         }
         // 本地调试信息（选择器节点等；只在本机，分享时由用户主动带出）附在轨迹后面。
         val debugTail = runCatching {
-            java.io.File(filesDir, "runner-debug.txt").readLines().takeLast(300).joinToString("\n")
+            val all = java.io.File(filesDir, "runner-debug.txt").readLines()
+            // 选择器树的行（resolver …）不管多早都带上，再附最后 300 行。
+            val resolverLines = all.filter { it.contains("resolver ") }.takeLast(200)
+            (resolverLines + all.takeLast(300)).joinToString("\n")
         }.getOrDefault("")
         val text = if (debugTail.isBlank()) trace else "$trace\n\n—— 调试信息（本机）——\n$debugTail"
         startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {

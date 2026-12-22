@@ -92,3 +92,4 @@
 - 1.0.24 / versionCode 26：选择器调试不再走系统分享——「查看」里的「选择器调试（显示到运行状态）」把 resolver 行直接打到主界面运行状态并滚回顶部，方便朋友截图/复制；调用了 mainScroll 回顶。
 - 1.0.25 / versionCode 27：荣耀选择器实测（1.0.24 日志）：两个选项 text=小红书 / id=android:id/text1 / desc=null / kids=0 完全同构，只有 bounds 不同（左 120-528、右 552-960），无任何角标节点；同构时按阅读顺序（先上后左）第一项=本体、第二项=分身；调试 picked 行加 b=bounds。
 - 1.0.26 / versionCode 28：选择器挑选逻辑整理成带规则名的 ResolverPick（keyword → badge → subtree → order，最后才是阅读顺序兜底），调试多一行 `resolver rule=…`；选择器识别增加按 package 名含 resolver/chooser/intentresolver 判断（OPPO 等可能没有标题/activity 可认）；测试夹具包名改 example.app。
+- 1.0.27 / versionCode 29：douyin-task 0.5.13——收藏的 unless 从「已收藏」补成「已收藏|已选中，收藏|取消收藏」；原来抖音已收藏态的描述是「已选中，收藏」（未收藏是「未选中，收藏」），unless 不命中导致对已收藏的笔记又点了一次、把收藏取消了。点赞的 unless「已点赞」本身能命中所以没被取消。

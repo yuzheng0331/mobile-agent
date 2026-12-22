@@ -37,5 +37,10 @@ object Shell {
         return display.takeIf { it != NONE }
     }
 
+    /** Old app_process servers remain alive across APK updates. Never assume new transactions exist. */
+    fun cloneServer(): IShell? = server?.takeIf {
+        runCatching { it.protocolVersion() == 2 }.getOrDefault(false)
+    }
+
     private const val NONE = -1
 }

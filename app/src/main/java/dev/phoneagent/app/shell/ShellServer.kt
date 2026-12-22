@@ -16,6 +16,7 @@ import android.os.Looper
 import android.os.Parcel
 import android.os.Process
 import dev.phoneagent.app.Background
+import dev.phoneagent.app.CloneUsers
 import java.lang.reflect.Proxy
 import kotlin.system.exitProcess
 
@@ -131,20 +132,78 @@ object ShellServer {
         override fun forceStop(packageName: String): Boolean =
             PACKAGE_NAME.matches(packageName) && packageName != PACKAGE && run("am", "force-stop", packageName)
 
+        override fun protocolVersion() = 2
+
+        override fun listUsers(): String {
+            val verbose = command("cmd", "user", "list", "-v")
+            return if (verbose.first && CloneUsers.parse(verbose.second).isNotEmpty()) verbose.second
+            else command("pm", "list", "users").let { if (it.first) it.second else "" }
+        }
+
+        private fun isClone(userId: Int): Boolean = userId in CloneUsers.discover(
+            Build.MANUFACTURER, Build.BRAND, CloneUsers.parse(listUsers()), allowGuess = false,
+        )
+
+        override fun startAsUser(component: String, userId: Int, allowedPackages: Array<out String>, url: String?): Boolean {
+            if (!CloneUsers.canStart(component, userId, allowedPackages.asList(),
+                    CloneUsers.discover(Build.MANUFACTURER, Build.BRAND, CloneUsers.parse(listUsers()), allowGuess = false))) return false
+            if (url == null) return run("am", "start", "--user", "$userId", "-n", component)
+            if (!CloneUsers.validUrl(url)) return false
+            val pkg = component.substringBefore('/')
+            val resolved = command("cmd", "package", "resolve-activity", "--brief", "--user", "$userId",
+                "-a", "android.intent.action.VIEW", "-d", url, "-p", pkg)
+            if (!resolved.first) return false
+            val target = resolved.second.lineSequence().map(String::trim)
+                .firstOrNull { COMPONENT.matches(it) && it.substringBefore('/') == pkg } ?: return false
+            return run("am", "start", "--user", "$userId", "-a", "android.intent.action.VIEW", "-d", url, "-n", target)
+        }
+
+        @Synchronized
+        override fun ensureCloneAccessibility(userId: Int): String {
+            if (!isClone(userId)) return "NOT_CLONE_USER"
+            return try {
+                // Already installed is harmless; the subsequent settings read/write determines success.
+                run("pm", "install-existing", "--user", "$userId", PACKAGE)
+                val read = command("settings", "--user", "$userId", "get", "secure", "enabled_accessibility_services")
+                if (!read.first) return "READ_SERVICES_FAILED"
+                val services = CloneUsers.accessibilityServices(read.second, SERVICE)
+                if (!run("settings", "--user", "$userId", "put", "secure", "enabled_accessibility_services", services)) return "WRITE_SERVICES_FAILED"
+                if (!run("settings", "--user", "$userId", "put", "secure", "accessibility_enabled", "1")) return "ENABLE_FAILED"
+                val checked = command("settings", "--user", "$userId", "get", "secure", "enabled_accessibility_services")
+                val enabled = command("settings", "--user", "$userId", "get", "secure", "accessibility_enabled")
+                if (checked.first && SERVICE in checked.second.trim().split(':') && enabled.first && enabled.second.trim() == "1") ""
+                else "VERIFY_FAILED"
+            } catch (e: Exception) {
+                println("clone accessibility failed: $e")
+                "COMMAND_FAILED"
+            }
+        }
+
         // Only on displays this server made: never the user's main display.
         @Synchronized
         private fun ours(displayId: Int) = displayId in displays || Background.owns(displayId)   // 角色模式自建屏也可用（2026-12-18）
 
-        private fun run(vararg command: String): Boolean {
+        private fun run(vararg command: String): Boolean = command(*command).first
+
+        private fun command(vararg command: String): Pair<Boolean, String> {
             val process = ProcessBuilder(*command).redirectErrorStream(true).start()
-            val output = process.inputStream.bufferedReader().readText()
-            val ok = process.waitFor() == 0 && "Error" !in output
-            // To the server's own log (shell_start.sh); these commands print no screen content.
-            if (!ok) println("failed (${process.exitValue()}): ${command.joinToString(" ")}\n$output")
-            return ok
+            val output = StringBuilder()
+            val drain = Thread { process.inputStream.bufferedReader().use { output.append(it.readText()) } }.apply { isDaemon = true; start() }
+            if (!process.waitFor(15, java.util.concurrent.TimeUnit.SECONDS)) {
+                process.destroyForcibly()
+                drain.join(1_000)
+                println("command timed out: ${command.joinToString(" ")}")
+                return false to ""
+            }
+            drain.join(1_000)
+            val result = output.toString()
+            val ok = process.exitValue() == 0 && !Regex("(?im)^(Error|Failure|Exception|SecurityException)").containsMatchIn(result)
+            if (!ok) println("failed (${process.exitValue()}): ${command.joinToString(" ")}\n$result")
+            return ok to result
         }
     }
 
+    private const val SERVICE = "dev.phoneagent.app/dev.phoneagent.app.AgentService"
     private const val SHELL_PACKAGE = "com.android.shell"
     private const val ATTACH_WAIT_S = 5L
     private const val PACKAGE = "dev.phoneagent.app"

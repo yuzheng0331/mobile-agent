@@ -23,6 +23,52 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class InstanceSelectionTest {
+    @Test fun `clone probe ends the instance before target actions or stuck waits`() {
+        val base = FakeDevice(Frame("other.app", UiNode()))
+        val skip = dev.phoneagent.core.run.CLONE_SKIPPED + "unsupported"
+        var prepared = false
+        var probed = false
+        val device = object : Device by base {
+            override fun prepareInstance(instance: Instance, allowedPackages: List<String>): String? {
+                assertEquals(listOf("test.app"), allowedPackages)
+                prepared = true
+                return null
+            }
+            override fun launchInstance(pkg: String, instance: Instance, url: String?): Boolean = true
+            override fun instanceAccessibilityProblem(instance: Instance, allowedPackages: List<String>, launched: Boolean): String? {
+                assertTrue(prepared)
+                assertTrue(launched)
+                probed = true
+                return skip
+            }
+        }
+        for (policy in listOf("ignore", "skip", "stop")) {
+            val task = Packs.parse("""{
+                "schemaVersion":1,"id":"clone-probe","requires":["test.app"],"steps":[
+                    {"forEach":"items","as":"n","max":2,"onStuck":"$policy","body":[
+                        {"do":"launch","app":"test.app","onStuck":"$policy","with":{"instance":"clone"}},
+                        {"do":"launch","app":"should.never.launch"}
+                    ]}
+                ]
+            }""")
+            val result = Runner(device, instances = Catalog(listOf(clone)), initial = mapOf(
+                "items" to kotlinx.serialization.json.Json.parseToJsonElement("[1,2]"),
+            )).run(task)
+            assertEquals(skip, result.reason)
+            assertTrue(probed)
+            assertTrue(result.steps.isEmpty())
+        }
+    }
+
+    @Test fun `cached unsupported clone does not launch again`() {
+        val base = FakeDevice(Frame("test.app", UiNode()))
+        val skip = dev.phoneagent.core.run.CLONE_SKIPPED + "cached"
+        val device = object : Device by base {
+            override fun prepareInstance(instance: Instance, allowedPackages: List<String>): String? = skip
+            override fun launchInstance(pkg: String, instance: Instance, url: String?): Boolean = error("must not launch")
+        }
+        assertEquals(skip, Runner(device, instances = Catalog(listOf(clone))).run(pack("clone")).reason)
+    }
     private val main = Instance("main", "本体入口", 0, false, "test.MainActivity")
     private val clone = Instance("u999/entry", "分身入口", 999, true, "entry")
     private val secondClone = Instance("u998/entry", "第二分身", 998, true, "entry2")
@@ -82,17 +128,16 @@ class InstanceSelectionTest {
         }
     }
 
-    @Test fun `clone without clone fails before legacy action`() {
+    @Test fun `clone without clone is skipped before legacy action`() {
         val spy = run("clone", Catalog(listOf(main)))
         assertFalse(spy.result.ok)
-        assertEquals("第 1 步（launch）：无法跑分身，可以只跑本体", spy.result.reason)
-        assertEquals(Outcome.ACTION_FAILED, spy.result.steps.single().outcome)
-        assertEquals(0, spy.result.steps.single().attempts)
+        assertEquals(dev.phoneagent.core.run.CLONE_SKIPPED + "无法跑分身，可以只跑本体（未发现系统分身）", spy.result.reason)
+        assertTrue(spy.result.steps.isEmpty())
         assertTrue(spy.legacyCalls.isEmpty())
         assertTrue(spy.directCalls.isEmpty())
     }
 
-    @Test fun `clone fails without silent fallback when catalog is empty or throws`() {
+    @Test fun `clone is skipped without silent fallback when catalog is empty or throws`() {
         val catalogs = listOf(
             Catalog(emptyList()),
             Catalog(error = SecurityException("profiles blocked")),
@@ -100,9 +145,8 @@ class InstanceSelectionTest {
         for (catalog in catalogs) {
             val spy = run("clone", catalog)
             assertFalse(spy.result.ok)
-            assertEquals("第 1 步（launch）：无法跑分身，可以只跑本体", spy.result.reason)
-            assertEquals(Outcome.ACTION_FAILED, spy.result.steps.single().outcome)
-            assertEquals(0, spy.result.steps.single().attempts)
+            assertEquals(dev.phoneagent.core.run.CLONE_SKIPPED + "无法跑分身，可以只跑本体（未发现系统分身）", spy.result.reason)
+            assertTrue(spy.result.steps.isEmpty())
             assertTrue(spy.legacyCalls.isEmpty())
             assertTrue(spy.directCalls.isEmpty())
         }

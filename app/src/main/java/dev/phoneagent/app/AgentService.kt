@@ -438,6 +438,23 @@ class AgentService : AccessibilityService(), Device {
         false
     }
 
+    private val cloneAccessibility by lazy { CloneAccessibility(this) }
+    private var clonePackages: List<String> = emptyList()
+
+    override fun prepareInstance(instance: Instance, allowedPackages: List<String>): String? {
+        clonePackages = allowedPackages.toList()
+        if (instance.clone && Shell.cloneServer() == null) {
+            showHint("需要后台配对（无线调试）才能自动配置分身；已有分身权限时将直接尝试")
+        }
+        return cloneAccessibility.prepare(instance)
+    }
+
+    override fun instanceAccessibilityProblem(instance: Instance, allowedPackages: List<String>, launched: Boolean): String? =
+        if (!launched) dev.phoneagent.core.run.CLONE_SKIPPED +
+            if (Shell.cloneServer() == null) "需要后台配对（无线调试）并连接新版后台服务，才能自动配置分身及打开分身任务链接"
+            else "分身未能启动，可关闭分身勾选继续跑本体"
+        else cloneAccessibility.probe(instance, clonePackages, { capture() }, { awaitSettle(500); Thread.sleep(250) })
+
     /**
      * 等"前台是该包"或"窗口列表里出现该包"。插件式承载的 rootInActiveWindow 常为 null，
      * 只看前台会误判失败并二次启动，而二次启动会把第一次弹出的剪贴板提示顶掉。
@@ -485,7 +502,14 @@ class AgentService : AccessibilityService(), Device {
         )
         if (url != null) {
             if (url.isBlank()) return false
-            return launch(pkg, url)
+            if (!instance.clone) return launch(pkg, url)
+            if (pkg !in clonePackages || !CloneUsers.validUrl(url)) return false
+            val profile = LauncherAppsCatalog.resolveProfile(this, instance) ?: return false
+            val activity = instance.activity ?: packageManager.getLaunchIntentForPackage(pkg)?.component?.className ?: return false
+            // An ordinary ACTION_VIEW is dispatched as our current user and can silently open the main account.
+            return runCatching {
+                Shell.cloneServer()?.startAsUser(ComponentName(pkg, activity).flattenToString(), profile.hashCode(), clonePackages.toTypedArray(), url) == true
+            }.getOrDefault(false).also { if (it) { awaitSettle(800); Thread.sleep(500) } }
         }
         if (display != 0 && foreground(0) == pkg) return false
         val launcherApps = getSystemService(LauncherApps::class.java) ?: return false
@@ -496,6 +520,17 @@ class AgentService : AccessibilityService(), Device {
         val component = LauncherAppsCatalog.resolveComponent(launcherApps, pkg, instance, profile) ?: run {
             Log.w("PhoneAgent", "launchInstance: component not found for $pkg ($instance)")
             return false
+        }
+        if (instance.clone) {
+            if (pkg !in clonePackages) return false
+            val options = if (display == 0) null else ActivityOptions.makeBasic().setLaunchDisplayId(display).toBundle()
+            val started = startMainActivitySafely(launcherApps, component, profile, options) ||
+                (display == 0 && runCatching {
+                    Shell.cloneServer()?.startAsUser(component.flattenToString(), profile.hashCode(), clonePackages.toTypedArray(), null) == true
+                }.getOrDefault(false))
+            if (started) { awaitSettle(800); Thread.sleep(500) }
+            // Foreground visibility is checked by the clone probe, rather than the ordinary launch timeout.
+            return started
         }
         return startInstanceMain(launcherApps, pkg, component, profile, display)
     }

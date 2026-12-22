@@ -77,3 +77,4 @@
 - 1.0.9 / versionCode 11：出现新的 active 任务时再发一条会响/振动的通知（channel new_tasks_alert，IMPORTANCE_DEFAULT，id 8102，showBadge=false）——只在 pending 里出现未被提醒过的 id 时发一次；静默角标通知 8101 保持；打开 App / 清零时两条通知一起撤。
 - 1.0.10 / versionCode 12：新任务提醒通道改为 IMPORTANCE_HIGH（新渠道 new_tasks_alert_high，「悬浮」），有新的 active 任务时会弹悬浮通知（heads-up）+声音/振动；角标静默通知 8101 不变。
 - 1.0.11 / versionCode 13（T-082）：登录/启动/取任务列表前，用网站 submissions 回灌本地进度（解码 image_path 的 m- 标记 → Progress.mark uploaded + PrefsMarkerTasks）；无法解码的提交按 userId 记 taskId→条数（PrefsUnmatchedSubmissions）；有未匹配提交的任务整任务跳过自动化（汇总注明条数，不计失败）；完成情况卡片对该任务用警告样式（底色/边框/说明「号位统计仅供参考 · 自动化已停用」）。
+- 1.0.12 / versionCode 14（T-083）：跨厂商系统分身——按厂商表（小米/OPPO/一加/realme/vivo=999，华为/荣耀=128，三星=95）+ 实际用户枚举发现分身；shell 兜底 am start --user；ShellServer v2 新增 users / startAsUser / ensureCloneAccessibility（install-existing + settings --user 追加无障碍服务）；分身启动后探测无障碍是否读得到（读不到→跳过该分身轮、提示、按机型记 unsupported 下次不再试，不计失败）；克隆轮在主屏运行。测试模式下 unmatchedNotice 返回 null（不因网站提交不一致跳过，便于重测已提交任务）。

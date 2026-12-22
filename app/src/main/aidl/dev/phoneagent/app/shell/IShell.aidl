@@ -18,4 +18,10 @@ interface IShell {
 
     // Force-stops a target app package between round instances (never Phone Agent itself).
     boolean forceStop(String packageName);
+    // Append-only protocol: clients reject old servers before using these transactions.
+    int protocolVersion();
+    String listUsers();
+    boolean startAsUser(String component, int userId, in String[] allowedPackages, String url);
+    // Empty string on success; otherwise a fixed reason code (command output stays in logs).
+    String ensureCloneAccessibility(int userId);
 }

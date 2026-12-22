@@ -22,6 +22,10 @@ interface Device : Perception {
     /** Launches a specific [instance] directly via its profile/activity; falls back to [launch] by default. */
     fun launchInstance(pkg: String, instance: Instance, url: String? = null): Boolean = launch(pkg, url)
 
+    /** Platform setup and capability checks. Reasons contain no captured UI text. */
+    fun prepareInstance(instance: Instance, allowedPackages: List<String>): String? = null
+    fun instanceAccessibilityProblem(instance: Instance, allowedPackages: List<String>, launched: Boolean): String? = null
+
     fun press(target: Target, long: Boolean): Boolean
 
     /** Clicks [node] via accessibility (`ACTION_CLICK`), falling back to its nearest clickable ancestor; false if none succeeds. */

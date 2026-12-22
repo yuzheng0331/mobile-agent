@@ -22,6 +22,14 @@ private class InMemoryProgressStore(
 }
 
 class RoundTest {
+    @Test fun `unsupported clone is reported as skipped without failing the round`() {
+        val reason = dev.phoneagent.core.run.CLONE_SKIPPED + "unsupported"
+        val result = runRound(listOf("main", "clone")) { if (it == "clone") reason else null }
+        assertTrue(result.allOk)
+        assertTrue(result.failures.isEmpty())
+        assertEquals(reason, result.skipped.single().error)
+        assertFalse(result.skipped.single().ok)
+    }
     @Test
     fun `roundPlan returns main only when clone excluded and main before clone when included`() {
         assertEquals(listOf("main"), roundPlan(false))

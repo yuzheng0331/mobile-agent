@@ -136,6 +136,7 @@ class Runner(
      * of row labels. Cleared once read.
      */
     private var savedValue: JsonElement? = null
+    private var instanceProblem: String? = null
 
     private val traces = mutableListOf<StepTrace>()
     private val skipped = mutableListOf<String>()
@@ -147,6 +148,7 @@ class Runner(
         traces.clear()
         skipped.clear()
         screen = null
+        instanceProblem = null
         var vars = initial
         if (pack.site != null) {
             val http = http ?: return RunResult(pack.id, emptyList(), "这个任务包要连网站，但还没有登录网站")
@@ -295,8 +297,8 @@ class Runner(
     }
 
     private fun skip(step: Step, failure: String) = when (step.onStuck) {
-        "ignore" -> true
-        "skip" -> true.also { skipped += failure }
+        "ignore" -> !failure.startsWith(CLONE_SKIPPED)
+        "skip" -> if (failure.startsWith(CLONE_SKIPPED)) false else true.also { skipped += failure }
         else -> false
     }
 
@@ -381,7 +383,7 @@ class Runner(
                 val available = runCatching { catalog.list(filled.app!!) }.getOrNull()
                 if (available.isNullOrEmpty()) {
                     if (requested.content == "clone") {
-                        selectionError = "无法跑分身，可以只跑本体"
+                        selectionError = CLONE_SKIPPED + "无法跑分身，可以只跑本体（未发现系统分身）"
                     }
                 } else {
                     val selected = when (requested.content) {
@@ -390,7 +392,7 @@ class Runner(
                         else -> available.firstOrNull { !it.clone }
                     }
                     if (selected == null) {
-                        selectionError = if (requested.content == "clone") "无法跑分身，可以只跑本体" else "找不到本体实例"
+                        selectionError = if (requested.content == "clone") CLONE_SKIPPED + "无法跑分身，可以只跑本体（未发现系统分身）" else "找不到本体实例"
                     } else {
                         selectedInstance = selected
                         filled = filled.copy(
@@ -403,10 +405,15 @@ class Runner(
                 }
             }
         }
+        if (selectionError == null && selectedInstance != null) {
+            selectionError = device.prepareInstance(selectedInstance, pack.requires)
+        }
+        if (selectionError?.startsWith(CLONE_SKIPPED) == true) return null to selectionError
         var trace = if (selectionError != null) {
             StepTrace(index, filled.action!!, null, null, 0, 0, 0, 0, 0, Outcome.ACTION_FAILED)
         } else runStep(index, filled, pack.requires + pack.needs, screen, selectedInstance)
         if (cancelled) return null to recordCancel(index, "${where}等待中")
+        instanceProblem?.let { return null to it }
         // `ignore` is for "already done" (a toggle that must not run twice): not a failure, no trace
         // line, no question to the user — the run just moves on.
         if (trace.outcome != Outcome.SUCCESS && filled.onStuck == "ignore") return null to null
@@ -574,7 +581,11 @@ class Runner(
             var start = device.nowMs()
             val done = if (selectedInstance != null) {
                 val launched = device.launchInstance(step.app!!, selectedInstance, step.with["url"]?.jsonPrimitive?.content)
-                Builtins.resolveCloneAfterLaunch(device, selectedInstance.clone, launched)
+                val resolved = Builtins.resolveCloneAfterLaunch(device, selectedInstance.clone, launched)
+                if (selectedInstance.clone) {
+                    instanceProblem = device.instanceAccessibilityProblem(selectedInstance, allowed, resolved)
+                }
+                resolved && instanceProblem == null
             } else {
                 action.perform(device, step, hit?.value)
             }

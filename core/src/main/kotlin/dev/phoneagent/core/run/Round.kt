@@ -162,13 +162,15 @@ data class RoundInstanceOutcome(
     val error: String? = null,
 ) {
     val ok: Boolean get() = error == null
+    val skipped: Boolean get() = error?.startsWith(CLONE_SKIPPED) == true
 }
 
 /** 整轮编排结果。 */
 data class RoundResult(
     val outcomes: List<RoundInstanceOutcome>,
 ) {
-    val failures: List<RoundInstanceOutcome> get() = outcomes.filterNot { it.ok }
+    val failures: List<RoundInstanceOutcome> get() = outcomes.filter { !it.ok && !it.skipped }
+    val skipped: List<RoundInstanceOutcome> get() = outcomes.filter { it.skipped }
     val allOk: Boolean get() = failures.isEmpty()
 }
 

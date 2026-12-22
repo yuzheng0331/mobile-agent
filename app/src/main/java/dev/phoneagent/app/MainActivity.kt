@@ -553,6 +553,18 @@ class MainActivity : Activity() {
             styleCheck(this)
             setOnCheckedChangeListener { _, on ->
                 commentAccounts.edit().putBoolean("runOnClone", on).apply()
+                if (on) {
+                    val app = applicationContext
+                    worker.execute {
+                        val clone = runCatching { LauncherAppsCatalog(app).list("com.xingin.xhs").firstOrNull { it.clone } }.getOrNull()
+                        val notice = when {
+                            Shell.cloneServer() == null -> "需要后台配对（无线调试）才能自动配置分身"
+                            clone == null -> "未发现系统分身，可关闭分身勾选继续跑本体"
+                            else -> CloneAccessibility(app).prepare(clone)
+                        }
+                        if (notice != null) runOnUiThread { status.text = notice }
+                    }
+                }
             }
             runOnClone = this
         })
@@ -2048,7 +2060,7 @@ class MainActivity : Activity() {
                 runningTitle = title,
             )
         }
-        val summary = roundSummary(progress, task.id, "微信")
+        val summary = (listOf(roundSummary(progress, task.id, "微信")) + roundResult.skipped.mapNotNull { it.error }).joinToString("\n")
         val failureLines = roundResult.failures.map { failure ->
             val label = if (failure.instance == "clone") "分身" else "本体"
             "$label 失败：${failure.error}"
@@ -2136,6 +2148,8 @@ class MainActivity : Activity() {
         }.orEmpty()
 
     private fun unmatchedNotice(task: Task): String? {
+        // 测试模式（不写网站、不上传）不因“网站提交与本地不一致”跳过，方便把已提交过的任务再走一遍测流程。
+        if (dryRun?.isChecked == true) return null
         val count = unmatchedSubmissions()[submissionTaskId(task.id)] ?: 0
         return if (count > 0) "跳过（网站有无法匹配的提交 $count 条）" else null
     }
@@ -2445,7 +2459,7 @@ class MainActivity : Activity() {
                 runningTitle = title,
             )
         }
-        val summary = roundSummary(progress, task.id, task.platform)
+        val summary = (listOf(roundSummary(progress, task.id, task.platform)) + roundResult.skipped.mapNotNull { it.error }).joinToString("\n")
         val failureLines = roundResult.failures.map { failure ->
             val label = if (failure.instance == "clone") "分身" else "本体"
             "$label 失败：${failure.error}"
@@ -3168,6 +3182,7 @@ class MainActivity : Activity() {
         if (background && !Background.hasRole(app) && Shell.server != null) Background.restoreRole(app)
         // Neither role nor shell server: run on the main display rather than not at all.
         val display = when {
+            instance == "clone" -> 0 // Probe clone accessibility on the main display, independently of virtual-display support.
             !background -> 0
             // 2026-12-18：后台微信改走 shell 自建屏（Shell.display 缓存的常驻屏）；
             // 角色模式的自建屏在 ShellServer 进程里看不到（Background.owns 为假），Shell.start 用不了；
@@ -3175,7 +3190,8 @@ class MainActivity : Activity() {
             pack.id == "wechat-task" && Shell.server != null -> Shell.display(width, height, dpi) ?: 0
             else -> Background.display(app, width, height, dpi) ?: 0
         }
-        if (background && display == 0) lines += "后台运行不可用（${AdbLauncher.problem ?: "没有授权，也没有 shell 服务"}），改在前台跑"
+        if (background && instance == "clone") lines += "系统分身在前台运行并检测无障碍支持"
+        else if (background && display == 0) lines += "后台运行不可用（${AdbLauncher.problem ?: "没有授权，也没有 shell 服务"}），改在前台跑"
         // In the background the user may be typing: never take their keyboard away.
         val fast = ocr && display == 0 && device.useFastCores(true)
         if (ocr && !fast) lines += if (display != 0) "后台运行：OCR 只能用部分 CPU 核" else "未启用加速：OCR 只能用部分 CPU 核，会慢约 30%"
@@ -3336,9 +3352,10 @@ class MainActivity : Activity() {
                 if (background && !Background.hasRole(app) && Shell.server == null) AdbLauncher.start(app)
                 if (background && !Background.hasRole(app) && Shell.server != null) Background.restoreRole(app)
                 // Neither role nor shell server: run on the main display rather than not at all.
-                val display = if (!background) 0 else Background.display(app, metrics.bounds.width(), metrics.bounds.height() - statusBar, dpi) ?: 0
+                val display = if (!background || instance == "clone") 0 else Background.display(app, metrics.bounds.width(), metrics.bounds.height() - statusBar, dpi) ?: 0
                 val lines = mutableListOf<String>()
-                if (background && display == 0) lines += "后台运行不可用（${AdbLauncher.problem ?: "没有授权，也没有 shell 服务"}），改在前台跑"
+                if (background && instance == "clone") lines += "系统分身在前台运行并检测无障碍支持"
+                else if (background && display == 0) lines += "后台运行不可用（${AdbLauncher.problem ?: "没有授权，也没有 shell 服务"}），改在前台跑"
                 // In the background the user may be typing: never take their keyboard away.
                 val fast = ocr && display == 0 && device.useFastCores(true)
                 if (ocr && !fast) lines += if (display != 0) "后台运行：OCR 只能用部分 CPU 核" else "未启用加速：OCR 只能用部分 CPU 核，会慢约 30%"

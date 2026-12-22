@@ -504,12 +504,22 @@ class AgentService : AccessibilityService(), Device {
             if (url.isBlank()) return false
             if (!instance.clone) return launch(pkg, url)
             if (pkg !in clonePackages || !CloneUsers.validUrl(url)) return false
+            val shell = Shell.cloneServer()
+            if (shell == null) {
+                // No background shell (not paired): clone runs must not depend on Wi-Fi. An ordinary ACTION_VIEW
+                // shows the OEM clone chooser; Builtins.resolveCloneAfterLaunch picks the clone (Ⅱ) option on vivo.
+                Log.i("PhoneAgent", "launchInstance clone url without shell; fallback to ACTION_VIEW + resolver")
+                return launch(pkg, url)
+            }
             val profile = LauncherAppsCatalog.resolveProfile(this, instance) ?: return false
             val activity = instance.activity ?: packageManager.getLaunchIntentForPackage(pkg)?.component?.className ?: return false
             // An ordinary ACTION_VIEW is dispatched as our current user and can silently open the main account.
-            return runCatching {
-                Shell.cloneServer()?.startAsUser(ComponentName(pkg, activity).flattenToString(), profile.hashCode(), clonePackages.toTypedArray(), url) == true
-            }.getOrDefault(false).also { if (it) { awaitSettle(800); Thread.sleep(500) } }
+            val started = runCatching {
+                shell.startAsUser(ComponentName(pkg, activity).flattenToString(), profile.hashCode(), clonePackages.toTypedArray(), url) == true
+            }.getOrDefault(false)
+            if (started) { awaitSettle(800); Thread.sleep(500); return true }
+            Log.i("PhoneAgent", "launchInstance clone url shell start failed; fallback to ACTION_VIEW + resolver")
+            return launch(pkg, url)
         }
         if (display != 0 && foreground(0) == pkg) return false
         val launcherApps = getSystemService(LauncherApps::class.java) ?: return false

@@ -37,18 +37,23 @@ class Registry(
     val actions: Map<String, Action>,
     val capabilities: Set<String> = emptySet(),
 ) {
-    fun find(frame: Frame, spec: JsonObject): Target? {
-        spec["unless"]?.let { value ->
-            require(value is JsonPrimitive && value.isString && value.content.isNotBlank()) { "unless needs non-blank text" }
-            // 多个词用 | 分隔（例如「已关注|互相关注」）：命中任一就算“这条 find 不该成立”。
-            // 文字和描述都要查——抖音的按钮状态常常只在 desc 上。
-            val blocked = value.content.split("|").map(String::trim).filter(String::isNotEmpty)
-            if (frame.nodes().any { n -> blocked.any { w -> n.text?.contains(w) == true || n.desc?.contains(w) == true } }) return null
-            if (frame.ocr(null).any { hit ->
-                val clean = hit.text.filterNot(Char::isWhitespace)
-                blocked.any { w -> w.filterNot(Char::isWhitespace) in clean }
-            }) return null
+    /**
+     * 该 find 的 `unless` 词是否已经出现在画面上（「已关注」「互相关注」等 = 这一步已经做过了）。
+     * 多个词用 | 分隔，命中任一就算；文字和描述都要查——抖音的按钮状态常常只在 desc 上。
+     */
+    fun unlessHit(frame: Frame, spec: JsonObject): Boolean {
+        val value = spec["unless"] ?: return false
+        require(value is JsonPrimitive && value.isString && value.content.isNotBlank()) { "unless needs non-blank text" }
+        val blocked = value.content.split("|").map(String::trim).filter(String::isNotEmpty)
+        if (frame.nodes().any { n -> blocked.any { w -> n.text?.contains(w) == true || n.desc?.contains(w) == true } }) return true
+        return frame.ocr(null).any { hit ->
+            val clean = hit.text.filterNot(Char::isWhitespace)
+            blocked.any { w -> w.filterNot(Char::isWhitespace) in clean }
         }
+    }
+
+    fun find(frame: Frame, spec: JsonObject): Target? {
+        if (unlessHit(frame, spec)) return null
         return finders[spec.keys.first()]?.find(frame, spec, this)
     }
 

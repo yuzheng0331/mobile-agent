@@ -84,3 +84,4 @@
 - 1.0.16 / versionCode 18：本体深链（含无分身）改为 resolveActivity 拿 component → 显式 component 启动 ACTION_VIEW（同用户不弹选择器、不需要 shell）；分身深链仍只有两条路：有 shell 用 startAsUser（不弹）；无 shell 退回 ACTION_VIEW + 选择器自动选分身（会闪一下选择器）。
 - 1.0.17 / versionCode 19：选择器同文案选项（两个「小红书」）按结构差异猜——子树节点更多的当分身、另一个当本体，结构相同则不点（不看位置）；resolveCloneResolverOnce 把选择器 pkg/activity 与每个节点 text/desc/id/className/children/bounds 写 runner-debug.txt；「分享最近运行」附上 runner-debug 最后 300 行（用户主动分享，含界面文字，仅排查用）；删除「最近的运行」按钮与 showRecentRuns()（保留分享最近运行）。
 - 1.0.18 / versionCode 20：选择器选项克隆标记扩展到子树——选项子树里出现 分身/双开/clone/克隆/Ⅱ 或单字「2」「②」角标（text 或 desc）即认作分身；单字文本节点不再当选项候选。vivo 实测选择器树：com.android.intentresolver 底部面板，选项为 clickable LinearLayout(content) > icon_contain>ImageView(icon) + TextView(text1)，本体「小红书」/分身「Ⅱ·小红书」。
+- 1.0.19 / versionCode 21：unless 快速退出——target 的 find 因「已关注/互相关注/已点赞/已收藏」等 unless 词在屏幕上而不成立时，不再等满 timeout，立即按 MISSING 处理（onStuck ignore → 不写 trace、直接跳过）；Registry.unlessHit 抽出，Runner 的 target 等待循环抛 UnlessDone 提前结束。加了模拟时钟的时序单测（<600ms）。

@@ -553,7 +553,17 @@ class Runner(
                     // the answer is final: no second screenshot and OCR (each ~0.4 s + ~3 s).
                     findTarget(step, confirmed)
                 } else {
-                    waitFor(step.timeoutMs, seed) { frame -> if (!isForeign(frame, allowed)) findTarget(step, frame) else null }
+                    try {
+                        waitFor(step.timeoutMs, seed) { frame ->
+                            if (isForeign(frame, allowed)) null
+                            else findTarget(step, frame) ?: run {
+                                // 「已关注 / 已点赞」等 unless 词已经在屏幕上：这一步已经做过了，别再等超时。
+                                if (unlessHit(step, frame)) throw UnlessDone else null
+                            }
+                        }
+                    } catch (_: UnlessDone) {
+                        null
+                    }
                 }
                 findMs += device.nowMs() - start
                 if (cancelled) return trace(Outcome.ACTION_FAILED)
@@ -694,6 +704,11 @@ class Runner(
         it.className?.endsWith("ImageView", ignoreCase = true) == true &&
             it.text.isNullOrBlank() && it.desc.isNullOrBlank()
     }
+
+    private object UnlessDone : RuntimeException("除非已做")
+
+    private fun unlessHit(step: Step, frame: Frame): Boolean =
+        step.target?.find?.any { registry.unlessHit(frame, it) } == true
 
     private fun findTarget(step: Step, frame: Frame): IndexedValue<Target>? =
         step.target!!.find.withIndex().firstNotNullOfOrNull { (i, spec) ->

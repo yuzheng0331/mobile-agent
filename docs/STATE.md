@@ -76,3 +76,4 @@
 - 1.0.8 / versionCode 10：多厂商角标（小米 messageCount 反射 / OPPO com.oppo.unsettledevent 广播 / 华为·荣耀 content://…launcher.settings/badge/ change_badge + CHANGE_BADGE 权限；都尽力而为）+ 「权限与辅助」里加「桌面角标（新任务提醒）」引导行，点了直接跳到本应用系统通知设置页（桌面角标开关在那里，App 不能替用户开）。
 - 1.0.9 / versionCode 11：出现新的 active 任务时再发一条会响/振动的通知（channel new_tasks_alert，IMPORTANCE_DEFAULT，id 8102，showBadge=false）——只在 pending 里出现未被提醒过的 id 时发一次；静默角标通知 8101 保持；打开 App / 清零时两条通知一起撤。
 - 1.0.10 / versionCode 12：新任务提醒通道改为 IMPORTANCE_HIGH（新渠道 new_tasks_alert_high，「悬浮」），有新的 active 任务时会弹悬浮通知（heads-up）+声音/振动；角标静默通知 8101 不变。
+- 1.0.11 / versionCode 13（T-082）：登录/启动/取任务列表前，用网站 submissions 回灌本地进度（解码 image_path 的 m- 标记 → Progress.mark uploaded + PrefsMarkerTasks）；无法解码的提交按 userId 记 taskId→条数（PrefsUnmatchedSubmissions）；有未匹配提交的任务整任务跳过自动化（汇总注明条数，不计失败）；完成情况卡片对该任务用警告样式（底色/边框/说明「号位统计仅供参考 · 自动化已停用」）。

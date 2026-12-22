@@ -90,6 +90,9 @@ import dev.phoneagent.core.run.roundSummary
 import dev.phoneagent.core.run.runRound
 import dev.phoneagent.core.run.uploadedProgressEntries
 import dev.phoneagent.core.run.wechatBatchSummary
+import dev.phoneagent.app.site.SubmissionRestore
+import dev.phoneagent.app.site.PrefsUnmatchedSubmissions
+import dev.phoneagent.app.site.submissionTaskId
 import dev.phoneagent.app.site.PrefsMarkerTasks
 import dev.phoneagent.core.site.webStorageJson
 import dev.phoneagent.core.site.parseWebSession
@@ -1449,11 +1452,17 @@ class MainActivity : Activity() {
                 },
                 onFailure = { Result.failure(it) },
             )
-            runOnUiThread {
-                result.onSuccess { (endpoints, client, session) ->
+            result.onSuccess { (endpoints, _, session) ->
+                synchronized(TaskAlertChecker.sessionLock) {
                     SiteConfigStore(this).save(SiteConfig(endpoints.base, endpoints.domain, endpoints.anonKey))
                     PrefsSessionStore(this).save(session)
-                    siteHttp = SiteHttp(client, session, PrefsSessionStore(this), UrlConnectionTransport())
+                }
+                restoreSubmissions()
+            }
+            runOnUiThread {
+                result.onSuccess { (_, client, session) ->
+                    val current = PrefsSessionStore(this).load() ?: session
+                    siteHttp = SiteHttp(client, current, PrefsSessionStore(this), UrlConnectionTransport())
                     loginStatus.text = "已登录：${session.userId}"
                     TaskAlertChecker.reset(applicationContext, session.userId)
                     updateTaskAlertBadge()
@@ -1502,6 +1511,7 @@ class MainActivity : Activity() {
         syncSessionFromStore()
         updateTaskAlertBadge()
         if (siteHttp != null) {
+            worker.execute { restoreSubmissions() }
             TaskAlertChecker.checkAsync(applicationContext, reason = "resume")
         }
     }
@@ -1640,7 +1650,7 @@ class MainActivity : Activity() {
                 .onFailure { Log.w(TAG, "write progress-report.txt failed: ${it.message}") }
             val notice = "未登录，仅按本地进度统计："
             status.text = notice
-            showProgressCards(progressCardBlocks(emptyList(), snapshot, slots, PrefsProgressTaskCache(app).load()), notice)
+            showProgressCards(progressCardBlocks(emptyList(), snapshot, slots, PrefsProgressTaskCache(app).load(), unmatchedSubmissions()), notice)
             return
         }
         status.text = "统计完成情况中…"
@@ -1667,9 +1677,9 @@ class MainActivity : Activity() {
                 Client(config.base, config.domain, UrlConnectionTransport(), config.anonKey).submissions(site.current()).getOrNull()
             } else null
             val localBlocks = if (fetched.isFailure) {
-                progressCardBlocks(emptyList(), snapshot, slots, PrefsProgressTaskCache(app).load())
+                progressCardBlocks(emptyList(), snapshot, slots, PrefsProgressTaskCache(app).load(), unmatchedSubmissions())
             } else {
-                progressCardBlocks(metadata, snapshot, slots, PrefsProgressTaskCache(app).load())
+                progressCardBlocks(metadata, snapshot, slots, PrefsProgressTaskCache(app).load(), unmatchedSubmissions())
                     .filter { it.taskId in activeIds }
             }
             val blocks = reconcileSubmissionProgress(localBlocks, snapshot, PrefsMarkerTasks(app).load(), submissions)
@@ -1703,7 +1713,19 @@ class MainActivity : Activity() {
         for (block in blocks) {
             val card = angelCard(hero = false)
             card.addView(label(block.title, bold = true))
-            card.addView(label("${block.doneCount}/${block.totalCount}"))
+            if (block.unmatchedSubmissions > 0) {
+                card.background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = dp(16).toFloat()
+                    setColor(0xFFFFF4DD.toInt())
+                    setStroke(dp(2), 0xFFB26A00.toInt())
+                }
+                card.addView(label("⚠ 网站有 ${block.unmatchedSubmissions} 条提交无法匹配账号，本任务已跳过自动化").apply {
+                    setTextColor(0xFF8A4E00.toInt())
+                })
+                card.addView(label("号位统计仅供参考 · 自动化已停用"))
+            } else {
+                card.addView(label("${block.doneCount}/${block.totalCount}"))
+            }
             fun addRows(title: String, rows: List<ProgressRow>, main: Boolean) {
                 if (rows.isEmpty()) return
                 card.addView(label(title))
@@ -1877,6 +1899,11 @@ class MainActivity : Activity() {
                     if (stopRequested) break
                     val displayName = task.name.trim().ifBlank { task.id }
                     val prefix = "[${idx + 1}/${tasks.size}] ${shortTaskName(task)} "
+                    val notice = unmatchedNotice(task)
+                    if (notice != null) {
+                        outcomes += WechatTaskOutcome(displayName, notice, emptyList())
+                        continue
+                    }
                     Log.i(TAG, "ALL_WECHAT task ${idx + 1}/${tasks.size} id=${task.id} name=${task.name}")
                     traceFile("TASK ${idx + 1}/${tasks.size} ${task.id}")
 
@@ -2098,7 +2125,29 @@ class MainActivity : Activity() {
             }.getOrNull()
         } else null
 
+    private fun restoreSubmissions() {
+        runCatching { SubmissionRestore.sync(applicationContext) }
+            .onFailure { Log.w(TAG, "restore submissions failed: ${it.message}") }
+    }
+
+    private fun unmatchedSubmissions(): Map<String, Int> =
+        PrefsSessionStore(applicationContext).load()?.let {
+            PrefsUnmatchedSubmissions(applicationContext).load(it.userId)
+        }.orEmpty()
+
+    private fun unmatchedNotice(task: Task): String? {
+        val count = unmatchedSubmissions()[submissionTaskId(task.id)] ?: 0
+        return if (count > 0) "跳过（网站有无法匹配的提交 $count 条）" else null
+    }
+
+    private fun skipUnmatchedTask(task: Task?): Boolean {
+        val notice = task?.let(::unmatchedNotice) ?: return false
+        runOnUiThread { status.text = "${shortTaskName(task)}：$notice" }
+        return true
+    }
+
     private fun fetchSiteTaskList(site: SiteHttp, config: SiteConfig): Result<List<Task>> {
+        restoreSubmissions()
         synchronized(TaskAlertChecker.sessionLock) {
             PrefsSessionStore(applicationContext).load()?.let { latest ->
                 if (latest.userId == site.current().userId && latest.expiresAtMs >= site.current().expiresAtMs) {
@@ -2141,7 +2190,7 @@ class MainActivity : Activity() {
                 (!packId.endsWith("-comment") || it.name.contains("评"))
         }
         val pack = task?.let { loadPackAsset(packId) }
-        val resolvedAppUrl = task?.let(::resolveXhsAppUrl)
+        val resolvedAppUrl = task?.takeIf { unmatchedNotice(it) == null }?.let(::resolveXhsAppUrl)
         val error = if (fetched.isFailure) fetched.exceptionOrNull()?.message ?: "未知" else null
         return FetchedSiteTask(error, task, pack, resolvedAppUrl, skippedWechat, skippedXhs)
     }
@@ -2155,6 +2204,7 @@ class MainActivity : Activity() {
         status.text = "取任务中…"
         worker.execute {
             val fetched = fetchSiteTask(site, config, packId)
+            if (skipUnmatchedTask(fetched.task)) return@execute
             runOnUiThread {
                 when {
                     fetched.error != null -> status.text = "取任务失败：${fetched.error}"
@@ -2230,6 +2280,7 @@ class MainActivity : Activity() {
         status.text = "取任务中…"
         worker.execute {
             val fetched = fetchSiteTask(site, config, "xhs-task")
+            if (skipUnmatchedTask(fetched.task)) return@execute
             if (fetched.error != null || fetched.task == null || fetched.pack == null) {
                 runOnUiThread {
                     status.text = when {
@@ -2275,6 +2326,7 @@ class MainActivity : Activity() {
         worker.execute {
             val fetchedMain = if (!skipXhs) fetchSiteTask(site, config, "xhs-task") else null
             val fetchedCarrier = if (slots.isNotEmpty()) fetchSiteTask(site, config, "xhs-carrier-task") else null
+            if (skipUnmatchedTask(fetchedMain?.task) || skipUnmatchedTask(fetchedCarrier?.task)) return@execute
             val firstTask = fetchedMain?.task ?: fetchedCarrier?.task
             if (firstTask == null) {
                 val err = fetchedMain?.error ?: fetchedCarrier?.error
@@ -2433,6 +2485,7 @@ class MainActivity : Activity() {
         status.text = "取任务中…"
         worker.execute {
             val fetched = fetchSiteTask(site, config, "xhs-container-task")
+            if (skipUnmatchedTask(fetched.task)) return@execute
             android.util.Log.i("PhoneAgent", "container fetch: error=${fetched.error} task=${fetched.task?.id} pack=${fetched.pack?.id}")
             if (fetched.error != null || fetched.task == null || fetched.pack == null) {
                 runOnUiThread {
@@ -2547,6 +2600,7 @@ class MainActivity : Activity() {
         status.text = "取任务中…"
         worker.execute {
             val fetched = fetchSiteTask(site, config, "xhs-carrier-task")
+            if (skipUnmatchedTask(fetched.task)) return@execute
             Log.i(TAG, "carrier fetch: error=${fetched.error} task=${fetched.task?.id} pack=${fetched.pack?.id}")
             if (fetched.error != null || fetched.task == null || fetched.pack == null) {
                 runOnUiThread {
@@ -2728,6 +2782,11 @@ class MainActivity : Activity() {
                     if (stopRequested) break
                     val shortName = shortTaskName(task)
                     val prefix = "[${idx + 1}/${tasks.size}] $shortName "
+                    val notice = unmatchedNotice(task)
+                    if (notice != null) {
+                        taskSummaries += "${shortTaskName(task)}：$notice"
+                        continue
+                    }
                     Log.i(TAG, "ALL_XHS task ${idx + 1}/${tasks.size} id=${task.id} name=${task.name}")
                     traceFile("TASK ${idx + 1}/${tasks.size} ${task.id}")
 
@@ -2877,6 +2936,11 @@ class MainActivity : Activity() {
                     if (stopRequested) break
                     val displayName = task.name.trim().ifBlank { task.id }
                     val prefix = "[${idx + 1}/${tasks.size}] ${shortTaskName(task)} "
+                    val notice = unmatchedNotice(task)
+                    if (notice != null) {
+                        outcomes += DouyinTaskOutcome(displayName, DouyinTaskStatus.SKIPPED, notice)
+                        continue
+                    }
                     Log.i(TAG, "ALL_DOUYIN task ${idx + 1}/${tasks.size} id=${task.id} name=${task.name}")
                     traceFile("TASK ${idx + 1}/${tasks.size} ${task.id}")
 

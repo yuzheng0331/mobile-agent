@@ -8,6 +8,21 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class ProgressCardsTest {
+    @Test
+    fun `unmatched submissions annotate blocked tasks including offline and mixed progress`() {
+        val tasks = listOf(ProgressTaskInfo(" TaSk ", "警告任务", "小红书"), ProgressTaskInfo("normal", "正常", "抖音"))
+        val snapshot = mapOf("小红书|main|账号|TaSk" to "uploaded")
+        val blocks = progressCardBlocks(tasks, snapshot, emptyList(), unmatchedSubmissions = mapOf("TASK" to 2, " task " to 1))
+            .associateBy { it.taskId }
+        assertEquals(3, blocks.getValue("TaSk").unmatchedSubmissions)
+        assertEquals(1, blocks.getValue("TaSk").doneCount)
+        assertEquals(0, blocks.getValue("normal").unmatchedSubmissions)
+        assertEquals(0, progressCardBlocks(tasks, snapshot, emptyList()).first().unmatchedSubmissions)
+        val offline = progressCardBlocks(emptyList(), emptyMap(), emptyList(), unmatchedSubmissions = mapOf("OLD" to 2)).single()
+        assertEquals("old", offline.taskId)
+        assertEquals(2, offline.unmatchedSubmissions)
+    }
+
     private val slots = listOf(CarrierSlot("standalone", "dkplugin.mnq.nmk"))
     private val snapshot = linkedMapOf(
         "抖音|main|同名|dy-old" to "uploaded",

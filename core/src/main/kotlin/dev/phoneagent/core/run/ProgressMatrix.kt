@@ -18,6 +18,7 @@ data class ProgressTaskBlock(
     val mainRows: List<ProgressRow>,
     val slotRows: List<ProgressRow>,
     val platform: String = "",
+    val unmatchedSubmissions: Int = 0,
 )
 
 @kotlinx.serialization.Serializable
@@ -43,16 +44,22 @@ fun progressCardBlocks(
     snapshot: Map<String, String>,
     slots: List<CarrierSlot>,
     cached: List<ProgressTaskInfo> = emptyList(),
+    unmatchedSubmissions: Map<String, Int> = emptyMap(),
 ): List<ProgressTaskBlock> {
-    val metadata = mergeProgressTaskInfo(cached, tasks).associateBy { it.id }
+    val unmatched = unmatchedSubmissions.entries.groupBy { it.key.trim().lowercase(java.util.Locale.ROOT) }
+        .mapValues { (_, entries) -> entries.sumOf { it.value.coerceAtLeast(0) } }
+    val metadata = mergeProgressTaskInfo(
+        cached.map { it.copy(id = it.id.trim()) }, tasks.map { it.copy(id = it.id.trim()) },
+    ).associateBy { it.id }
     val normalized = normalizeLegacyProgressKeys(snapshot)
     val keys = normalized.keys.map { it.split('|') }.filter {
         it.size == 4 && it.all(String::isNotBlank)
     }
     val uploaded = uploadedProgressEntries(normalized)
     val ids = linkedSetOf<String>()
-    tasks.mapTo(ids) { it.id }
+    tasks.mapTo(ids) { it.id.trim() }
     uploaded.mapTo(ids) { it.first }
+    unmatched.filterValues { it > 0 }.keys.filterTo(ids) { id -> ids.none { it.trim().equals(id, ignoreCase = true) } }
     return ids.filter { it.isNotBlank() }.map { id ->
         val info = metadata[id]
         val inferred = keys.filter { it[3] == id }.map { it[0] }.distinct().singleOrNull().orEmpty()
@@ -66,7 +73,10 @@ fun progressCardBlocks(
         progressTaskBlocks(
             listOf(id to info?.name.orEmpty()), uploadedProgressEntries(scoped),
             if (platform == "小红书") slots else emptyList(),
-        ).first { it.taskId == id }.copy(platform = platform)
+        ).first { it.taskId == id }.copy(
+            platform = platform,
+            unmatchedSubmissions = unmatched[id.trim().lowercase(java.util.Locale.ROOT)] ?: 0,
+        )
     }
 }
 

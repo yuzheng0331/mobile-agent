@@ -207,7 +207,8 @@ class LaunchInstanceTest {
     }
 
     @Test fun `unrecognized screen fails even with prefixed text`() {
-        val device = InstanceDevice(frame(title = false))
+        val plain = Frame("example.app", UiNode(children = listOf(main, clone)))
+        val device = InstanceDevice(plain)
         assertFalse(run(device, cloneWith))
         assertNull(device.hit)
     }

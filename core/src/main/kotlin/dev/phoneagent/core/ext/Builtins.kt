@@ -176,6 +176,8 @@ object Builtins {
         // 名字带 resolver/chooser、或用「打开方式」等系统选择器常见标题，都当作选择器让 selectResolverOption 去挑。
         val activity = frame.activityName.orEmpty().lowercase()
         if ("resolver" in activity || "chooser" in activity) return true
+        val pkg = frame.packageName.orEmpty().lowercase()
+        if ("resolver" in pkg || "chooser" in pkg || "intentresolver" in pkg) return true
         return frame.nodes().any { node ->
             node.text?.let { text -> RESOLVER_TITLES.any { it in text } } == true
         }
@@ -189,23 +191,8 @@ object Builtins {
 
     private fun subtreeCount(node: UiNode): Int = 1 + node.children.sumOf { subtreeCount(it) }
 
-    /**
-     * 同文案选项出现多次（荣耀那种两个都叫「小红书」，分身只有一个角标）时：不看位置，只看结构差异——
-     * 子树节点更多的那个当作分身（角标/额外 desc 会多节点）；结构一样就认不出，返回 null。
-     */
-    private fun structuralClone(options: List<UiNode>): UiNode? {
-        val group = options.groupBy { it.text!!.trim() }.values.firstOrNull { it.size == 2 } ?: return null
-        val (a, b) = group
-        val sa = subtreeCount(a)
-        val sb = subtreeCount(b)
-        return when {
-            sa > sb -> a
-            sb > sa -> b
-            // 结构完全一样（荣耀实测：两个「小红书」id/text/desc/kids 全同，只差 bounds）：
-            // 按阅读顺序（先上后左）第一项当本体、第二项当分身——截图 + 用户实测左边没角标=本体。
-            else -> listOf(a, b).sortedWith(compareBy<UiNode>({ it.bounds.top }, { it.bounds.left })).last()
-        }
-    }
+    /** 选 clone 的依据，写进调试日志方便判断是哪一层起的作用。 */
+    private data class ResolverPick(val node: UiNode?, val rule: String)
 
     /** 选项节点自己或子树里的标记（角标节点可能只是单字「2」/「②」或带 desc）。 */
     private fun hasCloneMarker(node: UiNode): Boolean {
@@ -216,8 +203,8 @@ object Builtins {
     }
 
     /**
-     * 选择器所在窗口的根：frame 会并入状态栏等其它窗口的节点（荣耀实测：状态栏 22:49 的
-     * TextView 也被当成选项 → 点到时钟上空跑），选项只能在含选择器标题的那个窗口子树里找。
+     * 选择器所在窗口的子树：frame 会并入状态栏等其它窗口的节点（荣耀实测状态栏 22:49 的
+     * TextView 也被当成选项 → 点到时钟上空跑），选项只能在含选择器标题的那个窗口里找。
      */
     private fun resolverScopeNodes(frame: Frame): Sequence<UiNode> {
         val windows = frame.tree?.children
@@ -234,15 +221,37 @@ object Builtins {
         return frame.nodes()
     }
 
-    private fun selectResolverOption(frame: Frame, wantClone: Boolean): UiNode? {
+    /** 从候选选项里挑分身：关键词 → 角标标记 → 子树大小 → 阅读顺序（最后的兜底，不看坐标常量）。 */
+    private fun pickClone(options: List<UiNode>): ResolverPick {
+        options.firstOrNull { isCloneOption(it.text!!) }?.let { return ResolverPick(it, "keyword") }
+        options.firstOrNull { hasCloneMarker(it) }?.let { return ResolverPick(it, "badge") }
+        val group = options.groupBy { it.text!!.trim() }.values.firstOrNull { it.size == 2 }
+            ?: return ResolverPick(null, "none")
+        val (a, b) = group
+        val sa = subtreeCount(a)
+        val sb = subtreeCount(b)
+        return when {
+            sa > sb -> ResolverPick(a, "subtree")
+            sb > sa -> ResolverPick(b, "subtree")
+            // 最后一层兜底（荣耀实测两选项 text/id/desc/kids 完全同构，只差 bounds）：
+            // 按阅读顺序（先上后左）第一项当本体、第二项当分身。
+            else -> ResolverPick(
+                listOf(a, b).sortedWith(compareBy<UiNode>({ it.bounds.top }, { it.bounds.left })).last(),
+                "order",
+            )
+        }
+    }
+
+    private fun selectResolverOption(frame: Frame, wantClone: Boolean): ResolverPick {
         val scopeNodes = resolverScopeNodes(frame)
         val options = scopeNodes.filter { node ->
             val text = node.text?.trim().orEmpty()
             // 单字文本（荣耀的「②」角标常是独立小节点）不当成选项本身。
             text.length > 1 && RESOLVER_TITLES.none { it in text } && text !in RESOLVER_CONTROLS
         }.toList()
-        val cloneOption = options.firstOrNull { hasCloneMarker(it) } ?: structuralClone(options)
-        if (wantClone) return cloneOption
+        val pick = pickClone(options)
+        val cloneOption = pick.node
+        if (wantClone) return pick
         if (cloneOption != null) {
             // vivo: 「Ⅱ·小红书」 vs 「小红书」；荣耀等: 「小红书分身」 vs 「小红书」。
             val base = cloneOption.text!!.trim()
@@ -251,10 +260,12 @@ object Builtins {
                 .replace("clone", "", ignoreCase = true)
                 .trim().trim('（', ')', '(', '）', '·', '-', ' ')
             if (base.isNotEmpty()) {
-                options.firstOrNull { it !== cloneOption && it.text!!.trim() == base }?.let { return it }
+                options.firstOrNull { it !== cloneOption && it.text!!.trim() == base }
+                    ?.let { return ResolverPick(it, pick.rule + "+main") }
             }
         }
-        return options.firstOrNull { !isCloneOption(it.text!!) && it !== cloneOption }
+        val main = options.firstOrNull { !isCloneOption(it.text!!) && it !== cloneOption }
+        return ResolverPick(main, pick.rule + "+main")
     }
 
     private fun pollFrame(device: Device, timeoutMs: Long, matches: (Frame) -> Boolean): Frame? {
@@ -281,7 +292,9 @@ object Builtins {
                 device.debugLog("resolver text t=${n.text} d=${n.desc} id=${n.id} c=${n.className} kids=${n.children.size} b=${n.bounds}")
             }
         }
-        val option = selectResolverOption(frame, wantClone) ?: return false
+        val pick = selectResolverOption(frame, wantClone)
+        runCatching { device.debugLog("resolver rule=${pick.rule}") }
+        val option = pick.node ?: return false
         runCatching { device.debugLog("resolver picked t=${option.text} d=${option.desc} id=${option.id} c=${option.className} kids=${option.children.size} b=${option.bounds}") }
         return device.press(Target(option.bounds, option), long = false) &&
             pollFrame(device, 1500) { !isCloneResolver(it) } != null

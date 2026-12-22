@@ -73,6 +73,35 @@ class LaunchInstanceTest {
         assertNull(cloneDevice.hit)
     }
 
+    @Test fun `duplicate label chooser picks the option with an extra badge child as clone`() {
+        val mainNode = UiNode(text = "小红书", bounds = Box(10, 20, 100, 80))
+        val cloneNode = UiNode(
+            text = "小红书",
+            bounds = Box(110, 20, 200, 80),
+            children = listOf(UiNode(desc = "分身角标", bounds = Box(150, 20, 190, 40))),
+        )
+        val chooser = Frame("com.hihonor.android.internal.app", UiNode(children = listOf(
+            UiNode(text = "使用以下方式打开"), mainNode, cloneNode,
+        )))
+        val wantClone = InstanceDevice(chooser, launched = true)
+        assertTrue(run(wantClone, cloneWith))
+        assertEquals(cloneNode, wantClone.hit?.node)
+        val wantMain = InstanceDevice(chooser, launched = true)
+        assertTrue(run(wantMain, mainWith))
+        assertEquals(mainNode, wantMain.hit?.node)
+    }
+
+    @Test fun `duplicate label chooser with identical structure is left alone`() {
+        val a = UiNode(text = "小红书", bounds = Box(10, 20, 100, 80))
+        val b = UiNode(text = "小红书", bounds = Box(110, 20, 200, 80))
+        val chooser = Frame("com.hihonor.android.internal.app", UiNode(children = listOf(
+            UiNode(text = "使用以下方式打开"), a, b,
+        )))
+        val wantClone = InstanceDevice(chooser, launched = true)
+        assertFalse(run(wantClone, cloneWith))
+        assertNull(wantClone.hit)
+    }
+
     @Test fun `honor style chooser with suffix clone option picks clone and main`() {
         val chooser = Frame("com.hihonor.android.internal.app", UiNode(children = listOf(
             UiNode(text = "打开方式"), UiNode(text = "小红书"), UiNode(text = "小红书分身"),

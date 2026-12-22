@@ -677,23 +677,11 @@ class MainActivity : Activity() {
             setMargins(this, top = 2)
             setOnClickListener { showProgressMatrix() }
         })
-        inspectCard.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+        inspectCard.addView(Button(this).apply {
+            text = "分享最近运行"
+            styleSoftButton(this)
             setMargins(this, top = 10)
-            addView(Button(context).apply {
-                text = "最近的运行"
-                styleSoftButton(this)
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginEnd = dp(8)
-                }
-                setOnClickListener { showRecentRuns() }
-            })
-            addView(Button(context).apply {
-                text = "分享最近运行"
-                styleSoftButton(this)
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                setOnClickListener { shareRecentRun() }
-            })
+            setOnClickListener { shareRecentRun() }
         })
         column.addView(inspectCard)
 
@@ -1630,20 +1618,21 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun showRecentRuns() {
-        status.text = RunHistory.recentSummary(java.io.File(filesDir, "last-run.txt"), java.io.File(filesDir, "runs/"))
-    }
-
     private fun shareRecentRun() {
         val trace = runCatching { java.io.File(filesDir, "last-run.txt").readText() }.getOrDefault("")
         if (trace.isBlank()) {
             status.text = "暂无运行记录"
             return
         }
+        // 本地调试信息（选择器节点等；只在本机，分享时由用户主动带出）附在轨迹后面。
+        val debugTail = runCatching {
+            java.io.File(filesDir, "runner-debug.txt").readLines().takeLast(300).joinToString("\n")
+        }.getOrDefault("")
+        val text = if (debugTail.isBlank()) trace else "$trace\n\n—— 调试信息（本机）——\n$debugTail"
         startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_SUBJECT, "妄想天使后援会-应援绳网 最近运行")
-            putExtra(Intent.EXTRA_TEXT, trace)
+            putExtra(Intent.EXTRA_TEXT, text)
         }, "分享最近运行"))
     }
 

@@ -187,13 +187,31 @@ object Builtins {
             "clone" in t.lowercase() || "克隆" in t
     }
 
+    private fun subtreeCount(node: UiNode): Int = 1 + node.children.sumOf { subtreeCount(it) }
+
+    /**
+     * 同文案选项出现多次（荣耀那种两个都叫「小红书」，分身只有一个角标）时：不看位置，只看结构差异——
+     * 子树节点更多的那个当作分身（角标/额外 desc 会多节点）；结构一样就认不出，返回 null。
+     */
+    private fun structuralClone(options: List<UiNode>): UiNode? {
+        val group = options.groupBy { it.text!!.trim() }.values.firstOrNull { it.size == 2 } ?: return null
+        val (a, b) = group
+        val sa = subtreeCount(a)
+        val sb = subtreeCount(b)
+        return when {
+            sa > sb -> a
+            sb > sa -> b
+            else -> null
+        }
+    }
+
     private fun selectResolverOption(frame: Frame, wantClone: Boolean): UiNode? {
         val options = frame.nodes().filter { node ->
             val text = node.text?.trim().orEmpty()
             text.isNotEmpty() && RESOLVER_TITLES.none { it in text } && text !in RESOLVER_CONTROLS
-        }
-        if (wantClone) return options.firstOrNull { isCloneOption(it.text!!) }
-        val cloneOption = options.firstOrNull { isCloneOption(it.text!!) }
+        }.toList()
+        val cloneOption = options.firstOrNull { isCloneOption(it.text!!) } ?: structuralClone(options)
+        if (wantClone) return cloneOption
         if (cloneOption != null) {
             // vivo: 「Ⅱ·小红书」 vs 「小红书」；荣耀等: 「小红书分身」 vs 「小红书」。
             val base = cloneOption.text!!.trim()
@@ -205,7 +223,7 @@ object Builtins {
                 options.firstOrNull { it !== cloneOption && it.text!!.trim() == base }?.let { return it }
             }
         }
-        return options.firstOrNull { !isCloneOption(it.text!!) }
+        return options.firstOrNull { !isCloneOption(it.text!!) && it !== cloneOption }
     }
 
     private fun pollFrame(device: Device, timeoutMs: Long, matches: (Frame) -> Boolean): Frame? {
@@ -224,7 +242,14 @@ object Builtins {
 
     private fun resolveCloneResolverOnce(device: Device, wantClone: Boolean): Boolean? {
         val frame = pollFrame(device, 1200, ::isCloneResolver) ?: return null
+        runCatching {
+            device.debugLog("resolver pkg=${frame.packageName} act=${frame.activityName} wantClone=$wantClone")
+            frame.nodes().take(60).forEach { n ->
+                device.debugLog("resolver node t=${n.text} d=${n.desc} id=${n.id} c=${n.className} kids=${n.children.size} b=${n.bounds}")
+            }
+        }
         val option = selectResolverOption(frame, wantClone) ?: return false
+        runCatching { device.debugLog("resolver picked t=${option.text} d=${option.desc} id=${option.id} c=${option.className} kids=${option.children.size}") }
         return device.press(Target(option.bounds, option), long = false) &&
             pollFrame(device, 1500) { !isCloneResolver(it) } != null
     }

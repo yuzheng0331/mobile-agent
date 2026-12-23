@@ -149,7 +149,10 @@ class MainActivity : Activity() {
         TaskAlertChecker.markRead(applicationContext)
         service = TextView(this).apply { textSize = 14f }
         serviceBadge = statusPill("未开启", PillTone.BLUSH)
-        status = TextView(this).apply { textSize = 14f }
+        status = TextView(this).apply {
+            textSize = 14f
+            setTextIsSelectable(true) // 运行状态可长按选中/复制
+        }
         loginStatus = TextView(this).apply { textSize = 13.5f; text = "未登录" }
         val accountInput = EditText(this).apply {
             hint = "账号或昵称"

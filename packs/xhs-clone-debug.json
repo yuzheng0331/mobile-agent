@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "id": "xhs-clone-debug",
+  "version": "0.1.0",
+  "author": "phone-agent",
+  "aliases": [
+    "小红书分身调试"
+  ],
+  "requires": [
+    "com.xingin.xhs"
+  ],
+  "needs": [],
+  "steps": [
+    {
+      "do": "back",
+      "onStuck": "ignore",
+      "timeoutMs": 1500
+    },
+    {
+      "do": "launch",
+      "app": "com.xingin.xhs",
+      "with": {
+        "instance": "clone"
+      },
+      "expect": {
+        "anyText": [
+          "首页"
+        ]
+      },
+      "timeoutMs": 15000,
+      "maxRetry": 2,
+      "ifMissing": "分身小红书没打开到首页（可能是选择器没点对或分身实例没找到）"
+    },
+    {
+      "do": "tap",
+      "target": {
+        "intent": "底部“我”标签（分身）",
+        "find": [
+          {
+            "text": "我",
+            "exact": true
+          }
+        ]
+      },
+      "expect": {
+        "anyText": [
+          "粉丝"
+        ]
+      },
+      "timeoutMs": 9000,
+      "maxRetry": 2,
+      "ifMissing": "分身里点「我」没等到个人页（无障碍可能读不到分身窗口）"
+    },
+    {
+      "do": "read",
+      "target": {
+        "intent": "分身个人页昵称",
+        "find": [
+          {
+            "rightOf": {
+              "desc": "头像,"
+            },
+            "clickable": true,
+            "overlap": true,
+            "why": "昵称是头像右侧第一个有文字的可点节点"
+          }
+        ]
+      },
+      "save": "who",
+      "timeoutMs": 6000,
+      "ifMissing": "分身里读不到账号昵称"
+    },
+    {
+      "do": "assert",
+      "with": {
+        "expr": "size(who) > 0 && size(who) < 20"
+      },
+      "ifMissing": "分身里读到的账号名异常"
+    }
+  ]
+}

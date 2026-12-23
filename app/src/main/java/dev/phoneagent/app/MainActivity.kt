@@ -3308,20 +3308,27 @@ class MainActivity : Activity() {
         }
     }
 
+    /** 早退的提示别只写在页面顶部的运行状态里（用户可能正在底部点调试包，看不到）——顺带滚回顶部并弹 Toast。 */
+    private fun showStatusNotice(message: String) {
+        status.text = message
+        runCatching { mainScroll.post { mainScroll.smoothScrollTo(0, 0) } }
+        runCatching { android.widget.Toast.makeText(applicationContext, message, android.widget.Toast.LENGTH_SHORT).show() }
+    }
+
     private fun run(pack: Pack, initial: Map<String, JsonElement> = emptyMap(), platform: String = pack.id) {
         if (skipXhs && pack.id.startsWith("xhs-")) {
-            status.text = "小红书任务已跳过 1 条（使用自己的应用分身）"
+            showStatusNotice("小红书任务已跳过 1 条（使用自己的应用分身）")
             return
         }
         if (pack.id == "xhs-container" && !useContainerXhs) {
-            status.text = "容器分身未启用，已跳过"
+            showStatusNotice("容器分身未启用，已跳过")
             return
         }
         if (pack.id == "xhs-comment" && commentAccounts.getString("commentAccount.xhs", "").orEmpty().isBlank()) {
-            status.text = "小红书评论号留空，已跳过小红书评论任务"
+            showStatusNotice("小红书评论号留空，已跳过小红书评论任务")
             return
         }
-        val device = AgentService.instance ?: return run { status.text = "请先开启无障碍服务" }
+        val device = AgentService.instance ?: run { showStatusNotice("请先开启无障碍服务"); return }
         val variables = if (pack.id == "wechat-task" && "task" !in initial) {
             val link = ""
             if (link.isEmpty()) {
@@ -3339,14 +3346,15 @@ class MainActivity : Activity() {
             assets.open("${pack.id}.json").bufferedReader().readText().contains("{task.")
         }.getOrDefault(false)
         if (needsTask && "task" !in variables) {
-            return run { status.text = "这条包需要一条任务（含链接）：请用下面的按钮跑，或在站点里选一条任务" }
+            showStatusNotice("这条包需要一条任务（含链接）：请用下面的按钮跑，或在站点里选一条任务")
+            return
         }
         // 声明了 needs:["qr"] 的包（微信视频号、容器路线）在跑之前把任务链接写成二维码进相册：
         // 容器里的 App 收不到系统深链，扫一扫是唯一能落到标准笔记页的入口。
         val qrUrl = if (pack.id == "wechat-task" || "qr" in pack.needs) {
             val url = ((variables["task"] as? JsonObject)?.get("url") as? JsonPrimitive)?.content
             if (url.isNullOrBlank()) {
-                status.text = "这条任务缺少 task.url：请选用带链接的任务"
+                showStatusNotice("这条任务缺少 task.url：请选用带链接的任务")
                 return
             }
             url

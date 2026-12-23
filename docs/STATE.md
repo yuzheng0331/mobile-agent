@@ -96,3 +96,4 @@
 - 1.0.28 / versionCode 30：douyin-task 0.5.14——豆包回复 allText 加 before 锚点（复制|重新生成|朗读，且只取 after 下方的命中，避免多条工具条把范围截死）+ skip 补 置顶|回复|展开|收起；allText 的 beforeTop 只在 afterBottom 之后取 min。没有豆包时：评论类抖音任务在批跑里直接 SKIPPED，汇总/轨迹提示「没有安装豆包，评论任务跳过（请先安装豆包）」；之前会跑到豆包 launch 步才失败，显示「操作没有执行成功」。
 - 1.0.29 / versionCode 31：没装豆包时的评论任务提示改成带任务名的「「任务名」含评论但没装豆包，已跳过；安装豆包并登录后可续跑」——同时写到顶部运行状态和浮层提示。
 - 1.0.30 / versionCode 32：新增调试包 xhs-clone-debug（别名「小红书分身调试」）—— launch clone → 等「首页」→ 点「我」等「粉丝」→ 读昵称；在开发调试入口里点它跑，配合「选择器调试（显示到运行状态）」看小米/荣耀等分身卡在哪一步。运行状态 TextView 设 setTextIsSelectable(true)，可长按选中/复制。
+- 1.0.31 / versionCode 33：调试包点击“没反应”的修复——run(pack) 的早退分支（无障碍没开 / 勾了「我用自己的应用分身管小红书」跳过 xhs-* / 需要任务 / 缺 task.url）以前只改页面顶部的运行状态文字（在底部点调试包时看不到），现在用 showStatusNotice：写状态 + 滚回顶部 + Toast。

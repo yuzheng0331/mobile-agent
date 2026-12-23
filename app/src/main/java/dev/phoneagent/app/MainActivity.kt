@@ -122,6 +122,7 @@ class MainActivity : Activity() {
     private lateinit var inBackground: CheckBox
     private lateinit var backgroundBadge: TextView
     private lateinit var backgroundDesc: TextView
+    private lateinit var backgroundFix: Button
     private lateinit var loginStatus: TextView
     private lateinit var taskAlertBadgeContainer: FrameLayout
     private lateinit var taskAlertBadgeText: TextView
@@ -184,6 +185,12 @@ class MainActivity : Activity() {
         }
         backgroundBadge = statusPill("未授权", PillTone.BLUSH)
         backgroundDesc = captionText("在虚拟屏上跑，你可以照常用手机", indented = true)
+        backgroundFix = Button(this).apply {
+            text = "去开无线调试"
+            styleButton(this, primary = false)
+            visibility = View.GONE
+            setOnClickListener { openWirelessDebugging() }
+        }
 
         val packColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val debugCountBadge = statusPill("0 个包", PillTone.LAVENDER)
@@ -535,6 +542,7 @@ class MainActivity : Activity() {
             addView(backgroundBadge)
         })
         optionsCard.addView(backgroundDesc)
+        optionsCard.addView(backgroundFix)
         optionsCard.addView(TextView(this).apply {
             text = "后台跑微信：先把 微信 → 我 → 设置 → 通用（界面与显示）→ 深色模式 选「普通模式」"
             textSize = 12f
@@ -1545,6 +1553,22 @@ class MainActivity : Activity() {
     // 否则 onResume 会被卡 >5 秒，系统判 ANR 直接杀进程。
     @Volatile private var roleRetryBusy = false
 
+    /** 尽量直接打开系统的「无线调试」页；打不开就退到开发者选项。 */
+    private fun openWirelessDebugging() {
+        val direct = listOf(
+            Intent().setClassName("com.android.settings", "com.android.settings.SubSettings")
+                .putExtra(":settings:show_fragment", "com.android.settings.development.WirelessDebuggingFragment"),
+            Intent().setClassName("com.android.settings", "com.android.settings.Settings\$WirelessDebuggingActivity"),
+        )
+        for (intent in direct) {
+            if (packageManager.resolveActivity(intent, 0) == null) continue
+            if (runCatching { startActivity(intent) }.isSuccess) return
+        }
+        if (runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }.isFailure) {
+            android.widget.Toast.makeText(this, "请到 设置 → 开发者选项 → 无线调试 打开", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun retryRoleRestore(attempt: Int = 0) {
         roleRetry?.let { handler.removeCallbacks(it) }
         roleRetry = null
@@ -1552,6 +1576,15 @@ class MainActivity : Activity() {
         if (roleRetryBusy) return
         roleRetryBusy = true
         Thread {
+            // 无线调试关着时别自己去开：ColorOS 会弹「允许通过此网络进行无线调试吗」，30 秒一次很烦。
+            // 让用户点 App 里的「去开无线调试」，开完回到 App（onResume）会再试。
+            val wifiDebugOn = Settings.Global.getInt(contentResolver, "adb_wifi_enabled", 0) == 1
+            if (Shell.server == null && !wifiDebugOn) {
+                Log.i(TAG, "后台模式：无线调试没开，暂停自动恢复（等用户点「去开无线调试」）")
+                roleRetryBusy = false
+                handler.post { refresh() }
+                return@Thread
+            }
             runCatching {
                 // 没有 shell 服务就先把它拉起来：配过一次对之后密钥在 filesDir/adb，重连不需要用户操作。
                 if (Shell.server == null) {
@@ -1602,13 +1635,14 @@ class MainActivity : Activity() {
             }
             Background.lostRole(this) -> {
                 applyPillTone(backgroundBadge, "待恢复", PillTone.BLUSH)
-                backgroundDesc.text = "在虚拟屏上跑，你可以照常用手机 · 授权没了，连着 Wi-Fi 跑一次后台任务就会恢复"
+                backgroundDesc.text = "在虚拟屏上跑，你可以照常用手机 · 授权没了：点下面「去开无线调试」，允许当前网络后会自动恢复"
             }
             else -> {
                 applyPillTone(backgroundBadge, "未授权", PillTone.BLUSH)
                 backgroundDesc.text = "在虚拟屏上跑，你可以照常用手机 · 未授权，先配对无线调试"
             }
         }
+        backgroundFix.visibility = if (Background.lostRole(this) && Shell.server == null) View.VISIBLE else View.GONE
     }
 
     /** 从网站取第一条 active 任务，按任务卡拼变量，跑 `douyin-task` 包(T-018)。 */

@@ -97,3 +97,4 @@
 - 1.0.29 / versionCode 31：没装豆包时的评论任务提示改成带任务名的「「任务名」含评论但没装豆包，已跳过；安装豆包并登录后可续跑」——同时写到顶部运行状态和浮层提示。
 - 1.0.30 / versionCode 32：新增调试包 xhs-clone-debug（别名「小红书分身调试」）—— launch clone → 等「首页」→ 点「我」等「粉丝」→ 读昵称；在开发调试入口里点它跑，配合「选择器调试（显示到运行状态）」看小米/荣耀等分身卡在哪一步。运行状态 TextView 设 setTextIsSelectable(true)，可长按选中/复制。
 - 1.0.31 / versionCode 33：调试包点击“没反应”的修复——run(pack) 的早退分支（无障碍没开 / 勾了「我用自己的应用分身管小红书」跳过 xhs-* / 需要任务 / 缺 task.url）以前只改页面顶部的运行状态文字（在底部点调试包时看不到），现在用 showStatusNotice：写状态 + 滚回顶部 + Toast。
+- 1.0.32 / versionCode 34：后台运行授权（role）丢了时的 UX——①「后台运行」下新增「去开无线调试」按钮（仅 lostRole 且无 shell 时显示）：直连 Settings 的 WirelessDebuggingFragment → Settings$WirelessDebuggingActivity → 开发者选项，逐级兜底；②retryRoleRestore 不再自己把无线调试打开（那会让 ColorOS 弹「允许通过此网络进行无线调试吗」，30 秒一次）——无线调试关着时暂停自动恢复，等用户点按钮开完回到 App（onResume）再试。

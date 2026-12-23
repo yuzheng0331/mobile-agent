@@ -129,7 +129,9 @@ class AgentService : AccessibilityService(), Device {
         // At boot and after an update. Without the role, start the shell server over wireless debugging: it gives
         // the role back as it attaches. If that can't happen now (no Wi-Fi, not paired), a lost role is worth a word.
         if (Background.wanted(this) && !Background.hasRole(this)) Thread {
-            if (!AdbLauncher.start(this) && Background.lostRole(this)) {
+            // 无线调试关着时别自己去开（ColorOS 会弹「允许通过此网络进行无线调试吗」）——等用户点「去开无线调试」。
+            val wifiDebugOn = Settings.Global.getInt(contentResolver, "adb_wifi_enabled", 0) == 1
+            if (wifiDebugOn && !AdbLauncher.start(this) && Background.lostRole(this)) {
                 showHint("妄想天使后援会-应援绳网：后台运行的授权没了（${AdbLauncher.problem}）。解决后再跑后台任务会自动恢复，在这之前任务在前台跑")
                 mainHandler.postDelayed({ hideHint() }, ROLE_HINT_MS)
             }

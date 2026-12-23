@@ -730,7 +730,7 @@ class MainActivity : Activity() {
             setMargins(this, top = 0, bottom = 6)
         }
         setupCard.addView(service)
-        setupCard.addView(settingActionRow("打开无障碍设置", "自动化读取与点击页面所需") {
+        setupCard.addView(settingActionRow("开启无障碍服务", "自动化必需；配对后有权限时直接开，否则跳系统设置") {
             if (AgentService.instance != null) {
                 android.widget.Toast.makeText(this, "无障碍服务已开启", android.widget.Toast.LENGTH_SHORT).show()
             } else if (AgentService.enableSelf(this)) {
@@ -745,25 +745,24 @@ class MainActivity : Activity() {
         })
         setupCard.addView(settingActionRow(
             "权限监控开关（部分机型）",
-            "打开开发者选项：小米开「USB 调试（安全设置）」，OPPO/一加/realme 开「禁止权限监控」（有的叫「禁用系统优化」）",
+            "配对前先放行（只部分机型要）：小米「USB 调试（安全设置）」；OPPO/一加/realme「禁止权限监控」（有的叫「禁用系统优化」）",
         ) {
             val opened = runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }.isSuccess
             if (!opened) {
                 android.widget.Toast.makeText(this, "请到 设置 → 开发者选项 里找权限监控开关", android.widget.Toast.LENGTH_LONG).show()
             }
         })
-        // Once, for background runs without a computer: the code goes in through a notification (Pairing).
+        setupCard.addView(settingActionRow("配对无线调试", "只需一次：给「后台运行 / 分身 / 自动恢复无障碍」授权") {
+            requestNotificationPermissionOnce()
+            Pairing.show(this)
+            startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+        })
         setupCard.addView(settingActionRow("授予悬浮窗权限", "悬浮停止窗 / 后台启动豆包") {
             if (Settings.canDrawOverlays(this@MainActivity)) {
                 status.text = "已授予"
             } else {
                 startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
             }
-        })
-        setupCard.addView(settingActionRow("配对无线调试", "后台运行用，只需一次") {
-            requestNotificationPermissionOnce()
-            Pairing.show(this)
-            startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
         })
         // Optional: OCR tasks run ~30% faster with our (keyboard-less) input method enabled.
         setupCard.addView(settingActionRow("微信启用加速", "在输入法列表里打开 妄想天使后援会-应援绳网 加速") {

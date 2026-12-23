@@ -776,6 +776,20 @@ class AgentService : AccessibilityService(), Device {
          * WRITE_SECURE_SETTINGS (granted by the launcher), put it back: off and on again, since a listed but dead
          * service is only rebound when the list changes.
          */
+        /** 已有 WRITE_SECURE_SETTINGS 时直接把自己写进无障碍启用列表（不跳系统设置）。 */
+        @Synchronized
+        fun enableSelf(context: Context): Boolean {
+            if (context.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) != PackageManager.PERMISSION_GRANTED) return false
+            val resolver = context.contentResolver
+            val me = ComponentName(context, AgentService::class.java)
+            val enabled = Settings.Secure.getString(resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+                .split(':').filter { it.isNotBlank() }
+            val others = enabled.filter { ComponentName.unflattenFromString(it) != me }
+            Settings.Secure.putString(resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, (others + me.flattenToString()).joinToString(":"))
+            Settings.Secure.putInt(resolver, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
+            return true
+        }
+
         @Synchronized
         fun revive(context: Context) {
             // Once per process.

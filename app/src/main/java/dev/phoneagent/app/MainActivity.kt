@@ -731,7 +731,26 @@ class MainActivity : Activity() {
         }
         setupCard.addView(service)
         setupCard.addView(settingActionRow("打开无障碍设置", "自动化读取与点击页面所需") {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            if (AgentService.instance != null) {
+                android.widget.Toast.makeText(this, "无障碍服务已开启", android.widget.Toast.LENGTH_SHORT).show()
+            } else if (AgentService.enableSelf(this)) {
+                // 配对过（有 WRITE_SECURE_SETTINGS）就直接开，不必跳系统设置；没起来再兜底跳设置。
+                android.widget.Toast.makeText(this, "正在开启无障碍服务…", android.widget.Toast.LENGTH_SHORT).show()
+                handler.postDelayed({
+                    if (AgentService.instance == null) startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                }, 1500)
+            } else {
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+        })
+        setupCard.addView(settingActionRow(
+            "权限监控开关（部分机型）",
+            "打开开发者选项：小米开「USB 调试（安全设置）」，OPPO/一加/realme 开「禁止权限监控」（有的叫「禁用系统优化」）",
+        ) {
+            val opened = runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }.isSuccess
+            if (!opened) {
+                android.widget.Toast.makeText(this, "请到 设置 → 开发者选项 里找权限监控开关", android.widget.Toast.LENGTH_LONG).show()
+            }
         })
         // Once, for background runs without a computer: the code goes in through a notification (Pairing).
         setupCard.addView(settingActionRow("授予悬浮窗权限", "悬浮停止窗 / 后台启动豆包") {
@@ -752,7 +771,7 @@ class MainActivity : Activity() {
         })
 
         // 桌面角标是系统通知设置里的一个开关（vivo/小米等默认关），App 不能直接打开，只能把用户带到这一页。
-        setupCard.addView(settingActionRow("桌面角标（新任务提醒）", "在系统通知设置里打开本应用的「桌面角标」") {
+        setupCard.addView(settingActionRow("桌面角标（新任务提醒）", "仅部分机型支持") {
             val open = runCatching {
                 startActivity(
                     Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)

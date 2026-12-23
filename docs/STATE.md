@@ -98,3 +98,4 @@
 - 1.0.30 / versionCode 32：新增调试包 xhs-clone-debug（别名「小红书分身调试」）—— launch clone → 等「首页」→ 点「我」等「粉丝」→ 读昵称；在开发调试入口里点它跑，配合「选择器调试（显示到运行状态）」看小米/荣耀等分身卡在哪一步。运行状态 TextView 设 setTextIsSelectable(true)，可长按选中/复制。
 - 1.0.31 / versionCode 33：调试包点击“没反应”的修复——run(pack) 的早退分支（无障碍没开 / 勾了「我用自己的应用分身管小红书」跳过 xhs-* / 需要任务 / 缺 task.url）以前只改页面顶部的运行状态文字（在底部点调试包时看不到），现在用 showStatusNotice：写状态 + 滚回顶部 + Toast。
 - 1.0.32 / versionCode 34：后台运行授权（role）丢了时的 UX——①「后台运行」下新增「去开无线调试」按钮（仅 lostRole 且无 shell 时显示）：直连 Settings 的 WirelessDebuggingFragment → Settings$WirelessDebuggingActivity → 开发者选项，逐级兜底；②retryRoleRestore 不再自己把无线调试打开（那会让 ColorOS 弹「允许通过此网络进行无线调试吗」，30 秒一次）——无线调试关着时暂停自动恢复，等用户点按钮开完回到 App（onResume）再试。
+- 1.0.33 / versionCode 35：①「桌面角标（新任务提醒）」副标题改成「仅部分机型支持」（ColorOS 15 未接入 OPPO PUSH 角标 API，不进系统角标列表，无角标）；②「打开无障碍设置」：若已持有 WRITE_SECURE_SETTINGS 则直接 Settings.Secure 写入开启（AgentService.enableSelf），1.5 秒后仍没起来才跳系统无障碍设置；③新增「权限监控开关（部分机型）」行，点开开发者选项并在副标题写明小米=USB 调试（安全设置）、OPPO/一加/realme=禁止权限监控/禁用系统优化。

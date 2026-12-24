@@ -3370,10 +3370,9 @@ class MainActivity : Activity() {
         }
     }
 
-    /** 早退的提示别只写在页面顶部的运行状态里（用户可能正在底部点调试包，看不到）——顺带滚回顶部并弹 Toast。 */
+    /** 提示别只写在页面顶部的运行状态里（用户可能正在底部点按钮，看不到）——弹个 Toast，不挪动用户的滚动位置。 */
     private fun showStatusNotice(message: String) {
         status.text = message
-        runCatching { mainScroll.post { mainScroll.smoothScrollTo(0, 0) } }
         runCatching { android.widget.Toast.makeText(applicationContext, message, android.widget.Toast.LENGTH_SHORT).show() }
     }
 

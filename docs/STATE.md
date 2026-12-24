@@ -101,3 +101,4 @@
 - 1.0.33 / versionCode 35：①「桌面角标（新任务提醒）」副标题改成「仅部分机型支持」（ColorOS 15 未接入 OPPO PUSH 角标 API，不进系统角标列表，无角标）；②「打开无障碍设置」：若已持有 WRITE_SECURE_SETTINGS 则直接 Settings.Secure 写入开启（AgentService.enableSelf），1.5 秒后仍没起来才跳系统无障碍设置；③新增「权限监控开关（部分机型）」行，点开开发者选项并在副标题写明小米=USB 调试（安全设置）、OPPO/一加/realme=禁止权限监控/禁用系统优化。
 - 1.0.34 / versionCode 36：修「点打开无障碍设置后弹允许无线调试」——根因是 AgentService.onServiceConnected 里（后台运行勾了且 role 丢了）直接调 AdbLauncher.start，它用 WRITE_SECURE_SETTINGS 打开 adb_wifi_enabled，ColorOS 就弹「允许通过此网络进行无线调试吗」。现在和 retryRoleRestore 一样：无线调试关着时不自动开，只在已开时才去拉 shell。
 - 1.0.35 / versionCode 37：权限与辅助里把三个相关的行挨在一起并改文案——「开启无障碍服务」（自动化必需；配对后有权限时直接开，否则跳系统设置）→「权限监控开关（部分机型）」（配对前先放行：小米 USB 调试（安全设置）；OPPO/一加/realme 禁止权限监控/禁用系统优化）→「配对无线调试」（只需一次：给「后台运行 / 分身 / 自动恢复无障碍」授权）；「授予悬浮窗权限」挪到它们后面。
+- 1.0.36 / versionCode 38：修「点授予悬浮窗权限没响应」——已授予时以前只写页面顶部的运行状态（在底部点按钮看不到），改用 showStatusNotice（Toast+滚回顶部）；跳 ACTION_MANAGE_OVERLAY_PERMISSION 失败时退 ACTION_APPLICATION_DETAILS_SETTINGS，再失败给文字提示。

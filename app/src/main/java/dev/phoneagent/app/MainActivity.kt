@@ -759,9 +759,19 @@ class MainActivity : Activity() {
         })
         setupCard.addView(settingActionRow("授予悬浮窗权限", "悬浮停止窗 / 后台启动豆包") {
             if (Settings.canDrawOverlays(this@MainActivity)) {
-                status.text = "已授予"
+                // 以前只写页面最顶部的运行状态，用户在下面点按钮时看不到 → 像没响应。改成 Toast + 滚回顶部。
+                showStatusNotice("悬浮窗权限已授予")
             } else {
-                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                val overlay = runCatching {
+                    startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                }.isSuccess
+                if (!overlay) {
+                    // 有的 ROM 没有这个页面：退到应用详情页，让用户去「悬浮窗」里开。
+                    val details = runCatching {
+                        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                    }.isSuccess
+                    if (!details) showStatusNotice("请到 设置 → 应用 → 本应用 → 悬浮窗 里开启")
+                }
             }
         })
         // Optional: OCR tasks run ~30% faster with our (keyboard-less) input method enabled.
